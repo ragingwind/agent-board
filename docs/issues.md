@@ -42,6 +42,17 @@
 - 선택한 터미널의 출력을 제한된 크기로 표시한다. 실행 중인 프로그램을 두 곳에서 상호작용하며 쓰는 방식은 별도 검증이 필요하다.
 - 통과 조건은 격리 Rex에서 선택을 바꿨을 때 미리보기의 고유 출력도 바뀌고, 원래 pane의 위치와 프로세스가 그대로인 것이다. 이슈 상태는 선택 기능이다.
 
+### RB-07 · 저장된 원격 호스트도 대시보드에 표시
+
+- 기본 TUI는 `rex hosts --json`의 각 호스트를 독립적으로 구독한다. 한 호스트가 느리거나 오프라인이어도 조회된 행을 표시한다. 사용자가 원격 행을 열면 해당 서버의 Rex 앱에 요청을 전달한다.
+- `npm test`에서 다중 호스트 snapshot, 느린 호스트와 분리된 구독, 호스트가 담긴 탭 이동을 확인한다. `npm run test:rex`에서 두 격리 서버를 띄워 기본 TUI에 원격 프로그램이 표시되는지 확인한다.
+- 실제 저장된 원격 호스트 3곳 중 2곳에서 세션을 읽었다. 실제 앱에 원격 선택 요청을 보냈고, 앱은 Remote Control이 꺼져 있어 거절했다.
+
+### RB-08 · 방향키와 묶여 전달된 Enter로 탭 열기
+
+- 터미널이 방향키와 Enter를 한 번에 전달할 때 방향키로 바뀐 행을 연다. 붙여넣기나 Enter 키 반복은 탭 열기로 해석하지 않는다.
+- `npm run test:tui`에서 수정 전 해당 키 입력의 열린 탭 수가 0인 것을 재현했다. 수정 후 새로 선택된 행의 ID로 1회 열고, `npm run test:rex`에서 Enter 입력으로 실제 같은 세션의 탭과 pane이 바뀌는 것을 확인한다.
+
 ## 실행과 검증
 
 저장소 루트에서 Node 24와 npm으로 `npm ci`를 실행한다.
@@ -49,9 +60,9 @@
 | 시나리오 | 명령 | 기대 결과 | 에이전트 | 사람 |
 |---|---|---|---|---|
 | 초기 실행 | `npm run build` | SDK 타입 선언과 실행할 TUI를 생성하고 종료 코드 0을 반환한다. | `tsc -b packages/sdk apps/tui` 종료 0 | |
-| SDK와 연결 실패 | `npm run test:sdk` | snapshot, 이벤트 후 갱신과 재연결, 닫힌 대상·모호한 클라이언트 테스트가 통과한다. | `tests 5`, `pass 5`, `fail 0` | |
-| 화면과 키 입력 | `npm run test:tui` | 상태가 화면에 나타나고, 재정렬 뒤 Enter가 선택된 pane ID를 넘긴다. | `tests 2`, `pass 2`, `fail 0` | |
-| 실제 격리 Rex | `npm run test:rex` | 실제 서버의 snapshot, focus와 실제 PTY의 상태 변경·제거를 확인한다. 번들 경로 또는 PATH에서 Rex를 찾지 못하면 실패한다. | `session.focus_block selected the requested window and block`, `Rex PTY rendered the live blocked event`, `Rex PTY rendered the live owner change`, `Rex PTY cleared the status while the agent process remained running`, `Rex PTY accepted Enter to open the selected tab and q to close the dashboard` | |
+| SDK와 연결 실패 | `npm run test:sdk` | snapshot, 이벤트 후 갱신과 재연결, 닫힌 대상·모호한 클라이언트 테스트가 통과한다. | `tests 7`, `pass 7`, `fail 0` | |
+| 화면과 키 입력 | `npm run test:tui` | 상태가 화면에 나타나고, 재정렬 뒤 Enter가 선택된 pane ID를 넘긴다. | `tests 4`, `pass 4`, `fail 0` | |
+| 실제 격리 Rex | `npm run test:rex` | 실제 서버의 snapshot, focus와 실제 PTY의 상태 변경·제거를 확인한다. 번들 경로 또는 PATH에서 Rex를 찾지 못하면 실패한다. | `session.focus_block selected the requested window and block`, `Rex PTY rendered the live blocked event`, `Rex PTY rendered the live owner change`, `Rex PTY cleared the status while the agent process remained running`, `Rex PTY accepted Enter to open the selected tab and q to close the dashboard`, `default Rex PTY rendered program state from a second server discovered through the saved-host list` | |
 | 패키지 사용 | `npm run test:template` | 복사한 템플릿이 pack한 SDK를 설치해 자신의 열로 snapshot을 출력한다. | `a customized template runs with the packed SDK outside the workspace`, `pass 1` | |
 
 Mac 앱에서 사람 검증을 할 때 서로 다른 Rex 세션 두 개를 사용한다. 대상 세션에서 다음 명령으로 검증할 탭을 연다. 대시보드를 띄울 세션의 프로젝트 디렉터리에서 `npm start`를 실행한다.
@@ -68,8 +79,8 @@ rex window new rex-board-check -- sh -c 'printf "\033]7501;state=blocked:app=rex
 
 ```text
 npm test
-ℹ tests 8
-ℹ pass 8
+ℹ tests 12
+ℹ pass 12
 ℹ fail 0
 ```
 

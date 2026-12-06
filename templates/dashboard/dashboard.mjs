@@ -2,23 +2,26 @@ import { RexBoard } from "@rex-board/sdk"
 import { matchesShortcut, runApp, text, truncate } from "tui"
 
 const columns = [
+  { name: "Host", value: row => row.host ?? "Current" },
   { name: "Project", value: row => row.session },
   { name: "Program", value: row => row.program?.app ?? "unreported" },
   { name: "State", value: row => row.program?.state ?? "unreported" },
 ]
 
 function list(snapshot) {
+  const ownServer = snapshot.hosts ? process.env.REX_SERVER || undefined : undefined
   return snapshot.sessions.flatMap(session => session.windows.flatMap(window => window.panes
-    .filter(pane => pane.id !== process.env.REX_BLOCK)
+    .filter(pane => pane.id !== process.env.REX_BLOCK || session.server !== ownServer)
     .flatMap(pane => (pane.programs.length ? pane.programs : [undefined]).map(program => ({
-      id: JSON.stringify([pane.id, program?.id]),
+      id: JSON.stringify([session.server, pane.id, program?.id]),
+      host: session.host,
       session: session.label,
       program,
-      target: { sessionId: session.id, windowId: window.id, blockId: pane.id },
+      target: { server: session.server, sessionId: session.id, windowId: window.id, blockId: pane.id },
     })))))
 }
 
-const board = new RexBoard()
+const board = new RexBoard({ hosts: process.argv.includes("--current-server") ? undefined : "saved" })
 const format = row => columns.map(column => column.value(row)).join("  ")
 const header = columns.map(column => column.name).join("  ")
 

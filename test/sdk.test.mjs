@@ -109,3 +109,74 @@ test("open resolves an app, refuses to guess and passes exact session and tab ID
   fake.touch("denied")
   await assert.rejects(board.open(paneTarget), /Remote Control is disabled/)
 })
+
+test("saved hosts merge their sessions and open on the selected host", async t => {
+  const fake = fixture(t)
+  fake.write("hosts", {
+    hosts: [
+      { host: { label: "builder", endpoints: ["ssh://builder"] } },
+      { host: { label: "offline", endpoints: ["ssh://offline"] } },
+    ],
+  })
+  const remote = fixtureSnapshot("blocked")
+  remote.sessions[0].label = "Remote project"
+  const tab = remote.sessions[0].windows[0]
+  tab.id = "window:remote"
+  tab.panes[0].id = "block:remote"
+  fake.write("builder.snapshot", remote)
+  fake.touch("offline.offline")
+  fake.write("builder.clients", { clients: [app("remote")] })
+  const board = new RexBoard({ hosts: "saved", env: { ...fake.env, REX_BLOCK: "block:board" } })
+  const result = await board.snapshot()
+  assert.deepEqual(result.sessions.map(session => session.label), ["Build project", "Remote project"])
+  assert.equal(result.sessions[1].server, "builder")
+  assert.equal(result.sessions[1].host, "builder")
+  assert.match(result.hosts.find(host => host.label === "offline").error, /fixture host offline/)
+  await board.open({ sessionId: remote.sessions[0].id, windowId: tab.id, blockId: tab.panes[0].id, server: "builder" })
+  assert.deepEqual(fake.calls().filter(call => ["inspect", "clients", "open"].includes(call.kind))
+    .map(call => [call.kind, call.server]), [["clients", "builder"], ["open", "builder"]])
+  assert.ok(fake.calls().findLast(call => call.kind === "open").args.includes("window_id=window:remote"))
+})
+
+test("host watchers publish independently and update remote program status", { timeout: 12_000 }, async t => {
+  const fake = fixture(t)
+  fake.write("hosts", {
+    hosts: [
+      { host: { label: "builder", endpoints: ["ssh://builder"] } },
+      { host: { label: "slow", endpoints: ["ssh://slow"] } },
+    ],
+  })
+  const remote = fixtureSnapshot("working")
+  remote.sessions[0].id = "session:remote"
+  remote.sessions[0].windows[0].panes[0].id = "block:remote"
+  fake.write("builder.snapshot", remote)
+  fake.touch("builder.events")
+  fake.write("slow.snapshot", { sessions: [] })
+  fake.touch("slow.events")
+  fake.touch("slow.hold")
+  const controller = new AbortController()
+  const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(10_000)])
+  const iterator = new RexBoard({ hosts: "saved", env: fake.env }).watch(signal)
+  t.after(async () => {
+    controller.abort()
+    await iterator.return()
+  })
+  const local = (await iterator.next()).value
+  assert.equal(local.state, "live")
+  assert.equal(local.snapshot.hosts.find(host => host.label === "slow").state, "connecting")
+  await until(() => fake.calls().some(call => call.kind === "subscribed" && call.server === "builder"), "builder subscription")
+  let update = local
+  while (update.snapshot.sessions.length < 2) update = (await iterator.next()).value
+  assert.equal(update.snapshot.sessions.at(-1).server, "builder")
+  remote.sessions[0].windows[0].panes[0].programs[0].state = "blocked"
+  fake.write("builder.snapshot", remote)
+  fake.event(statusEvent(), "builder")
+  do {
+    const next = await iterator.next()
+    assert.equal(next.done, false, "watch stopped before receiving the remote status")
+    update = next.value
+  } while (update.snapshot.sessions.find(session => session.server === "builder")?.windows[0].panes[0].programs[0].state !== "blocked")
+  assert.ok(update.changes.some(change => change.server === "builder" && change.blockId === "block:remote" && change.statusChanged))
+  assert.equal(update.snapshot.sessions.at(-1).windows[0].panes[0].programs[0].state, "blocked")
+  assert.equal(update.snapshot.hosts.find(host => host.label === "slow").state, "connecting")
+})

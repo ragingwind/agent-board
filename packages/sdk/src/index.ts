@@ -1,13 +1,22 @@
 import { setTimeout as delay } from "node:timers/promises"
 import { rexCli, type RexCli } from "./cli.js"
 import { watchEvents } from "./events.js"
+import { discoverSources, hostCli, mergeSnapshots, type Source } from "./hosts.js"
 import { normalizeSnapshot, snapshotScript } from "./snapshot.js"
 import type { BoardSnapshot, BoardUpdate, Pane, PaneChange, RexBoardOptions, RexTarget } from "./types.js"
 
-export type { BoardSnapshot, BoardUpdate, Pane, PaneChange, ProgramStatus, RexBoardOptions, RexTarget, Session, Window } from "./types.js"
+export type {
+  BoardSnapshot, BoardUpdate, HostConnection, Pane, PaneChange, ProgramStatus,
+  RexBoardOptions, RexHost, RexTarget, Session, Window,
+} from "./types.js"
 
-function listPanes(snapshot: BoardSnapshot): Pane[] {
-  return snapshot.sessions.flatMap(session => session.windows.flatMap(window => window.panes))
+function listPanes(snapshot: BoardSnapshot) {
+  return snapshot.sessions.flatMap(session => session.windows.flatMap(window =>
+    window.panes.map(pane => ({ server: session.server, pane }))))
+}
+
+function paneKey(server: string | undefined, blockId: string): string {
+  return JSON.stringify([server, blockId])
 }
 
 function describeStatus(pane?: Pane): string {
@@ -15,67 +24,145 @@ function describeStatus(pane?: Pane): string {
 }
 
 function changesSince(before: BoardSnapshot, after: BoardSnapshot): PaneChange[] {
-  const previous = new Map(listPanes(before).map(pane => [pane.id, pane]))
-  return listPanes(after).flatMap(pane => {
-    const old = previous.get(pane.id)
+  const previous = new Map(listPanes(before).map(({ server, pane }) => [paneKey(server, pane.id), pane]))
+  return listPanes(after).flatMap(({ server, pane }) => {
+    const old = previous.get(paneKey(server, pane.id))
     const statusChanged = describeStatus(old) !== describeStatus(pane)
     const ownerChanged = old?.owner !== pane.owner
-    return statusChanged || ownerChanged ? [{ blockId: pane.id, statusChanged, ownerChanged }] : []
+    if (!statusChanged && !ownerChanged) return []
+    return [{
+      ...(server === undefined ? {} : { server }),
+      blockId: pane.id,
+      statusChanged,
+      ownerChanged,
+    }]
   })
 }
 
+async function readSnapshot(cli: RexCli, signal?: AbortSignal): Promise<BoardSnapshot> {
+  return normalizeSnapshot(await cli.json(["do", "-e", snapshotScript, "--json"], signal))
+}
+
+async function* watchSource(cli: RexCli, signal?: AbortSignal): AsyncGenerator<BoardUpdate> {
+  let snapshot: BoardSnapshot | undefined
+  let retry = 300
+  while (!signal?.aborted) {
+    const events = watchEvents(cli, signal)
+    try {
+      let first = true
+      while (!signal?.aborted && !events.error) {
+        const revision = events.revision
+        const current = await readSnapshot(cli, signal)
+        if (signal?.aborted || events.error) break
+        if (first || JSON.stringify(snapshot) !== JSON.stringify(current)) {
+          const changes = snapshot ? changesSince(snapshot, current) : []
+          snapshot = current
+          first = false
+          retry = 300
+          yield { state: "live", snapshot, changes }
+        }
+        await events.wait(revision)
+      }
+      if (events.error && !signal?.aborted) {
+        yield { state: "reconnecting", snapshot, error: events.error }
+      }
+    } catch (error) {
+      if (!signal?.aborted) {
+        yield { state: "reconnecting", snapshot, error: (error as Error).message }
+      }
+    } finally {
+      events.close()
+    }
+    if (signal?.aborted) return
+    try {
+      await delay(retry, undefined, { signal })
+    } catch (error) {
+      if (!signal?.aborted) throw error
+      return
+    }
+    retry = Math.min(retry * 2, 5_000)
+  }
+}
+
 export class RexBoard {
-  private readonly cli: RexCli
+  private readonly primary: Source
   private readonly client?: string
 
-  constructor(options: RexBoardOptions = {}) {
-    this.cli = rexCli(options)
-    this.client = options.client ?? this.cli.env.REX_CLIENT
+  constructor(private readonly options: RexBoardOptions = {}) {
+    const cli = rexCli(options)
+    const server = (options.server ?? cli.env.REX_SERVER) || undefined
+    this.primary = { server, label: server ? "Current" : "Local", cli }
+    this.client = options.client ?? cli.env.REX_CLIENT
   }
 
   async snapshot(signal?: AbortSignal): Promise<BoardSnapshot> {
-    const response = await this.cli.json(["do", "-e", snapshotScript, "--json"], signal)
-    return normalizeSnapshot(response)
+    if (!this.options.hosts) return readSnapshot(this.primary.cli, signal)
+    const { sources, warning } = await discoverSources(this.options, this.primary, signal)
+    const updates = await Promise.all(sources.map(async (source): Promise<[Source, BoardUpdate]> => {
+      try {
+        return [source, { state: "live", snapshot: await readSnapshot(source.cli, signal), changes: [] }]
+      } catch (error) {
+        if (signal?.aborted) throw error
+        return [source, { state: "reconnecting", error: (error as Error).message }]
+      }
+    }))
+    return mergeSnapshots(sources, new Map(updates), warning)
   }
 
   async *watch(signal?: AbortSignal): AsyncGenerator<BoardUpdate> {
-    let snapshot: BoardSnapshot | undefined
-    let retry = 300
-    while (!signal?.aborted) {
-      const events = watchEvents(this.cli, signal)
-      try {
-        let first = true
-        while (!signal?.aborted && !events.error) {
-          const revision = events.revision
-          const current = await this.snapshot(signal)
-          if (signal?.aborted || events.error) break
-          if (first || JSON.stringify(snapshot) !== JSON.stringify(current)) {
-            const changes = snapshot ? changesSince(snapshot, current) : []
-            snapshot = current
-            first = false
-            retry = 300
-            yield { state: "live", snapshot, changes }
-          }
-          await events.wait(revision)
-        }
-        if (events.error && !signal?.aborted) {
-          yield { state: "reconnecting", snapshot, error: events.error }
-        }
-      } catch (error) {
-        if (!signal?.aborted) {
-          yield { state: "reconnecting", snapshot, error: (error as Error).message }
-        }
-      } finally {
-        events.close()
+    if (!this.options.hosts) {
+      yield* watchSource(this.primary.cli, signal)
+      return
+    }
+
+    const controller = new AbortController()
+    const runSignal = signal ? AbortSignal.any([signal, controller.signal]) : controller.signal
+    if (runSignal.aborted) return
+    let discovery
+    try {
+      discovery = await discoverSources(this.options, this.primary, runSignal)
+    } catch (error) {
+      if (runSignal.aborted) return
+      throw error
+    }
+    const { sources, warning } = discovery
+    const updates = new Map<Source, BoardUpdate>()
+    let dirty = false
+    let wake: (() => void) | undefined
+    let previous: BoardSnapshot | undefined
+    const notify = () => {
+      dirty = true
+      wake?.()
+    }
+    runSignal.addEventListener("abort", notify, { once: true })
+    const watchers = sources.map(async source => {
+      for await (const update of watchSource(source.cli, runSignal)) {
+        updates.set(source, update)
+        notify()
       }
-      if (signal?.aborted) return
-      try {
-        await delay(retry, undefined, { signal })
-      } catch (error) {
-        if (!signal?.aborted) throw error
-        return
+    })
+
+    try {
+      while (!runSignal.aborted) {
+        if (!dirty) await new Promise<void>(resolve => { wake = resolve })
+        wake = undefined
+        if (runSignal.aborted) break
+        dirty = false
+        const snapshot = mergeSnapshots(sources, updates, warning)
+        if (JSON.stringify(snapshot) === JSON.stringify(previous)) continue
+        const changes = previous ? changesSince(previous, snapshot) : []
+        previous = snapshot
+        const failure = snapshot.hosts?.find(host => host.state === "reconnecting")
+        if (failure && !snapshot.hosts?.some(host => host.state === "live")) {
+          yield { state: "reconnecting", snapshot, error: `${failure.label} · ${failure.error}` }
+        } else {
+          yield { state: "live", snapshot, changes }
+        }
       }
-      retry = Math.min(retry * 2, 5_000)
+    } finally {
+      runSignal.removeEventListener("abort", notify)
+      controller.abort()
+      await Promise.all(watchers)
     }
   }
 
@@ -84,18 +171,22 @@ export class RexBoard {
     if (!sessionId.startsWith("session:") || !windowId.startsWith("window:") || !blockId.startsWith("block:")) {
       throw new Error("A full Rex session, window and block ID is required")
     }
-    const currentBlock = this.cli.env.REX_BLOCK
+
+    const origin = this.primary.cli
+    const remote = target.server && target.server !== this.primary.server ? target.server : undefined
+    const cli = remote ? hostCli(this.options, origin, remote) : origin
+    const currentBlock = remote ? undefined : origin.env.REX_BLOCK
     if (currentBlock) {
-      const current = await this.cli.json(["session", "inspect", currentBlock, "--json"], signal) as { session_id: string }
+      const current = await cli.json(["session", "inspect", currentBlock, "--json"], signal) as { session_id: string }
       if (current.session_id === sessionId) {
-        await this.cli.json(["api", "call", "-s", sessionId, "session.focus_block", JSON.stringify({ block_id: blockId })], signal)
+        await cli.json(["api", "call", "-s", sessionId, "session.focus_block", JSON.stringify({ block_id: blockId })], signal)
         return
       }
     }
 
     let client = this.client
     if (!client) {
-      const { clients } = await this.cli.json(["client", "ls", "--json"], signal) as {
+      const { clients } = await cli.json(["client", "ls", "--json"], signal) as {
         clients: { client_id: string; info?: { kind?: string }; connection_state?: string }[]
       }
       const apps = clients.filter(entry => entry.info?.kind === "app" && entry.connection_state !== "lost")
@@ -105,6 +196,6 @@ export class RexBoard {
       }
       client = apps[0].client_id
     }
-    await this.cli.run(["-C", client, "do", "session.select", `session_id=${sessionId}`, `window_id=${windowId}`, "--json"], signal)
+    await cli.run(["-C", client, "do", "session.select", `session_id=${sessionId}`, `window_id=${windowId}`, "--json"], signal)
   }
 }

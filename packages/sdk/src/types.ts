@@ -2,7 +2,20 @@ export interface RexBoardOptions {
   rexPath?: string
   server?: string
   client?: string
+  hosts?: "saved" | readonly RexHost[]
   env?: NodeJS.ProcessEnv
+}
+
+export interface RexHost {
+  server: string
+  label?: string
+}
+
+export interface HostConnection {
+  server?: string
+  label: string
+  state: "connecting" | "live" | "reconnecting"
+  error?: string
 }
 
 export interface ProgramStatus {
@@ -31,21 +44,27 @@ export interface Window {
 
 export interface Session {
   id: string
+  server?: string
+  host?: string
   label: string
   windows: readonly Window[]
 }
 
 export interface BoardSnapshot {
   sessions: readonly Session[]
+  hosts?: readonly HostConnection[]
+  hostDiscoveryError?: string
 }
 
 export interface RexTarget {
+  server?: string
   sessionId: string
   windowId: string
   blockId: string
 }
 
 export interface PaneChange {
+  server?: string
   blockId: string
   statusChanged: boolean
   ownerChanged: boolean

@@ -10,9 +10,10 @@ async function main() {
   }
   const controller = new AbortController()
   const onSignal = () => app.stop()
-  const board = new RexBoard()
+  const board = new RexBoard({ hosts: process.argv.includes("--current-server") ? undefined : "saved" })
   const dashboard = createDashboard({
     ownBlock: process.env.REX_BLOCK,
+    ownServer: process.env.REX_SERVER || undefined,
     open: target => board.open(target, controller.signal),
     redraw: () => app.redraw(),
     quit: onSignal,

@@ -40,6 +40,7 @@ export function fixture(t) {
     writeFileSync(file(name + ".new"), JSON.stringify(data))
     renameSync(file(name + ".new"), file(name))
   }
+  write("hosts", { hosts: [] })
   write("snapshot", fixtureSnapshot())
   write("clients", { clients: [] })
   return {
@@ -54,8 +55,8 @@ export function fixture(t) {
     write,
     touch(name) { writeFileSync(file(name), "") },
     remove(name) { rmSync(file(name), { force: true }) },
-    event(event) {
-      appendFileSync(file("events"), (typeof event === "string" ? event : JSON.stringify(event)) + "\n")
+    event(event, server) {
+      appendFileSync(file(server ? server + ".events" : "events"), (typeof event === "string" ? event : JSON.stringify(event)) + "\n")
     },
     calls() {
       return readFileSync(file("calls"), "utf8").trim().split("\n").filter(Boolean).map(line => JSON.parse(line))

@@ -4,9 +4,10 @@ import { join } from "node:path"
 import { setTimeout as delay } from "node:timers/promises"
 
 const directory = process.env.REX_BOARD_FIXTURE
-const file = name => join(directory, name)
 const args = process.argv.slice(2)
-const log = entry => appendFileSync(file("calls"), JSON.stringify(entry) + "\n")
+const server = args.includes("-S") ? args[args.indexOf("-S") + 1] : undefined
+const file = name => join(directory, server ? server + "." + name : name)
+const log = entry => appendFileSync(join(directory, "calls"), JSON.stringify({ ...entry, server }) + "\n")
 const reply = value => console.log(JSON.stringify(value))
 
 const command = args.indexOf("events")
@@ -30,7 +31,14 @@ if (command >= 0) {
     }
     offset = end
   }
+} else if (args.includes("hosts")) {
+  log({ kind: "hosts" })
+  process.stdout.write(readFileSync(join(directory, "hosts"), "utf8"))
 } else if (args.includes("-e")) {
+  if (existsSync(file("offline"))) {
+    process.stderr.write("fixture host offline")
+    process.exit(1)
+  }
   const snapshot = readFileSync(file("snapshot"), "utf8")
   log({ kind: "snapshot" })
   while (existsSync(file("hold"))) await delay(15)

@@ -102,7 +102,7 @@ test("isolated Rex discovers two sessions, focuses a real tab and updates its TU
   const workerBlock = firstBlock(worker)
   const boardTab = json("window", "new", "Dashboard", "-s", consoleSession.session_id, "--focus=false", "--json",
     "--cwd", project, "--env", "REX_BIN=" + rex, "--env", "REX_SERVER=" + endpoint, "--shell=none", "--",
-    "npm", "start")
+    "npm", "start", "--", "--current-server")
   const dashboardBlock = boardTab.block_ids[0]
   const populated = await board.snapshot()
   assert.deepEqual(populated.sessions.map(session => session.label), ["Project", "Board"])
@@ -166,4 +166,34 @@ test("isolated Rex discovers two sessions, focuses a real tab and updates its TU
     return !view.windows.some(window => window.window_id === boardTab.window_id)
   }, "closing the TUI with q")
   t.diagnostic("Rex PTY accepted Enter to open the selected tab and q to close the dashboard")
+})
+
+test("the default dashboard shows a saved host backed by a second Rex server", { timeout: 30_000 }, async t => {
+  const local = startServer(t)
+  const remote = startServer(t)
+  await Promise.all([local.ready(), remote.ready()])
+  const wrapper = join(local.dir, "rex-with-saved-host")
+  writeFileSync(wrapper, `#!/usr/bin/env node
+    import { spawn } from "node:child_process"
+    const args = process.argv.slice(2)
+    const serverFlag = args.indexOf("-S")
+    if (args.includes("hosts")) {
+      console.log(JSON.stringify({hosts:[{host:{label:"test-builder",endpoints:[${JSON.stringify(remote.endpoint)}]}}]}))
+    } else {
+      if (args[serverFlag + 1] === "test-builder") args[serverFlag + 1] = ${JSON.stringify(remote.endpoint)}
+      const child = spawn(${JSON.stringify(local.rex)}, args, {stdio:"inherit"})
+      process.once("SIGTERM", () => child.kill())
+      child.once("exit", code => { process.exitCode = code ?? 0 })
+    }
+  `.replace(/\n    /g, "\n"), { mode: 0o755 })
+
+  remote.json("new", "Remote project", "--window", "Remote tab", "--json", "--shell=none", "--", "sh", "-c",
+    'printf "\\033]7501;state=working:app=remote-agent\\033\\\\"; sleep 60')
+  const created = local.json("new", "Local project", "--window", "Dashboard", "--json", "--cwd", project,
+    "--env", "REX_BIN=" + wrapper, "--env", "REX_SERVER=" + local.endpoint, "--shell=none", "--", "npm", "start")
+  const pane = firstBlock(created)
+  await until(() => /working\s+test-builder \/ Remote project \/ Remote tab.*remote-agent/.test(
+    local.cli("capture", "-b", pane, "--trim"),
+  ), "real remote Rex session to appear with its host in the TUI", 8_000)
+  t.diagnostic("default Rex PTY rendered program state from a second server discovered through the saved-host list")
 })

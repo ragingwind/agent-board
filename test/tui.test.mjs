@@ -43,7 +43,7 @@ test("a changed row is highlighted without opening, and Enter preserves selectio
   assert.match(output[3], /›\s+working.*first/)
   assert.deepEqual(opened, [])
   app.press("enter")
-  assert.deepEqual(opened, [{ sessionId: "session:work", windowId: "window:app", blockId: "block:alpha" }])
+  assert.deepEqual(opened, [{ server: undefined, sessionId: "session:work", windowId: "window:app", blockId: "block:alpha" }])
   await new Promise(resolve => setImmediate(resolve))
 })
 
@@ -86,5 +86,29 @@ test("Enter opens the newly selected tab when the terminal batches it with Down"
   app.input("\x1b[200~\x1b[B\r\x1b[201~")
   assert.deepEqual(opened, [])
   app.input("\x1b[B\r")
-  assert.deepEqual(opened, [{ sessionId: "session:work", windowId: "window:app", blockId: "block:beta" }])
+  assert.deepEqual(opened, [{ server: undefined, sessionId: "session:work", windowId: "window:app", blockId: "block:beta" }])
+})
+
+test("remote panes show their host and pass it to tab navigation even if another host is offline", () => {
+  const opened = []
+  const dashboard = createDashboard({
+    async open(target) { opened.push(target) },
+    redraw: () => { app.frame.redraw(); app.settle() },
+    quit() {},
+  })
+  const app = createTestApp({ view: dashboard.view, keys: dashboard.keys, columns: 88, rows: 12 })
+  const data = snapshot("working", "idle")
+  data.sessions[0].server = "builder"
+  data.sessions[0].host = "Build host"
+  data.hosts = [
+    { server: "builder", label: "Build host", state: "live" },
+    { server: "offline", label: "Offline host", state: "reconnecting", error: "fixture offline" },
+  ]
+  dashboard.update({ state: "live", snapshot: data, changes: [] })
+  const screen = app.screen().join("\n")
+  assert.match(screen, /1\/2 hosts/)
+  assert.match(screen, /Build host \/ Project \/ Agent \/ first/)
+  assert.match(screen, /Offline host reconnecting/)
+  app.press("enter")
+  assert.deepEqual(opened, [{ server: "builder", sessionId: "session:work", windowId: "window:app", blockId: "block:alpha" }])
 })

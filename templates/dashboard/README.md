@@ -1,6 +1,6 @@
 # Custom Rex dashboard
 
-Copy this template and install the SDK archive built by the Rex Board project. Run `npm start` inside a Rex terminal. Use `npm start -- --snapshot` to print one reading and exit.
+Copy this template and install the SDK archive built by the Rex Board project. Run `npm start` inside a Rex terminal. Use `npm start -- --snapshot` to print the current server and saved hosts and exit. Add `--current-server` to limit the dashboard or snapshot to its current server.
 
 Edit `columns` to choose the fields. Use `list()` to filter panes or group programs. Edit `keys()` to change navigation and shortcuts. To customize the theme, pass `theme` to `runApp()`.
 
