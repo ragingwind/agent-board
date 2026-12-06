@@ -6,12 +6,16 @@
     "node": ">=24"
   },
   "workspaces": [
-    "packages/sdk"
+    "packages/sdk",
+    "apps/tui"
   ],
   "scripts": {
-    "build": "tsc -b packages/sdk",
-    "test": "npm run test:sdk",
-    "test:sdk": "npm run build && node --test test/sdk.test.mjs"
+    "build": "tsc -b packages/sdk apps/tui",
+    "start": "npm run build --silent && node apps/tui/dist/index.js",
+    "test": "npm run build && node --test test/sdk.test.mjs test/tui.test.mjs",
+    "test:sdk": "npm run build && node --test test/sdk.test.mjs",
+    "test:tui": "npm run build && node --test test/tui.test.mjs",
+    "test:rex": "npm run build && node --test test/rex.test.mjs"
   },
   "devDependencies": {
     "@types/node": "24.10.1",

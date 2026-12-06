@@ -1,0 +1,9 @@
+{
+  "name": "@rex-board/tui",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@rex-board/sdk": "0.1.0",
+    "tui": "0.2.1"
+  }
+}
