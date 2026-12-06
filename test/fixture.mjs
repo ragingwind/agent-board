@@ -1,0 +1,78 @@
+import { appendFileSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+import { setTimeout as delay } from "node:timers/promises"
+import { fileURLToPath } from "node:url"
+
+export const rexFixture = fileURLToPath(new URL("fixtures/rex.mjs", import.meta.url))
+export const paneTarget = {
+  sessionId: "session:alpha",
+  windowId: "window:tab",
+  blockId: "block:pane",
+}
+
+export function fixtureSnapshot(state, owner) {
+  return {
+    sessions: [{
+      id: paneTarget.sessionId,
+      label: "Build project",
+      windows: [{
+        id: paneTarget.windowId,
+        label: "Build tab",
+        panes: [{
+          id: paneTarget.blockId,
+          label: "First pane",
+          owner,
+          programs: state ? [{ id: "", state, app: "codex", updatedAt: "2026-12-07T00:00:00Z" }] : [],
+        }],
+      }],
+    }],
+  }
+}
+
+export function fixture(t) {
+  const dir = mkdtempSync(join(tmpdir(), "rex-board-test-"))
+  const file = name => join(dir, name)
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  writeFileSync(file("calls"), "")
+  writeFileSync(file("events"), "")
+  function write(name, data) {
+    writeFileSync(file(name + ".new"), JSON.stringify(data))
+    renameSync(file(name + ".new"), file(name))
+  }
+  write("snapshot", fixtureSnapshot())
+  write("clients", { clients: [] })
+  return {
+    env: {
+      ...process.env,
+      REX_BOARD_FIXTURE: dir,
+      REX_BIN: rexFixture,
+      REX_SERVER: "",
+      REX_BLOCK: "",
+      REX_CLIENT: "",
+    },
+    write,
+    touch(name) { writeFileSync(file(name), "") },
+    remove(name) { rmSync(file(name), { force: true }) },
+    event(event) {
+      appendFileSync(file("events"), (typeof event === "string" ? event : JSON.stringify(event)) + "\n")
+    },
+    calls() {
+      return readFileSync(file("calls"), "utf8").trim().split("\n").filter(Boolean).map(line => JSON.parse(line))
+    },
+  }
+}
+
+export function statusEvent(name = "program_status_changed") {
+  return { type: "session_event", payload: { event: { type: "block_event", payload: { name } } } }
+}
+
+export async function until(predicate, description, wait = 4_000) {
+  const end = Date.now() + wait
+  while (Date.now() < end) {
+    const value = await predicate()
+    if (value) return value
+    await delay(30)
+  }
+  throw new Error("Timed out waiting for " + description)
+}

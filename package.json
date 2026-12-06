@@ -1,0 +1,20 @@
+{
+  "name": "rex-board",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "workspaces": [
+    "packages/sdk"
+  ],
+  "scripts": {
+    "build": "tsc -b packages/sdk",
+    "test": "npm run test:sdk",
+    "test:sdk": "npm run build && node --test test/sdk.test.mjs"
+  },
+  "devDependencies": {
+    "@types/node": "24.10.1",
+    "typescript": "5.9.3"
+  }
+}
