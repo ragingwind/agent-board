@@ -1,0 +1,76 @@
+# Rex Board v0 작업 이슈
+
+이 문서의 실행 순서는 runbook 스킬의 Step 5다. 구현 후 독립 검증과 수정은 Step 6과 7에서 진행한다. PR을 열면 Step 8에서 그 PR의 체크를 확인한다.
+
+## 입력과 범위
+
+- Rex에서 실행 중인 에이전트의 프로그램 상태와 pane owner 변경을 모니터링한다. 사용자는 선택한 행에서 Rex 탭을 연다.
+- 연구에 사용한 환경은 Rex 1.0.1(API revision 31), Node 24, `tui@0.2.1`이다. 설치 시 SDK와 앱을 빌드해서 같은 공개 SDK를 통합 테스트와 템플릿에서 사용한다.
+- 기반 커밋 `7d8c565`에 비어 있는 README만 있다. CI 설정, Git remote, PR은 없다. `gh repo view ragingwind/rex-board`에서 저장소를 확인할 수 없어 이 파일에 기능별 이슈를 기록한다.
+- [Rex API](https://www.superlogical.com/rex/docs/reference/api), [이벤트](https://www.superlogical.com/rex/docs/reference/events), [Mac 클라이언트 액션](https://www.superlogical.com/rex/docs/reference/mac-actions#session), [Vercel Board](https://vercel.com/blog/introducing-vercel-board)를 근거로 삼는다.
+
+## 실행 순서
+
+### RB-01 · SDK로 Rex 세션과 상태 읽기
+
+- `packages/sdk`에서 CLI의 JSON을 읽는 `snapshot()`과 NDJSON 이벤트를 구독하는 `watch()`를 제공한다. 현재 서버에서 전체 ID로 세션, 탭, pane을 식별한다.
+- snapshot은 Lua 한 번으로 세션과 pane을 읽는다. `program_status_changed`, `program_status_removed`, `block_owner_changed`, 세션·탭·pane의 구조 변경을 반영한다. 이벤트 스트림부터 시작한다. 조회 중 관련 이벤트가 도착하면 다시 조회해 최신 상태로 맞춘다. SDK 구독은 현재 상태를 제공한다. 짧은 간격의 모든 중간 전이를 재생할 수 있는 인터페이스는 Rex CLI에서 제공하지 않는다. 데이터가 없으면 빈 목록을 반환한다. 연결이 끊기면 기존 상태를 유지하면서 연결 상태를 알리고 새 snapshot으로 복구한다.
+- 통과 조건은 `npm run test:sdk`와 `npm run test:rex`다. 전체 ID, 빈 상태, 상태 제거, owner 변경을 검사한다. 첫 snapshot 응답이 지연되는 동안 이벤트를 보내 최신 상태가 반영되는지 확인한다. 연결이 멈춘 동안 바뀐 상태는 재연결 snapshot으로 확인한다.
+
+### RB-02 · 선택한 Rex 탭 열기
+
+- 같은 세션의 pane은 `rex api call`의 `session.focus_block`으로 연다. 다른 세션은 선택된 앱 클라이언트에 세션과 탭의 전체 ID를 보낸다. 앱 클라이언트를 결정하거나 서버 요청을 수행할 수 없으면 원인과 대상을 화면에 남긴다.
+- 통과 조건은 `npm run test:sdk`와 `npm run test:rex`다. 인자와 대상을 검사하고, 연결된 앱이 여러 개일 때 임의로 고르지 않는지 확인한다. 격리 서버에서는 실제 TUI에 Enter를 보내 활성 탭과 pane을 확인한다. 이동 실패가 늦게 돌아와 다른 행을 보고 있어도 오류에 원래 대상 경로를 표시한다. Mac GUI는 아래 사람 검증에서 확인한다.
+
+### RB-03 · Rex pane에서 대시보드 실행
+
+- `apps/tui`에 상태를 표시하고 상태 또는 pane owner가 바뀐 행을 강조한다. 위·아래로 이동한다. 목록의 순서가 바뀌어도 선택한 행은 전체 ID로 유지되며 Enter를 눌렀을 때 해당 대상을 연다.
+- 통과 조건은 `npm run test:tui`와 `npm run test:rex`다. 화면 테스트에서 목록과 오류를 읽고, 재정렬 뒤 Enter 이전에는 열기 0회, Enter 이후에는 원래 ID로 열기 1회를 확인한다. 격리 Rex PTY에서 최초 화면을 캡처한 뒤, 다른 세션에 살아 있는 프로세스가 OSC 7501로 상태를 보고하고 지우게 한다. 두 변경을 TUI의 같은 PTY에서 확인한다.
+
+### RB-04 · SDK 패키지와 커스텀 대시보드 템플릿 제공
+
+- `templates/dashboard`에 공개 SDK를 가져오는 실행 예제와 수정 지점을 제공한다. 템플릿은 SDK의 패키지 파일에서 설치할 수 있다.
+- 통과 조건은 `npm run test:template`이다. SDK를 pack하고 워크스페이스 밖의 임시 디렉터리에 복사한 템플릿에 tarball을 설치한다. 열을 하나 바꾼 뒤 snapshot 명령과 패키지의 공개 export가 동작하는지 확인한다. 결과에는 바꾼 열 이름과 fixture의 실제 값이 들어 있어야 한다.
+
+### RB-05 · 외부 작업 claim 연결
+
+- Vercel Board 같은 외부 작업 시스템의 claim을 Rex 대상과 연결하는 작업이다. Rex의 pane owner를 RB-01에서 직접 표시한다. 외부 작업 claim의 키와 소스를 확정한 뒤 어댑터를 구현한다.
+- 통과 조건은 샌드박스에서 작업 claim과 release를 실행해 같은 작업 ID가 연결된 Rex 행에서 생기고 사라지는 것이다. 이슈 상태는 대기다.
+
+### RB-06 · 선택한 pane 옆에 읽기 전용 미리보기 추가
+
+- 선택한 터미널의 출력을 제한된 크기로 표시한다. 실행 중인 프로그램을 두 곳에서 상호작용하며 쓰는 방식은 별도 검증이 필요하다.
+- 통과 조건은 격리 Rex에서 선택을 바꿨을 때 미리보기의 고유 출력도 바뀌고, 원래 pane의 위치와 프로세스가 그대로인 것이다. 이슈 상태는 선택 기능이다.
+
+## 실행과 검증
+
+저장소 루트에서 Node 24와 npm으로 `npm ci`를 실행한다.
+
+| 시나리오 | 명령 | 기대 결과 | 에이전트 | 사람 |
+|---|---|---|---|---|
+| 초기 실행 | `npm run build` | SDK 타입 선언과 실행할 TUI를 생성하고 종료 코드 0을 반환한다. | `tsc -b packages/sdk apps/tui` 종료 0 | |
+| SDK와 연결 실패 | `npm run test:sdk` | snapshot, 이벤트 후 갱신과 재연결, 닫힌 대상·모호한 클라이언트 테스트가 통과한다. | `tests 5`, `pass 5`, `fail 0` | |
+| 화면과 키 입력 | `npm run test:tui` | 상태가 화면에 나타나고, 재정렬 뒤 Enter가 선택된 pane ID를 넘긴다. | `tests 2`, `pass 2`, `fail 0` | |
+| 실제 격리 Rex | `npm run test:rex` | 실제 서버의 snapshot, focus와 실제 PTY의 상태 변경·제거를 확인한다. 번들 경로 또는 PATH에서 Rex를 찾지 못하면 실패한다. | `session.focus_block selected the requested window and block`, `Rex PTY rendered the live blocked event`, `Rex PTY rendered the live owner change`, `Rex PTY cleared the status while the agent process remained running`, `Rex PTY accepted Enter to open the selected tab and q to close the dashboard` | |
+| 패키지 사용 | `npm run test:template` | 복사한 템플릿이 pack한 SDK를 설치해 자신의 열로 snapshot을 출력한다. | `a customized template runs with the packed SDK outside the workspace`, `pass 1` | |
+
+Mac 앱에서 사람 검증을 할 때 서로 다른 Rex 세션 두 개를 사용한다. 대상 세션에서 다음 명령으로 검증할 탭을 연다. 대시보드를 띄울 세션의 프로젝트 디렉터리에서 `npm start`를 실행한다.
+
+```sh
+rex window new rex-board-check -- sh -c 'printf "\033]7501;state=blocked:app=rex-board-check\033\\"; sleep 300'
+```
+
+`rex-board-check` 행을 선택해 Enter를 누르고 해당 탭이 열리는지 확인한다. Remote Control을 끄면 다른 세션으로 이동하는 요청의 오류가 표시되고 현재 탭을 유지해야 한다.
+
+## 확인 기록
+
+`npm test`는 SDK, 화면, 템플릿 테스트의 로컬 게이트다. `npm run test:rex`는 실제 Rex 바이너리가 필요하다. 기본 커밋에는 실행할 CI가 없다.
+
+```text
+npm test
+ℹ tests 8
+ℹ pass 8
+ℹ fail 0
+```
+
+독립 검증에서 열기 실패 후 오류에 대상 경로가 빠진 사례를 재현했다. 요청 당시의 경로를 표시하도록 고쳐 화면 테스트에 추가했다. 격리 서버에서 TUI의 Enter와 q도 확인했다. 수정 후 독립 검증에서 위 시나리오와 `npm test`를 다시 실행해 모두 통과했다. 실제 Mac 앱에서 다른 세션으로 전환하는 사람 검증은 남아 있다.
