@@ -53,7 +53,7 @@ if (process.argv.includes("--snapshot")) {
         selected = rows[next]?.id
         return true
       }
-      if (matchesShortcut(key, "enter") && key.alone && rows[index]) {
+      if (matchesShortcut(key, "enter") && key.event === "press" && rows[index]) {
         error = ""
         void board.open(rows[index].target, controller.signal).catch(cause => {
           error = cause.message

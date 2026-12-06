@@ -105,6 +105,6 @@ export class RexBoard {
       }
       client = apps[0].client_id
     }
-    await this.cli.json(["-C", client, "do", "session.select", `session_id=${sessionId}`, `window_id=${windowId}`, "--json"], signal)
+    await this.cli.run(["-C", client, "do", "session.select", `session_id=${sessionId}`, `window_id=${windowId}`, "--json"], signal)
   }
 }

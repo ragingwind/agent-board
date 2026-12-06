@@ -96,7 +96,7 @@ export function createDashboard(options: DashboardOptions) {
       error = ""
       return true
     }
-    if (matchesShortcut(key, "enter") && key.alone) {
+    if (matchesShortcut(key, "enter") && key.event === "press") {
       const row = rows[index]
       if (row && !opening) {
         error = ""

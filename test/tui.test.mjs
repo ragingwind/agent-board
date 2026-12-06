@@ -73,3 +73,18 @@ test("shows empty, disconnected and open-failure states", async () => {
   app.press("q")
   assert.ok(quit)
 })
+
+test("Enter opens the newly selected tab when the terminal batches it with Down", () => {
+  const opened = []
+  const dashboard = createDashboard({
+    async open(target) { opened.push(target) },
+    redraw: () => { app.frame.redraw(); app.settle() },
+    quit() {},
+  })
+  const app = createTestApp({ view: dashboard.view, keys: dashboard.keys, columns: 75, rows: 12 })
+  dashboard.update({ state: "live", snapshot: snapshot("working", "idle"), changes: [] })
+  app.input("\x1b[200~\x1b[B\r\x1b[201~")
+  assert.deepEqual(opened, [])
+  app.input("\x1b[B\r")
+  assert.deepEqual(opened, [{ sessionId: "session:work", windowId: "window:app", blockId: "block:beta" }])
+})

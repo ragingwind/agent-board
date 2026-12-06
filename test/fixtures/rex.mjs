@@ -41,7 +41,6 @@ if (command >= 0) {
     process.stderr.write("Remote Control is disabled")
     process.exit(1)
   }
-  reply(null)
 } else if (args.includes("inspect")) {
   log({ kind: "inspect", args })
   reply({ session_id: "session:alpha" })
