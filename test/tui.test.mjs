@@ -6,6 +6,7 @@ import test from "node:test"
 import { createTestApp } from "tui"
 import { defaultConfig, loadConfig } from "../apps/tui/dist/config.js"
 import { createDashboard } from "../apps/tui/dist/dashboard.js"
+import { createLayoutKeyDecoder } from "../apps/tui/dist/terminal-keys.js"
 
 function snapshot(alpha, beta) {
   const program = (state, title) => ({ id: "", state, title, app: "codex", updatedAt: "2026-12-07T00:00:00Z" })
@@ -493,6 +494,32 @@ test("fuzzy search edits the bottom prompt and combines with status shortcuts", 
   assert.match(app.screen().at(-1), /^\/빌확$/)
   assert.match(app.screen().join("\n"), /Root build/)
   assert.doesNotMatch(app.screen().join("\n"), /Write docs/)
+})
+
+test("uses base-layout status keys while preserving typed characters during search", () => {
+  const dashboard = createDashboard({
+    async open() {},
+    redraw: () => { app.frame.redraw(); app.settle() },
+    quit() {},
+  })
+  const app = createTestApp({ view: dashboard.view, keys: dashboard.keys, columns: 120, rows: 15 })
+  dashboard.update({ state: "live", snapshot: snapshot("working", "idle"), changes: [] })
+  const decode = createLayoutKeyDecoder()
+  for (const [key, status, unicode] of [
+    ["i", "idle", "ш"], ["w", "working", "ς"], ["b", "blocked", "ㅠ"],
+    ["d", "done", "в"], ["e", "error", "ק"], ["a", "all", "ф"],
+  ]) {
+    const event = `\x1b[${unicode.codePointAt(0)}::${key.charCodeAt(0)};1;${unicode.codePointAt(0)}u`
+    app.input(decode(Buffer.from(event.slice(0, 8))))
+    app.input(decode(Buffer.from(event.slice(8))))
+    assert.ok(app.screen().join("\n").includes(`[${status}(${key}) `))
+  }
+  const alternate = "\x1b[1092::97;1;1092u"
+  const pasted = `\x1b[200~${alternate}\x1b[201~`
+  assert.equal(decode(Buffer.from(pasted)), pasted)
+  app.press("/")
+  app.input(decode(Buffer.from(alternate)))
+  assert.equal(app.screen().at(-1), "/ф")
 })
 
 test("pinned tasks stay above the filtered and scrolling rows until unpinned", () => {

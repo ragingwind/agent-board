@@ -447,7 +447,7 @@ export function createDashboard(options: DashboardOptions) {
     }
     if (key.event === "press" && key.alone && key.name === "char" && !key.ctrl && !key.alt && !key.shift) {
       for (const [state, shortcut] of filterShortcuts) {
-        if (key.base === shortcut || key.text === shortcut) {
+        if (key.base === shortcut) {
           selectFilter(state)
           return true
         }

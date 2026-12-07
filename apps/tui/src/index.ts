@@ -2,6 +2,7 @@ import { RexBoard } from "@rex-board/sdk"
 import { runApp } from "tui"
 import { loadConfig } from "./config.js"
 import { createDashboard } from "./dashboard.js"
+import { layoutKeyInput, layoutKeyOutput } from "./terminal-keys.js"
 
 async function main() {
   if (!process.stdin.isTTY || !process.stdout.isTTY) {
@@ -32,7 +33,12 @@ async function main() {
     redraw: () => app.redraw(),
     quit: onSignal,
   })
-  const app = runApp({ view: dashboard.view, keys: dashboard.keys })
+  const app = runApp({
+    view: dashboard.view,
+    keys: dashboard.keys,
+    input: layoutKeyInput(process.stdin),
+    output: layoutKeyOutput(process.stdout),
+  })
   process.once("SIGTERM", onSignal)
   process.once("SIGHUP", onSignal)
   const updates = (async () => {
