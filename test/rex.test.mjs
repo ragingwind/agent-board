@@ -141,9 +141,9 @@ test("isolated Rex shows two records in one pane, clears them independently and 
     }
   }
   await observed(new RegExp(`◌ idle\\s+Local tab[^\\n]*${localHost}`), "initial reported TUI row with its local host label")
-  assert.doesNotMatch(capture(), /Root build|Verify bui/)
+  assert.doesNotMatch(capture(), /Root build|Verify bu/)
   writeFileSync(trigger, "reported")
-  await observed(/◕ blocked\s+Verify bui(?:ld|…)[^\n]*\n[^\n]*[○◎◉●] working\s+Root build/, "two Tasks from the same Rex pane")
+  await observed(/◕ blocked\s+Verify bu(?:ild|i?…)[^\n]*\n[^\n]*[○◎◉●] working\s+Root build[^\n]*\bclaude\s/, "two Tasks from the same Rex pane")
   await observed(/working\s+Root build\s+First reply/, "the latest assistant reply when the status has no msg")
   writeFileSync(trigger, "conversation")
   await observed(/working\s+Root build\s+Latest reply/, "the latest assistant reply after a periodic refresh without a status report")
@@ -162,14 +162,14 @@ test("isolated Rex shows two records in one pane, clears them independently and 
     'assert(rex.session.own_block({block_ids = {rex.args.block}})); rex.sleep(20)',
     "block=" + workerBlock)
   try {
-    await observed(/◕ blocked\s+Verify bui(?:ld|…)\s+Owner changed/, "live Rex block owner change in the TUI")
+    await observed(/◕ blocked\s+Verify bu(?:ild|i?…)\s+Owner changed/, "live Rex block owner change in the TUI")
     assert.ok(findPane(await board.snapshot(), workerBlock).owner?.startsWith("client:"))
     t.diagnostic("Rex PTY rendered the live owner change")
   } finally {
     await stop(owner)
   }
   writeFileSync(trigger, "clear-child")
-  await observed(/^(?![\s\S]*Verify bui)[\s\S]*working[^\n]*Root build/, "the child to leave the Rex PTY list while the root remains")
+  await observed(/^(?![\s\S]*Verify bu)[\s\S]*working[^\n]*Root build/, "the child to leave the Rex PTY list while the root remains")
   assert.deepEqual(findPane(await board.snapshot(), workerBlock).programs.map(program => program.id), [""])
   const processInfo = json("block", "call", "-b", workerBlock, "process")
   assert.equal(processInfo.last_exit ?? null, null)
@@ -193,7 +193,7 @@ test("isolated Rex shows two records in one pane, clears them independently and 
   await observed(/\[all\(a\) 2\]/, "clearing search and returning to all tasks")
 
   cli("block", "close", workerBlock)
-  await until(() => !/Root build|Verify bui/.test(capture()), "the closed pane's Tasks to leave the Rex PTY list")
+  await until(() => !/Root build|Verify bu/.test(capture()), "the closed pane's Tasks to leave the Rex PTY list")
   await observed(/› ◌ idle\s+Local tab/, "same-session Task selected")
   cli("send-key", "-b", dashboardBlock, "enter")
   const firstTab = consoleSession.initial_windows[0]

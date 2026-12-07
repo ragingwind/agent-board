@@ -172,6 +172,7 @@ test("opens the selected task's More pane on the right and closes it with m or E
   assert.equal(app.screen()[3].indexOf("test-builder-longna…"), 90)
   assert.doesNotMatch(screen, /test-builder-longname|Agent:|Owner:/)
   assert.match(screen, /first\s+codex\s+test-builder-longna…$/m)
+  assert.match(screen, /second\s+claude\s+test-builder-longna…$/m)
 
   app.press("m")
   screen = app.screen().join("\n")
@@ -300,8 +301,9 @@ test("keeps every column in view and truncates long task names without moving an
   const taskColumn = screen[2].indexOf("Task")
   const messageColumn = screen[2].indexOf("Message")
   const agentColumn = screen[2].indexOf("Agent")
+  assert.equal(messageColumn - taskColumn - 3, 66)
   assert.ok(messageColumn - taskColumn < agentColumn - messageColumn)
-  assert.match(screen[3], /› ○ working\s+Root plan\s+Root message\s+claude-code\s+This Mac$/)
+  assert.match(screen[3], /› ○ working\s+Root plan\s+Root message\s+claude\s+This Mac$/)
   assert.match(screen[4], /◌ idle\s+Verify build\s+Child message\s+codex\s+This Mac$/)
   assert.equal(screen[5], "")
 
@@ -312,7 +314,7 @@ test("keeps every column in view and truncates long task names without moving an
   longTitle.sessions[0].windows[0].panes[0].programs[0].title = `東京 ${"/tmp/build/scratchpad ".repeat(30)}`
   dashboard.update({ state: "live", snapshot: longTitle, changes: [] })
   screen = app.screen()
-  assert.match(screen[3], /○ working\s+東京 \/tmp\/build\/scratchpad .*…\s+Root message\s+claude-code\s+This Mac$/)
+  assert.match(screen[3], /○ working\s+東京 \/tmp\/build\/scratchpad .*…\s+Root message\s+claude\s+This Mac$/)
   assert.equal(screen[2], priorHeader)
   assert.equal(screen[4].indexOf("Child message"), priorMessageColumn)
 
@@ -340,7 +342,7 @@ test("keeps every column in view and truncates long task names without moving an
   assert.doesNotMatch(app.screen().join("\n"), /東京|Root message/)
   app.resize(65, 14)
   screen = app.screen()
-  assert.match(screen.join("\n"), /› ◕ blocked\s+Verify…\s+Child mes…\s+codex\s+This Mac/)
+  assert.match(screen.join("\n"), /› ◕ blocked\s+Verify…\s+Child mess…\s+codex\s+This Mac/)
   dashboard.update({ state: "live", snapshot: data, changes: [] })
   assert.match(app.screen().join("\n"), /\[blocked\(b\) 0\]/)
   assert.match(app.screen().join("\n"), /No tasks in this filter/)
@@ -417,7 +419,7 @@ test("uses verbatim Rex states and matching counts in filters and rows, includin
     redraw: () => { app.frame.redraw(); app.settle() },
     quit() {},
   })
-  const app = createTestApp({ view: dashboard.view, keys: dashboard.keys, columns: 110, rows: 14 })
+  const app = createTestApp({ view: dashboard.view, keys: dashboard.keys, columns: 130, rows: 14 })
   const data = snapshot("idle", "blocked")
   const pane = data.sessions[0].windows[0].panes[0]
   const root = pane.programs[0]

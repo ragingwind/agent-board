@@ -30,6 +30,8 @@ const columnLabels: Record<ColumnId, string> = {
 }
 const flexibleColumnWeights: Partial<Record<ColumnId, number>> = { task: 2, message: 3 }
 const maxHostWidth = 20
+const maxTaskReduction = 10
+const minTaskWidth = 10
 const workingIcons = ["○", "◎", "◉", "●"] as const
 const workingIconStepMs = 250
 const commandKeys = { m: "ᅳ", q: "ᄇ" } as const
@@ -76,6 +78,11 @@ function pathOf(task: Task): string {
 
 function hostOf(task: Task): string {
   return task.host || task.target.server || "—"
+}
+
+function agentLabel(app: string | undefined): string {
+  if (app?.toLowerCase() === "claude-code") return "claude"
+  return app ?? ""
 }
 
 function plain(value: string): string {
@@ -143,7 +150,7 @@ function cellsFor(row: Row, config: Readonly<DashboardConfig>, frame?: Frame): R
     status: statusText(task.state, config, frame),
     task: task.title,
     message: messageText(row, config),
-    agent: task.program.app ?? "",
+    agent: agentLabel(task.program.app),
     location: truncate(plain(hostOf(task)), maxHostWidth),
   }
 }
@@ -216,6 +223,8 @@ export function createDashboard(options: DashboardOptions) {
   const config = options.config ?? defaultConfig
   const visibleColumns = config.columns.filter(column => !column.hidden)
   const statusColumn = visibleColumns.findIndex(column => column.id === "status")
+  const autoTaskColumn = visibleColumns.findIndex(column => column.id === "task" && column.width === undefined)
+  const autoMessageColumn = visibleColumns.findIndex(column => column.id === "message" && column.width === undefined)
   const header = visibleColumns.map(column => applyCase(columnLabels[column.id], config.labelCase))
   const defaultStatusWidth = Math.max(widthOf(columnLabels.status), ...filterOrder.map(state => widthOf(statusText(state, config))))
   let rows: Row[] = []
@@ -340,7 +349,7 @@ export function createDashboard(options: DashboardOptions) {
       statusWidth = Math.max(statusWidth, Math.min(Math.floor(tableWidth / 3), widthOf(statusText(state, config))))
     }
     const hostWidth = Math.min(maxHostWidth, Math.max(widthOf(columnLabels.location), Math.floor(tableWidth / 4)))
-    const agentWidth = Math.min(11, Math.max(widthOf(columnLabels.agent), Math.floor(tableWidth / 7)))
+    const agentWidth = Math.min(8, Math.max(widthOf(columnLabels.agent), Math.floor(tableWidth / 7)))
     const defaultWidths: Partial<Record<ColumnId, number>> = { status: statusWidth, agent: agentWidth, location: hostWidth }
     const columnSizes = visibleColumns.map(column => {
       const width = column.width ?? defaultWidths[column.id]
@@ -348,6 +357,11 @@ export function createDashboard(options: DashboardOptions) {
       return { width, weight }
     })
     const { widths, gap } = tableLayout(columnSizes, Math.max(0, tableWidth - 2), config.columnGap)
+    if (autoTaskColumn >= 0 && autoMessageColumn >= 0) {
+      const reduction = Math.min(maxTaskReduction, Math.max(0, widths[autoTaskColumn] - minTaskWidth))
+      widths[autoTaskColumn] -= reduction
+      widths[autoMessageColumn] += reduction
+    }
     const statusVisible = statusColumn >= 0 && widths[statusColumn] > 1
     const drawTableLine = (y: number, values: string[], style: StyleInput) => {
       let x = left + 2
