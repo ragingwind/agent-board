@@ -1,25 +1,36 @@
 # Agent Board
 
-Agent Board 서버가 Rex의 작업 상태와 메시지를 수집합니다. TUI와 TypeScript SDK는 서버의 HTTP API에 연결해 작업을 표시하고 선택한 Rex 탭을 엽니다.
+Agent Board 서버가 Rex, Vercel Board, Herdr의 상태와 메시지를 수집합니다. TUI와 TypeScript SDK는 같은 HTTP API로 목록·갱신·열기를 요청합니다.
 
 ## 실행
 
-Node.js 24 이상이 필요합니다. Rex CLI를 사용할 수 있는 터미널에서 서버를 시작합니다.
+Node.js 24 이상이 필요합니다. 서버를 시작합니다. Rex 소스를 쓰려면 서버에서 Rex CLI를 사용할 수 있어야 합니다.
 
 ```sh
 npm ci
 npm run start:server
 ```
 
-다른 터미널에서 `npm exec -- agent-board`를 실행합니다. `npm start`로도 같은 클라이언트를 실행할 수 있습니다. 기본 주소는 `http://127.0.0.1:4177`입니다. 서버 포트는 `AGENT_BOARD_PORT`, 클라이언트가 접속할 주소는 `AGENT_BOARD_URL`로 지정합니다.
+다른 터미널에서 `npm run build`를 실행한 뒤 소스를 골라 시작합니다. 소스를 생략하면 Rex가 열립니다. 실행 중 `s`를 누르면 서버에 설정된 소스로 전환합니다.
 
-필터와 행은 Rex가 보고한 상태 값을 그대로 사용합니다. 상단에는 `all(a)`, `idle(i)`, `working(w)`, `blocked(b)`, `done(d)`, `error(e)`가 나타납니다. 각 필터 옆 숫자는 해당 상태의 작업 수입니다. 검색 중에는 검색에 일치하는 작업을 집계합니다. 오른쪽에는 전체 Task 수와 호스트 연결 상태가 표시됩니다.
+```sh
+npm exec -- agent-board rex
+npm exec -- agent-board vercel
+npm exec -- agent-board herdr
+```
+
+기본 서버 주소는 `http://127.0.0.1:4177`입니다. 서버 포트는 `AGENT_BOARD_PORT`, 클라이언트가 접속할 주소는 `AGENT_BOARD_URL`로 지정합니다. Vercel과 Herdr 연결은 서버를 시작할 때 설정합니다.
+
+- Vercel Board는 `BOARD_URL`로 연결할 보드 URL을 지정합니다. Vercel 팀 보드를 쓰려면 `AGENT_BOARD_VERCEL=1`을 지정합니다. 로컬 Vercel 로그인이나 `BOARD_TOKEN`은 공식 SDK가 읽습니다. Enter로 스레드를 열려면 `AGENT_BOARD_VERCEL_THREAD_URL`에 `{id}`가 들어간 HTTP(S) URL 패턴을 지정합니다. [Vercel Board SDK 인증과 로컬 보드](https://vercel.com/docs/board/sdk)
+- Herdr는 `AGENT_BOARD_HERDR_SOCKET`에 연결할 서버의 소켓 경로를 지정합니다. Herdr pane에서 Agent Board 서버를 시작하면 상속된 `HERDR_SOCKET_PATH`도 사용할 수 있습니다. Enter는 선택한 에이전트의 pane으로 이동합니다. [Herdr 소켓 경로](https://herdr.dev/tui/docs/socket-api/#socket-paths)
+
+필터와 행은 연결한 소스가 보고한 상태를 사용합니다. 각 필터 옆에 상태별 작업 수를 표시하며 작업이 0건인 상태도 표시합니다. 검색 중에는 검색에 일치하는 작업을 집계합니다. 오른쪽에는 전체 작업 수와 호스트 연결 상태가 표시됩니다.
 
 상태 옆 단축키, Tab, 왼쪽·오른쪽 방향키 또는 Vim의 `h`·`l`로 필터를 고릅니다. 터미널이 물리 키 정보를 보내면 상태 단축키에는 입력 언어와 관계없이 같은 물리 키를 사용할 수 있습니다. `/`를 누르면 하단 검색줄에서 제목, 상태, 메시지, 에이전트, 호스트를 입력한 글자 순서대로 찾습니다. Enter로 검색을 유지하고 Esc로 입력을 취소합니다. 다시 `/`를 누른 뒤 Ctrl+U와 Enter를 누르면 검색을 지웁니다.
 
-위·아래 방향키나 Vim의 `k`·`j`로 행을 선택하고 Enter로 Rex 탭을 엽니다. `m` 또는 `ㅡ`로 오른쪽 More를 열고 닫습니다. Esc로도 닫을 수 있습니다. `q` 또는 `ㅂ`으로 종료 확인창을 열면 Quit이 기본 선택됩니다. Enter로 보드를 닫고 Esc로 취소합니다. 방향키, `h`·`l`, Tab으로 선택을 바꿀 수 있습니다.
+위·아래 방향키나 Vim의 `k`·`j`로 행을 선택하고 Enter로 연결된 탭, pane 또는 스레드를 엽니다. `m` 또는 `ㅡ`로 오른쪽 More를 열고 닫습니다. Esc로도 닫을 수 있습니다. `q` 또는 `ㅂ`으로 종료 확인창을 열면 Quit이 기본 선택됩니다. Enter로 보드를 닫고 Esc로 취소합니다. 방향키, `h`·`l`, Tab으로 선택을 바꿀 수 있습니다.
 
-`p`로 선택한 작업을 목록 상단에 고정하거나 해제합니다. 고정한 작업은 `*`로 표시하며 필터와 검색을 바꿔도 표시합니다. 고정은 대시보드를 실행하는 동안 유지됩니다.
+`p`로 선택한 작업을 목록 상단에 고정하거나 해제합니다. 고정한 작업은 `*`로 표시하며 필터와 검색을 바꿔도 표시합니다. 소스를 전환하거나 대시보드를 종료하면 고정이 해제됩니다.
 
 입력 언어와 상관없이 M과 Q의 물리 키를 쓰려면 Rex의 `init.lua`에 아래처럼 1회용 키 모드를 설정할 수 있습니다. 대시보드 pane에서 Cmd+Shift+B를 누른 뒤 물리 M 또는 Q를 누르면 Rex가 `m` 또는 `q`를 보냅니다. [Rex 물리 키](https://www.superlogical.com/rex/docs/customize/keyboard-shortcuts#writing-keys) · [Rex 키 모드](https://www.superlogical.com/rex/docs/customize/key-modes#entering-and-leaving-a-mode)
 
@@ -80,11 +91,12 @@ rex.bind("board/[KeyQ]", "pane.send_key", { key = "q" })
 import { BoardClient } from "@agent-board/sdk"
 
 const board = new BoardClient({ url: process.env.AGENT_BOARD_URL })
+console.log((await board.sources()).map(source => source.id))
 const snapshot = await board.snapshot()
 console.log(snapshot.tasks.map(task => [task.title, task.state]))
 ```
 
-`snapshot()`은 `GET /v1/tasks`를 사용합니다. `watch(signal)`은 `GET /v1/events`에서 SSE로 갱신을 받습니다. `open(taskId)`는 `POST /v1/open`으로 탭 이동을 요청합니다. Rex 안에서 이동을 요청하려면 클라이언트 생성 시 `origin: { blockId: process.env.REX_BLOCK, clientId: process.env.REX_CLIENT }`를 넘길 수 있습니다.
+`sources()`는 `GET /v1/sources`로 서버에 설정된 소스와 상태를 읽습니다. `new BoardClient({ source: "vercel" })`처럼 소스를 지정하면 작업·이벤트·열기 요청에 `?source=vercel`이 붙습니다. 생략하면 Rex입니다. `snapshot()`은 `GET /v1/tasks`를 사용하며 `watch(signal)`은 `GET /v1/events`에서 SSE로 갱신을 받습니다. `open(taskId)`는 `POST /v1/open`으로 이동을 요청합니다. 웹 링크가 필요한 클라이언트는 `openAction(taskId)`에서 URL을 받아 직접 엽니다. Rex 안에서 이동을 요청하려면 클라이언트 생성 시 `origin: { blockId: process.env.REX_BLOCK, clientId: process.env.REX_CLIENT }`를 넘길 수 있습니다.
 
 저장소 루트에서 아래 명령으로 편집 가능한 대시보드를 만듭니다. `mktemp`가 새 디렉터리를 만들고 마지막 명령이 그 위치를 출력합니다.
 
@@ -105,8 +117,9 @@ printf '%s\n' "$destination"
 npm run check
 npm test
 npm run test:rex
+npm run test:sources
 ```
 
 `npm run check`는 Biome으로 lint와 포맷을 검사하고 TypeScript를 빌드합니다. `npm run lint`로 lint만 검사하거나 `npm run format`으로 포맷을 적용할 수 있습니다. `npm run format:check`는 파일을 수정하지 않고 포맷을 검사합니다.
 
-`npm test`는 SDK, Agent Board API, TUI, 패키지 설치를 검사합니다. Rex 통합 테스트는 격리된 Rex 서버와 별도 Agent Board 서버를 시작합니다.
+`npm test`는 SDK, Agent Board API, TUI, 패키지 설치를 검사합니다. Rex 통합 테스트는 격리된 Rex 서버와 별도 Agent Board 서버를 시작합니다. `npm run test:sources`는 로컬 Vercel Board 서버와 Herdr 소켓 테스트를 실행합니다. `AGENT_BOARD_TEST_NATIVE_HERDR=1 npm run test:sources`는 `herdr` 바이너리로 격리한 실제 Herdr 서버도 검사합니다.

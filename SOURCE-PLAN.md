@@ -1,6 +1,6 @@
 # Agent Board 소스 어댑터 작업 계획
 
-이 파일은 runbook 스킬의 구현 단계입니다. 독립 검증과 결과 기록은 구현 뒤에 진행합니다.
+검토한 구현 계획과 실행 결과를 기록합니다.
 
 ## 범위와 입력
 
@@ -50,10 +50,10 @@ flowchart TD
 
 | ID | 실행 | 기대 결과 | 검증자 | 사용자 |
 | --- | --- | --- | --- | --- |
-| S1 | `npm run build && npm exec -- agent-board --help` | 사용법에 `rex\|vercel\|herdr`가 표시됩니다. | | |
-| S2 | `npm test` | 두 클라이언트가 watcher를 공유합니다. 같은 ID의 소스를 나누고, 알 수 없는 소스의 SDK와 CLI 오류 및 빈 목록을 확인합니다. 세 이름으로 시작할 때 첫 `/v1/events` 요청의 `source` 값을 확인하고, 빠른 전환의 지연 갱신·열기와 0건 상태를 검사합니다. | | |
-| S3 | `npm run test:rex` | Rex CLI를 사용할 수 없는 TUI에서 로컬·원격 행을 표시하고 Enter로 선택한 pane을 엽니다. | | |
-| S4 | `npm run test:sources` | 임시 로컬 Vercel 보드의 작업 전환, Herdr의 포커스·끊김 및 재연결 후 상태를 검증합니다. | | |
+| S1 | `npm run build && npm exec -- agent-board --help` | 사용법에 `rex\|vercel\|herdr`가 표시됩니다. | `Usage: agent-board [rex\|vercel\|herdr] [--current-server]` | |
+| S2 | `npm test` | 공유 watcher, 소스별 ID, 알 수 없는 소스 오류, 빈 목록, CLI의 초기 HTTP 소스와 전환 중 취소를 확인합니다. 기존 Rex SDK 타입과 명시적 pane 열기도 검증합니다. | `✔ source scope isolates identical task IDs across snapshots, SSE and open requests`<br>`✔ source menu cancels stale events and opens across Rex → Vercel → Rex`<br>`ℹ pass 39` | |
+| S3 | `npm run test:rex` | Rex CLI를 사용할 수 없는 TUI에서 로컬·원격 행을 표시하고 Enter로 선택한 pane을 엽니다. | `ℹ Rex PTY opened the selected tab and closed the dashboard after confirming Quit`<br>`ℹ pass 2` | |
+| S4 | `AGENT_BOARD_TEST_NATIVE_HERDR=1 npm run test:sources` | 로컬 Vercel의 작업 전환과 중단된 인증 연결 종료, 실제 Herdr의 포커스와 끊김 뒤 복구를 검증합니다. | `✔ isolated native Herdr publishes lifecycle and focuses the selected pane`<br>`✔ Vercel lists all pages, replays the initial read race, and recovers after a local Board outage`<br>`✔ stalled Vercel credential discovery leaves Rex available and closes on server shutdown`<br>`ℹ pass 7` | |
 
 ## 검사와 증거
 
@@ -66,3 +66,52 @@ flowchart TD
 - 2차에서 구현을 막는 추가 누락은 발견되지 않았습니다. 첫 SSE 요청 검증과 Vercel 조회 중 서버 종료 조건을 보강했습니다.
 
 ### 실행 결과
+
+```text
+$ npm run check
+Checked 45 files in 46ms. No fixes applied.
+> tsc -b packages/sdk apps/server apps/tui
+
+$ npm run test:sdk-types
+> tsc --noEmit --strict --module nodenext --target es2023 test/sdk-types.ts
+
+$ npm test
+ℹ tests 39
+ℹ pass 39
+ℹ fail 0
+
+$ npm run test:rex
+ℹ tests 2
+ℹ pass 2
+ℹ fail 0
+
+$ AGENT_BOARD_TEST_NATIVE_HERDR=1 npm run test:sources
+ℹ tests 7
+ℹ pass 7
+ℹ fail 0
+ℹ skipped 0
+
+$ npm audit
+found 0 vulnerabilities
+
+$ git diff --check
+```
+
+Vercel 이벤트 스트림이 재시도를 알리면 새 SDK 연결을 생성하고 스냅샷을 다시 읽습니다. 로컬 `vb`를 재시작하면 인증 정보가 바뀌는 경우를 이 경로로 복구했습니다. 공식 SDK의 작업 응답에 스레드 URL이 없어서 열기는 명시적으로 설정한 URL 패턴을 사용합니다.
+
+### 독립 구현 검증과 수정
+
+- 기본 Rex SDK 타입 검사에서 기존 호출의 필수 `host`, `session`, `window`, `pane` 필드가 선택 필드로 바뀐 문제를 재현했습니다. 기본 Rex 타입을 복원하고 다른 소스는 공통 작업 타입으로 읽습니다. `npm run test:sdk-types`가 두 계약을 검사합니다.
+- 자신의 pane을 목록 조회에서 숨긴 기존 클라이언트가 알고 있는 ID로 그 pane을 열면 HTTP 404가 반환됐습니다. 열기에는 기존의 기본 서버 범위만 적용하고 목록에는 호출자 pane 제외를 유지했습니다. `npm test`에 회귀 시나리오를 추가했습니다.
+- 응답하지 않는 Vercel 인증 조회에서 `Timed out waiting for Agent Board exit and Vercel socket close`를 재현했습니다. 공식 SDK를 연결별 worker에서 실행해 종료와 재시도에서 취소 신호를 받지 않는 소켓도 닫습니다. 실제 Agent Board 프로세스 테스트로 Rex 응답, SIGTERM 종료와 Vercel 소켓 종료를 확인했습니다.
+- README에 소스 전환 시 고정이 해제되는 동작을 명시했습니다.
+
+별도 HTTP 스모크에서 Agent Board 서버와 로컬 `vb`를 띄워 실제 worker를 통과하는 SSE와 열기 응답을 확인했습니다.
+
+```text
+Agent Board process → Vercel worker → local vb: SSE ready → completed, completion message and open URL passed
+```
+
+Vercel SDK의 간접 의존성 `@vercel/cli-config`는 Zod 보안 수정이 포함된 `0.3.6`으로 고정했습니다. `npm ci --ignore-scripts`와 `npm audit`에서 취약점 0건을 확인했습니다. npm 11.17의 `npm ls`는 워크스페이스에서 덮어쓴 `0.3.6`을 상위 패키지의 기존 고정값 `0.3.1`과 비교해 `ELSPROBLEMS`를 반환합니다. 독립 재실행은 저장소의 CI 정의 없이 로컬 명령으로 확인합니다.
+
+수정 뒤 별도 검증자가 S1–S4를 재실행했습니다. `npm test` 39건, `npm run test:rex` 2건, 실제 Herdr를 포함한 `npm run test:sources` 7건을 통과했습니다. 실제 Vercel worker가 연결된 HTTP 서버에서 `ready → claimed → completed`, 메시지와 열기 URL, 중단 중 마지막 행 유지, 재시작 후 복구, SIGTERM 종료를 추가로 확인했습니다.
