@@ -80,7 +80,7 @@ test("Herdr uses the adapter's states and shows the pane as its open target", ()
   assert.match(details, /Pane: pane-1/)
 })
 
-test("Age advances with the clock and More keeps completed elapsed time fixed", t => {
+test("Age advances at the right edge and More keeps completed elapsed time fixed", t => {
   const start = Date.parse("2026-12-08T00:00:00Z")
   t.mock.timers.enable({ apis: ["Date"], now: start + 125_000 })
   const dashboard = createView({
@@ -97,10 +97,21 @@ test("Age advances with the clock and More keeps completed elapsed time fixed", 
     startedAt: new Date(start).toISOString(),
     host: "This Mac",
   }
-  const update = task => dashboard.update({ state: "live", snapshot: { tasks: [task] }, ownerChangedIds: [] })
+  const review = {
+    id: "review",
+    title: "Review",
+    state: "idle",
+    host: "build-host",
+    updatedAt: new Date(start + 80_000).toISOString(),
+  }
+  const update = task => dashboard.update({ state: "live", snapshot: { tasks: [task, review] }, ownerChangedIds: [] })
   update(task)
   app.settle()
-  assert.match(app.screen()[2], /Build\s+2m\s+local$/)
+  const [, , buildRow, reviewRow] = app.screen()
+  assert.match(buildRow, /Build\s+local\s+2m$/)
+  assert.match(reviewRow, /Review\s+build-host\s+45s$/)
+  assert.equal(widthOf(buildRow), 170)
+  assert.equal(widthOf(reviewRow), 170)
   app.press("m")
   assert.match(app.screen().join("\n"), /Updated: 2m ago/)
   assert.match(app.screen().join("\n"), /Elapsed: 2m 5s/)
@@ -258,13 +269,13 @@ test("remote panes show their host and pass it to tab navigation even if another
   const screen = app.screen().join("\n")
   assert.match(screen, /1\/2 hosts/)
   assert.doesNotMatch(screen, /Project \/ Agent/)
-  assert.match(screen, /Build host@codex$/m)
+  assert.match(screen, /codex @ Build host$/m)
   assert.match(screen, /Offline host reconnecting/)
   app.press("enter")
   assert.deepEqual(opened, [JSON.stringify(["builder", "block:alpha", ""])])
 })
 
-test("right-aligns the agent icon or fallback after the host", () => {
+test("shows the agent icon or fallback before the host in the Source column", () => {
   const dashboard = createDashboard({
     config: {
       ...defaultConfig,
@@ -305,22 +316,20 @@ test("right-aligns the agent icon or fallback after the host", () => {
   dashboard.update({ state: "live", snapshot: data, changes: [] })
   const screen = app.screen()
   const fallbackRow = screen.find(line => line.includes("Row 10 "))
-  const sourceEnd = widthOf(fallbackRow)
-  assert.match(fallbackRow, /local@⁕$/)
+  const sourceStart = fallbackRow.indexOf("⁕")
+  assert.match(fallbackRow, /⁕ @ local$/)
   for (let index = 0; index < matched.length + unmatched.length; index++) {
     const row = screen.find(line => line.includes(`Row ${index} `))
     const marker = index < matched.length ? "\u{10eeee}" : "⁕"
-    const suffix = `local@${marker}`
-    assert.ok(row.includes(suffix), `Row ${index}`)
-    assert.equal(widthOf(row.slice(0, row.indexOf(suffix))), sourceEnd - (index < matched.length ? 8 : 7))
+    assert.equal(row.indexOf(marker), sourceStart, `Row ${index}`)
+    assert.match(row, / @ local$/)
   }
   for (const [index, suffix] of [
     [12, "local"],
-    [13, "local@broke…"],
+    [13, "broke… @ local"],
   ]) {
     const row = screen.find(line => line.includes(`Row ${index} `))
-    assert.ok(row.endsWith(suffix))
-    assert.equal(widthOf(row), sourceEnd)
+    assert.equal(row.slice(sourceStart), suffix)
   }
   assert.equal(app.graphics().split("\x1b_Ga=t,f=32,").length - 1, 7)
   app.press("down")
@@ -350,8 +359,8 @@ test("opens the selected task's More pane on the right and closes it with m or E
   dashboard.update({ state: "live", snapshot: data, changes: [] })
   let screen = app.screen().join("\n")
   assert.doesNotMatch(screen, /test-builder-longname-remote|Agent:|Owner:/)
-  assert.match(screen, /first\s+test-builder-longname-re…@codex$/m)
-  assert.match(screen, /second\s+test-builder-longname-r…@claude$/m)
+  assert.match(screen, /first\s+codex @ test-builder-longname-…$/m)
+  assert.match(screen, /second\s+claude @ test-builder-longname…$/m)
 
   app.press("m")
   screen = app.screen().join("\n")
@@ -576,20 +585,20 @@ test("keeps every column in view and truncates long task names without moving an
   let screen = app.screen()
   const taskColumn = screen[2].indexOf("Root plan")
   const messageColumn = screen[2].indexOf("Root message")
-  const sourceEnd = widthOf(screen[2])
+  const sourceColumn = screen[2].indexOf("claude @")
   assert.equal(taskColumn, 16)
   assert.equal(messageColumn - taskColumn, 25)
-  assert.equal(sourceEnd - messageColumn, 100)
-  assert.match(screen[2], /› ○ working\s+Root plan\s+Root message\s+local@claude$/)
-  assert.match(screen[3], /◌ idle\s+Root plan\s+Verify build · Child message\s+local@codex$/)
+  assert.equal(sourceColumn - messageColumn, 69)
+  assert.match(screen[2], /› ○ working\s+Root plan\s+Root message\s+claude @ local$/)
+  assert.match(screen[3], /◌ idle\s+Root plan\s+Verify build · Child message\s+codex @ local$/)
   assert.equal(screen[4], "")
   const longTitle = structuredClone(data)
   longTitle.sessions[0].windows[0].panes[0].programs[0].title = `東京 ${"/tmp/build/scratchpad ".repeat(30)}`
   dashboard.update({ state: "live", snapshot: longTitle, changes: [] })
   screen = app.screen()
-  assert.match(screen[2], /○ working\s+東京 \/tmp\/build\/scrat…\s+Root message\s+local@claude$/)
+  assert.match(screen[2], /○ working\s+東京 \/tmp\/build\/scrat…\s+Root message\s+claude @ local$/)
   assert.equal(widthOf(screen[3].slice(0, screen[3].indexOf("Verify build"))), messageColumn)
-  assert.equal(widthOf(screen[3]), sourceEnd)
+  assert.equal(widthOf(screen[3].slice(0, screen[3].indexOf("codex @"))), sourceColumn)
 
   app.press("down")
   assert.match(app.screen()[3], /› ◌ idle\s+東京 .*…\s+Verify build/)
@@ -604,7 +613,7 @@ test("keeps every column in view and truncates long task names without moving an
     changes: [{ blockId: "block:alpha", statusChanged: true, ownerChanged: false }],
   })
   screen = app.screen()
-  assert.match(screen[2], /› ◕ blocked\s+東京 .*…\s+Verify build · Child message · permission · 0%\s+local@codex$/)
+  assert.match(screen[2], /› ◕ blocked\s+東京 .*…\s+Verify build · Child message · permission · 0%\s+codex @ local$/)
   assert.match(screen[3], /^\s+○ working\s+東京/)
   app.press("enter")
   assert.deepEqual(opened, [JSON.stringify([undefined, "block:alpha", "verify"])])
@@ -616,7 +625,7 @@ test("keeps every column in view and truncates long task names without moving an
   assert.doesNotMatch(app.screen().join("\n"), /Root message/)
   app.resize(65, 14)
   screen = app.screen()
-  assert.match(screen.join("\n"), /› ◕ blocked\s+東京 \/tmp\/…\s+Verify build · Ch…\s+local@codex/)
+  assert.match(screen.join("\n"), /› ◕ blocked\s+東京 \/tmp\/…\s+Verify build · Ch…\s+codex @ local/)
   dashboard.update({ state: "live", snapshot: data, changes: [] })
   assert.match(app.screen().join("\n"), /\[blocked\(b\) 0\]/)
   assert.match(app.screen().join("\n"), /No tasks in this filter/)
@@ -647,7 +656,7 @@ test("keeps the cached remote task marked until its server returns an empty snap
   dashboard.update({ state: "live", snapshot: data, changes: [] })
   let screen = app.screen()
   assert.match(screen[2], /› ○ working\s+first.*Local host/)
-  assert.match(screen[3], /^\s+◉ working\s+Remote task\s+Reconnecting\s+Remote host@codex/)
+  assert.match(screen[3], /^\s+◉ working\s+Remote task\s+Reconnecting\s+codex @ Remote host/)
   app.press("down")
   assert.match(app.screen()[3], /› ◉ working\s+Remote task\s+Reconnecting/)
   const recovered = { sessions: [data.sessions[0]], hosts: data.hosts.map(host => ({ ...host, state: "live" })) }
@@ -700,7 +709,7 @@ test("shows recent replies and preserves the last message across empty updates",
   app.press("escape")
   update(undefined)
   update("working")
-  assert.match(app.screen()[2], /working\s+first\s+local@codex$/)
+  assert.match(app.screen()[2], /working\s+first\s+codex @ local$/)
   assert.doesNotMatch(app.screen().join("\n"), /Checks finished/)
 })
 
@@ -919,9 +928,9 @@ test("loads user settings and applies margins, spacing, style, case and status i
     screen[1],
     /^ {2}\[ALL\(a\) 2\].*IDLE\(i\) 1.*WORKING\(w\) 1.*BLOCKED\(b\) 0.*DONE\(d\) 0.*ERROR\(e\) 0\s+2 tasks$/,
   )
-  assert.match(screen[3], /^ {2}› first {8}⚙️ WORKING\s+local@codex$/)
+  assert.match(screen[3], /^ {2}› first {8}⚙️ WORKING\s+codex @ local$/)
   assert.equal(screen[4], "")
-  assert.match(screen[5], /second\s+◌ IDLE\s+local@codex/)
+  assert.match(screen[5], /second\s+◌ IDLE\s+codex @ local/)
   assert.equal(app.frame.animating, false)
   app.advance(500)
   assert.match(app.screen()[3], /⚙️ WORKING/)

@@ -48,8 +48,8 @@ const defaultWidths: Record<ColumnId, number> = {
   status: 11,
   task: 22,
   message: 66,
-  age: 5,
   source: 31,
+  age: 5,
 }
 const narrowWidths: Record<ColumnId, number> = { status: 10, task: 12, message: 18, age: 3, source: 16 }
 const shrinkOrder: readonly ColumnId[] = ["message", "task", "source", "age", "status"]
@@ -335,18 +335,20 @@ export function createDashboard(options: DashboardOptions) {
     agentHidden: boolean | undefined,
     style: StyleInput,
   ): void {
-    const host = plain(sourceText(task))
+    const host = sourceText(task)
     const app = agentHidden ? undefined : task.agent?.trim()
+    const separator = " @ "
     const imageWidth = 2
-    const icon = app && config.showIcons ? agentIcon(app, frame.graphics && width > imageWidth + 1) : undefined
+    const icon =
+      app && config.showIcons ? agentIcon(app, frame.graphics && width > imageWidth + separator.length) : undefined
+    if (icon?.image) {
+      drawImage(frame, { x, y, columns: imageWidth, rows: 1 }, icon.image)
+      drawLine(frame, x + imageWidth, y, width - imageWidth, separator + host, style)
+      return
+    }
     const name = app && (config.showIcons && !icon ? "⁕" : agentLabel(app))
-    const suffix = icon?.image ? "@" : name ? `@${name}` : ""
-    const imageCells = icon?.image ? imageWidth : 0
-    const hostWidth = width - imageCells - widthOf(suffix)
-    const value = hostWidth > 0 ? truncate(host, hostWidth) + suffix : truncate(host, width)
-    const textEnd = x + width - imageCells
-    drawLine(frame, textEnd - widthOf(value), y, widthOf(value), value, style)
-    if (icon?.image) drawImage(frame, { x: textEnd, y, columns: imageWidth, rows: 1 }, icon.image)
+    const value = name && width > widthOf(name) + separator.length ? name + separator + host : host
+    drawLine(frame, x, y, width, value, style)
   }
 
   function sourceStates() {
@@ -530,7 +532,10 @@ export function createDashboard(options: DashboardOptions) {
           const width = widths[column]
           if (width > 0) {
             if (id === "source") drawSource(frame, x, top + y, width, task, agentHidden, style)
-            else drawLine(frame, x, top + y, width, cells[id], style)
+            else if (id === "age") {
+              const ageX = column === widths.length - 1 ? left + tableWidth - width : x
+              drawLine(frame, ageX, top + y, width, cells.age.padStart(width), style)
+            } else drawLine(frame, x, top + y, width, cells[id], style)
           }
           x += width + gap
         })

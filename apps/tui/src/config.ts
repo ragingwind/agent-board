@@ -5,7 +5,7 @@ import { widthOf, type Color } from "tui"
 
 const fontStyles = ["normal", "bold", "italic", "bold-italic", "underline", "dim"] as const
 const labelCases = ["preserve", "upper", "lower"] as const
-const columnIds = ["status", "task", "message", "age", "source"] as const
+const columnIds = ["status", "task", "message", "source", "age"] as const
 export type FontStyle = (typeof fontStyles)[number]
 export type ColumnId = (typeof columnIds)[number]
 
@@ -125,13 +125,7 @@ function parseColumns(value: unknown): DashboardConfig["columns"] {
   })
   const ids = new Set(columns.map(column => column.id))
   const agentHidden = configured.find(column => column.id === "agent")?.hidden
-  const complete = [...columns, ...defaultColumns.filter(column => !ids.has(column.id) && column.id !== "age")]
-  if (!ids.has("age"))
-    complete.splice(
-      complete.findIndex(column => column.id === "source"),
-      0,
-      { id: "age" },
-    )
+  const complete = [...columns, ...defaultColumns.filter(column => !ids.has(column.id))]
   return complete.map(column => (column.id === "source" && agentHidden ? { ...column, agentHidden } : column))
 }
 

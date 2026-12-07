@@ -194,9 +194,9 @@ test("isolated Rex shows two records in one pane, clears them independently and 
       throw new Error(`${cause.message}\n${capture()}`, { cause })
     }
   }
-  await observed(/◌ idle\s+Local tab[^\n]*\blocal(?:@[^\n]*)?$/m, "initial reported TUI row with its local host label")
+  await observed(/◌ idle\s+Local tab[^\n]*\blocal(?:\s+\d+s)?$/m, "initial reported TUI row with its local host label")
   await observed(
-    /idle\s+Local tab[^\n]*local@\u{10eeee}[^\n]*$/mu,
+    /idle\s+Local tab[^\n]*\u{10eeee}[^\n]* @ local(?:\s+\d+s)?$/mu,
     "the OpenAI PNG and its host displayed in the Rex PTY",
   )
   assert.doesNotMatch(capture(), /Root build|Verify bu/)
@@ -206,11 +206,11 @@ test("isolated Rex shows two records in one pane, clears them independently and 
     "two records with a shared Task title and the child title in Message",
   )
   await observed(
-    /working\s+Root build[^\n]*local@\u{10eeee}[^\n]*$/mu,
+    /working\s+Root build[^\n]*\u{10eeee}[^\n]* @ local(?:\s+\d+s)?$/mu,
     "the Claude Code PNG and its host displayed in the Rex PTY",
   )
   await observed(
-    /blocked\s+Root build\s+Verify build[^\n]*local@⁕$/m,
+    /blocked\s+Root build\s+Verify build[^\n]*⁕ @ local(?:\s+\d+s)?$/m,
     "a Task without a matched agent marked with ⁕ in the Rex PTY",
   )
   await observed(
@@ -407,7 +407,7 @@ test("the dashboard reads its config file and shows a saved host backed by a sec
           /ERROR\(e\) 0/.test(output) &&
           /Search \//.test(output) &&
           !/^ {4}TASK\s+STATUS/m.test(output) &&
-          /Remote tab\s+◎ WORKING\s+\d+s\s+test-builder$/.test(
+          /Remote tab\s+◎ WORKING\s+test-builder\s+\d+s$/.test(
             output.split("\n").find(line => line.includes("Remote tab")) ?? "",
           ) &&
           !/codex/.test(output)
