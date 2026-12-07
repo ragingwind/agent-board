@@ -2,7 +2,7 @@ import { RexBoard, projectTasks } from "@rex-board/sdk"
 import { matchesShortcut, runApp, text, truncate } from "tui"
 
 const columns = [
-  { name: "Host", value: row => row.host ?? "Current" },
+  { name: "Host", value: row => row.host ?? "—" },
   { name: "Project", value: row => row.session },
   { name: "Task", value: row => row.title },
   { name: "Program", value: row => row.program.app ?? "—" },

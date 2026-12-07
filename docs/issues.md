@@ -106,6 +106,11 @@ SDK 단독 실행 중 Rex fixture 프로세스보다 임시 디렉터리를 먼�
 - `npm run test:tui`에서 `d`와 Esc로 상세를 닫고, 메인 보드에서는 `q`로 종료하는지 확인한다.
 - `npm run test:rex`에서 Esc가 열린 상세만 닫고 `q`가 실제 대시보드 탭을 닫는지 확인한다.
 
+### RB-17 · Rex의 호스트 이름 표시
+
+- `npm run test:sdk`에서 로컬 호스트 이름과 저장된 원격 호스트 이름이 snapshot에 적용되는지 확인한다.
+- `npm run test:rex`에서 로컬 Rex PTY에 `This Mac`, 원격 작업의 표와 상세에 저장한 호스트 이름이 표시되는지 확인한다. [Rex의 Host 설정](https://www.superlogical.com/rex/docs/reference/mac-settings#quick-terminal)
+
 ## 실행과 검증
 
 저장소 루트에서 Node 24와 npm으로 `npm ci`를 실행한다.

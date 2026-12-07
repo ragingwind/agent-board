@@ -11,6 +11,7 @@ import { until } from "./fixture.mjs"
 
 const bundledRex = "/Applications/Rex.app/Contents/Helpers/Rex Server.rex/Contents/MacOS/rex"
 const project = fileURLToPath(new URL("../", import.meta.url))
+const localHost = process.platform === "darwin" ? "This Mac" : "Local"
 
 function findRex() {
   if (process.env.REX_BIN) return process.env.REX_BIN
@@ -131,7 +132,7 @@ test("isolated Rex shows two records in one pane, clears them independently and 
       throw new Error(`${cause.message}\n${capture()}`, { cause })
     }
   }
-  await observed(/◌ idle\s+Local tab[^\n]*Current/, "initial reported TUI row")
+  await observed(new RegExp(`◌ idle\\s+Local tab[^\\n]*${localHost}`), "initial reported TUI row with its local host label")
   assert.doesNotMatch(capture(), /Root build|Verify build/)
   writeFileSync(trigger, "reported")
   await observed(/◕ blocked\s+Verify build[^\n]*\n[^\n]*[○◎◉●] working\s+Root build/, "two Tasks from the same Rex pane")
@@ -219,7 +220,7 @@ test("the dashboard reads its config file and shows a saved host backed by a sec
     await until(() => {
       const output = capture()
       return /^  \[ALL 1\] +IDLE 0 +WORKING 1 +BLOCKED 0 +DONE 0 +ERROR 0 +1 task · 2\/2 hosts/m.test(output) &&
-        /^    TASK\s+STATUS\s+LOCATION$/m.test(output) &&
+        /^    TASK\s+STATUS\s+HOST$/m.test(output) &&
         /Remote tab\s+◎ WORKING\s+test-builder$/.test(output.split("\n").find(line => line.includes("Remote tab")) ?? "") &&
         !/codex/.test(output)
     }, "the configured Task table to show an actual remote Rex record", 8_000)
@@ -229,7 +230,7 @@ test("the dashboard reads its config file and shows a saved host backed by a sec
   local.cli("send-key", "-b", pane, "d")
   await until(() => {
     const output = capture()
-    return /│ DETAILS/.test(output) && /LOCATION: test-builder/.test(output) && /AGENT: codex/.test(output) && /OWNER: —/.test(output)
+    return /│ DETAILS/.test(output) && /HOST: test-builder/.test(output) && /AGENT: codex/.test(output) && /OWNER: —/.test(output)
   }, "d to display the remote Task details in the Rex PTY")
   local.cli("send-key", "-b", pane, "escape")
   await until(() => {

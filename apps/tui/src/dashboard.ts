@@ -22,10 +22,10 @@ const filterOrder = ["idle", "working", "blocked", "done", "error"]
 type Filter = TaskState | undefined
 
 const columnLabels: Record<ColumnId, string> = {
-  status: "Status", task: "Task", message: "Message", location: "Location",
+  status: "Status", task: "Task", message: "Message", location: "Host",
 }
 const flexibleColumnWeights: Partial<Record<ColumnId, number>> = { task: 2, message: 3 }
-const maxLocationWidth = 15
+const maxHostWidth = 15
 const workingIcons = ["○", "◎", "◉", "●"] as const
 const workingIconStepMs = 250
 
@@ -54,7 +54,7 @@ function pathOf(task: Task): string {
 }
 
 function hostOf(task: Task): string {
-  return task.host || task.target.server || "Current"
+  return task.host || task.target.server || "—"
 }
 
 function plain(value: string): string {
@@ -108,7 +108,7 @@ function cellsFor(row: Row, config: Readonly<DashboardConfig>, frame?: Frame): R
     status: statusText(task.state, config, frame),
     task: task.title,
     message: messageText(row, config),
-    location: truncate(plain(hostOf(task)), maxLocationWidth),
+    location: truncate(plain(hostOf(task)), maxHostWidth),
   }
 }
 
@@ -157,7 +157,7 @@ function drawDetails(
   const fields = [
     { name: "Task", value: task.title },
     { name: "Status", value: statusText(task.state, config, rows > 2 && !row.reconnecting ? frame : undefined) },
-    { name: "Location", value: hostOf(task), multiline: true },
+    { name: "Host", value: hostOf(task), multiline: true },
     { name: "Agent", value: task.program.app, multiline: true },
     { name: "Owner", value: task.paneOwner, multiline: true },
     { name: "Rex", value: [task.session, task.window, task.pane].filter(Boolean).join(" / "), multiline: true },
@@ -273,7 +273,7 @@ export function createDashboard(options: DashboardOptions) {
     for (const state of counts.keys()) {
       statusWidth = Math.max(statusWidth, Math.min(Math.floor(tableWidth / 3), widthOf(statusText(state, config))))
     }
-    const defaultWidths: Partial<Record<ColumnId, number>> = { status: statusWidth, location: maxLocationWidth }
+    const defaultWidths: Partial<Record<ColumnId, number>> = { status: statusWidth, location: maxHostWidth }
     const columnSizes = visibleColumns.map(column => {
       const width = column.width ?? defaultWidths[column.id]
       const weight = width === undefined ? flexibleColumnWeights[column.id] ?? 0 : 0

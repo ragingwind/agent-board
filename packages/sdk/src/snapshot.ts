@@ -53,7 +53,7 @@ function asArray<T>(value: readonly T[] | Record<string, never> | null | undefin
   throw new Error("Invalid list in Rex snapshot")
 }
 
-export function normalizeSnapshot(value: unknown): BoardSnapshot {
+export function normalizeSnapshot(value: unknown, host: string): BoardSnapshot {
   if (value === null || typeof value !== "object" || !("sessions" in value)) {
     throw new Error("Invalid Rex snapshot")
   }
@@ -61,6 +61,7 @@ export function normalizeSnapshot(value: unknown): BoardSnapshot {
   return {
     sessions: asArray(snapshot.sessions).map(session => ({
       ...session,
+      host,
       windows: asArray(session.windows).map(window => ({
         ...window,
         panes: asArray(window.panes).map(pane => ({ ...pane, programs: asArray(pane.programs) })),

@@ -1,7 +1,7 @@
 import { setTimeout as delay } from "node:timers/promises"
-import { rexCli, type RexCli } from "./cli.js"
+import { rexCli } from "./cli.js"
 import { watchEvents } from "./events.js"
-import { discoverSources, hostCli, mergeSnapshots, type Source } from "./hosts.js"
+import { defaultHostLabel, discoverSources, hostCli, mergeSnapshots, type Source } from "./hosts.js"
 import { normalizeSnapshot, snapshotScript } from "./snapshot.js"
 import type { BoardSnapshot, BoardUpdate, Pane, PaneChange, RexBoardOptions, RexTarget } from "./types.js"
 
@@ -41,20 +41,20 @@ function changesSince(before: BoardSnapshot, after: BoardSnapshot): PaneChange[]
   })
 }
 
-async function readSnapshot(cli: RexCli, signal?: AbortSignal): Promise<BoardSnapshot> {
-  return normalizeSnapshot(await cli.json(["do", "-e", snapshotScript, "--json"], signal))
+async function readSnapshot(source: Source, signal?: AbortSignal): Promise<BoardSnapshot> {
+  return normalizeSnapshot(await source.cli.json(["do", "-e", snapshotScript, "--json"], signal), source.label)
 }
 
-async function* watchSource(cli: RexCli, refreshIntervalMs: number, signal?: AbortSignal): AsyncGenerator<BoardUpdate> {
+async function* watchSource(source: Source, refreshIntervalMs: number, signal?: AbortSignal): AsyncGenerator<BoardUpdate> {
   let snapshot: BoardSnapshot | undefined
   let retry = 300
   while (!signal?.aborted) {
-    const events = watchEvents(cli, signal)
+    const events = watchEvents(source.cli, signal)
     try {
       let first = true
       while (!signal?.aborted && !events.error) {
         const revision = events.revision
-        const current = await readSnapshot(cli, signal)
+        const current = await readSnapshot(source, signal)
         if (signal?.aborted || events.error) break
         if (first || JSON.stringify(snapshot) !== JSON.stringify(current)) {
           const changes = snapshot ? changesSince(snapshot, current) : []
@@ -113,7 +113,7 @@ export class RexBoard {
   constructor(private readonly options: RexBoardOptions = {}) {
     const cli = rexCli(options)
     const server = (options.server ?? cli.env.REX_SERVER) || undefined
-    this.primary = { server, label: server ? "Current" : "Local", cli }
+    this.primary = { server, label: defaultHostLabel(server), cli }
     this.client = (options.client ?? cli.env.REX_CLIENT) || undefined
     this.refreshIntervalMs = options.refreshIntervalMs ?? 10_000
     if (!Number.isSafeInteger(this.refreshIntervalMs) || this.refreshIntervalMs < 1 || this.refreshIntervalMs > 2_147_483_647) {
@@ -122,11 +122,11 @@ export class RexBoard {
   }
 
   async snapshot(signal?: AbortSignal): Promise<BoardSnapshot> {
-    if (!this.options.hosts) return readSnapshot(this.primary.cli, signal)
+    if (!this.options.hosts) return readSnapshot(this.primary, signal)
     const { sources, warning } = await discoverSources(this.options, this.primary, signal)
     const updates = await Promise.all(sources.map(async (source): Promise<[Source, BoardUpdate]> => {
       try {
-        return [source, { state: "live", snapshot: await readSnapshot(source.cli, signal), changes: [] }]
+        return [source, { state: "live", snapshot: await readSnapshot(source, signal), changes: [] }]
       } catch (error) {
         if (signal?.aborted) throw error
         return [source, { state: "reconnecting", error: (error as Error).message }]
@@ -137,7 +137,7 @@ export class RexBoard {
 
   async *watch(signal?: AbortSignal): AsyncGenerator<BoardUpdate> {
     if (!this.options.hosts) {
-      yield* watchSource(this.primary.cli, this.refreshIntervalMs, signal)
+      yield* watchSource(this.primary, this.refreshIntervalMs, signal)
       return
     }
 
@@ -162,7 +162,7 @@ export class RexBoard {
     }
     runSignal.addEventListener("abort", notify, { once: true })
     const watchers = sources.map(async source => {
-      for await (const update of watchSource(source.cli, this.refreshIntervalMs, runSignal)) {
+      for await (const update of watchSource(source, this.refreshIntervalMs, runSignal)) {
         updates.set(source, update)
         notify()
       }

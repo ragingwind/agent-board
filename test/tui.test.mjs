@@ -13,6 +13,7 @@ function snapshot(alpha, beta) {
     sessions: [{
       id: "session:work",
       label: "Project",
+      host: "This Mac",
       windows: [{
         id: "window:app",
         label: "Agent",
@@ -104,7 +105,7 @@ test("shows empty, disconnected and open-failure states", async () => {
   await new Promise(resolve => setImmediate(resolve))
   const screen = app.screen().join("\n")
   assert.match(screen, /› ◉ working\s+first\s+Reconnecting/)
-  assert.match(screen, /Remote Control is disabled · Project \/ Agent \/ second/)
+  assert.match(screen, /Remote Control is disabled · This Mac \/ Project \/ Agent \/ second/)
 })
 
 test("Enter opens the newly selected tab when the terminal batches it with Down", () => {
@@ -169,8 +170,8 @@ test("opens the selected task's details on the right and closes them with d or E
 
   app.press("d")
   screen = app.screen().join("\n")
-  assert.match(screen, /Status\s+Task\s+Message\s+Location\s*│ Details/)
-  assert.match(screen, /│ Location: test-builder-longname/)
+  assert.match(screen, /Status\s+Task\s+Message\s+Host\s*│ Details/)
+  assert.match(screen, /│ Host: test-builder-longname/)
   assert.match(screen, /│ Agent: codex/)
   assert.match(screen, /│ Owner: client:alpha/)
   assert.match(screen, /│ Rex: Project \/ Agent \/ first/)
@@ -264,13 +265,13 @@ test("keeps every column in view and truncates long task names without moving an
   window.panes[0].programs.push({ ...root, id: "verify", title: "Verify build", state: "idle", app: "codex", message: "Child message" })
   dashboard.update({ state: "live", snapshot: data, changes: [] })
   let screen = app.screen()
-  assert.match(screen[2], /^  Status {6}Task\s+Message\s+Location$/)
+  assert.match(screen[2], /^  Status {6}Task\s+Message\s+Host$/)
   const taskColumn = screen[2].indexOf("Task")
   const messageColumn = screen[2].indexOf("Message")
-  const locationColumn = screen[2].indexOf("Location")
-  assert.ok(messageColumn - taskColumn < locationColumn - messageColumn)
-  assert.match(screen[3], /› ○ working\s+Root plan\s+Root message\s+Current$/)
-  assert.match(screen[4], /◌ idle\s+Verify build\s+Child message\s+Current$/)
+  const hostColumn = screen[2].indexOf("Host")
+  assert.ok(messageColumn - taskColumn < hostColumn - messageColumn)
+  assert.match(screen[3], /› ○ working\s+Root plan\s+Root message\s+This Mac$/)
+  assert.match(screen[4], /◌ idle\s+Verify build\s+Child message\s+This Mac$/)
   assert.equal(screen[5], "")
 
   const priorHeader = screen[2]
@@ -279,7 +280,7 @@ test("keeps every column in view and truncates long task names without moving an
   longTitle.sessions[0].windows[0].panes[0].programs[0].title = `東京 ${"/tmp/build/scratchpad ".repeat(30)}`
   dashboard.update({ state: "live", snapshot: longTitle, changes: [] })
   screen = app.screen()
-  assert.match(screen[3], /○ working\s+東京 \/tmp\/build\/scratchpad .*…\s+Root message\s+Current$/)
+  assert.match(screen[3], /○ working\s+東京 \/tmp\/build\/scratchpad .*…\s+Root message\s+This Mac$/)
   assert.equal(screen[2], priorHeader)
   assert.equal(screen[4].indexOf("Child message"), priorMessageColumn)
 
@@ -295,7 +296,7 @@ test("keeps every column in view and truncates long task names without moving an
     changes: [{ blockId: "block:alpha", statusChanged: true, ownerChanged: false }],
   })
   screen = app.screen()
-  assert.match(screen[3], /› ◕ blocked\s+Verify build\s+permission · 0% · Child message\s+Current$/)
+  assert.match(screen[3], /› ◕ blocked\s+Verify build\s+permission · 0% · Child message\s+This Mac$/)
   assert.match(screen[4], /^\s+○ working\s+東京/)
   app.press("enter")
   assert.deepEqual(opened, [{ server: undefined, sessionId: "session:work", windowId: "window:app", blockId: "block:alpha" }])
@@ -307,7 +308,7 @@ test("keeps every column in view and truncates long task names without moving an
   assert.doesNotMatch(app.screen().join("\n"), /東京|Root message/)
   app.resize(65, 14)
   screen = app.screen()
-  assert.match(screen[3], /› ◕ blocked\s+Verify build\s+permission · 0%.*…\s+Current/)
+  assert.match(screen[3], /› ◕ blocked\s+Verify build\s+permission · 0%.*…\s+This Mac/)
   assert.equal(screen[4], "")
   dashboard.update({ state: "live", snapshot: data, changes: [] })
   assert.match(app.screen()[0], /^All 2  idle 1  working 1  \[blocked 0\]  done 0  error 0\s+2 tasks$/)
@@ -409,10 +410,10 @@ test("loads user settings and applies margins, spacing, style, case and status i
   const screen = app.screen()
   assert.equal(screen[0], "")
   assert.match(screen[1], /^  \[ALL 2\]  IDLE 1  WORKING 1  BLOCKED 0  DONE 0  ERROR 0\s+2 tasks$/)
-  assert.match(screen[3], /^    TASK {9}STATUS\s+LOCATION$/)
-  assert.match(screen[4], /^  › first {8}⚙️ WORKING\s+Current$/)
+  assert.match(screen[3], /^    TASK {9}STATUS\s+HOST$/)
+  assert.match(screen[4], /^  › first {8}⚙️ WORKING\s+This Mac$/)
   assert.equal(screen[5], "")
-  assert.match(screen[6], /second\s+◌ IDLE\s+Current/)
+  assert.match(screen[6], /second\s+◌ IDLE\s+This Mac/)
   assert.equal(app.frame.animating, false)
   app.advance(500)
   assert.match(app.screen()[4], /⚙️ WORKING/)

@@ -17,6 +17,23 @@ test("snapshot normalizes empty Rex arrays and reports missing binaries", async 
   await assert.rejects(missing.snapshot(), /Rex CLI not found/)
 })
 
+test("uses the local device label and prefers Rex's saved host label for a remote endpoint", async t => {
+  const fake = fixture(t)
+  const local = new RexBoard({ env: fake.env })
+  const localName = process.platform === "darwin" ? "This Mac" : "Local"
+  assert.equal((await local.snapshot()).sessions[0].host, localName)
+
+  const endpoint = "build.example"
+  fake.write(`${endpoint}.snapshot`, fixtureSnapshot("working"))
+  const direct = new RexBoard({ server: endpoint, env: fake.env })
+  assert.equal((await direct.snapshot()).sessions[0].host, endpoint)
+  fake.write("hosts", { hosts: [{ host: { label: "Build host", endpoints: [endpoint] } }] })
+  const remote = new RexBoard({ hosts: "saved", server: endpoint, env: fake.env })
+  const snapshot = await remote.snapshot()
+  assert.deepEqual(snapshot.hosts.map(host => host.label), ["Build host"])
+  assert.equal(snapshot.sessions[0].host, "Build host")
+})
+
 test("watch converges after a delayed snapshot and stops the Rex process on abort", { timeout: 8_000 }, async t => {
   const fake = fixture(t)
   fake.write("snapshot", fixtureSnapshot("working"))

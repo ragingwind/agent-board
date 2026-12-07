@@ -12,6 +12,13 @@ interface RexHostsReply {
   warnings?: string[]
 }
 
+export function defaultHostLabel(server: string | undefined): string {
+  if (server && !server.startsWith("unix:") && !server.startsWith("/")) {
+    return URL.parse(server)?.hostname || server
+  }
+  return process.platform === "darwin" ? "This Mac" : "Local"
+}
+
 export function hostCli(options: RexBoardOptions, origin: RexCli, server: string): RexCli {
   const { REX_BLOCK: _block, REX_SESSION: _session, ...env } = origin.env
   return rexCli({ ...options, server, env })
@@ -58,7 +65,7 @@ export function mergeSnapshots(
   const hosts = sources.map(source => {
     const update = updates.get(source)
     for (const session of update?.snapshot?.sessions ?? []) {
-      sessions.push({ ...session, server: source.server, host: source.label })
+      sessions.push({ ...session, server: source.server })
     }
     return {
       server: source.server,
