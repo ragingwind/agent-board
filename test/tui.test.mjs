@@ -122,10 +122,11 @@ test("keeps dimmed Source and Age in fixed columns and freezes completed duratio
   app.settle()
   const [, , buildRow, reviewRow, archiveRow] = app.screen()
   const agentX = buildRow.indexOf("codex")
-  assert.ok(agentX > 0)
+  assert.equal(agentX, 2)
   assert.equal(reviewRow.indexOf("claude"), agentX)
-  assert.equal(buildRow.indexOf("local"), agentX + 7)
-  assert.equal(reviewRow.indexOf("build-host"), agentX + 7)
+  const hostX = buildRow.indexOf("local")
+  assert.equal(reviewRow.indexOf("build-host"), hostX)
+  assert.equal(archiveRow.indexOf("isla-hkm-de…"), hostX)
   assert.equal(archiveRow.indexOf("100d"), 166)
   assert.match(archiveRow, /isla-hkm-de… 100d$/)
   for (const [row, y, title, host, age] of [
@@ -142,7 +143,7 @@ test("keeps dimmed Source and Age in fixed columns and freezes completed duratio
   t.mock.timers.setTime(start + 126_000)
   app.frame.redraw()
   app.settle()
-  assert.match(app.screen()[3], /Review\s+claude build-host +10s$/)
+  assert.match(app.screen()[3], /claude ◌ idle\s+Review\s+build-host +10s$/)
   assert.equal(app.screen()[3].indexOf("build-host"), reviewRow.indexOf("build-host"))
   app.resize(54, 16)
   assert.match(
@@ -248,8 +249,8 @@ test("an unfocused update stays colored until the row is selected, without movin
   const app = createTestApp({ view: dashboard.view, keys: dashboard.keys, columns: 200, rows: 12 })
   dashboard.update({ state: "live", snapshot: snapshot("working", "idle"), changes: [] })
   app.settle()
-  assert.match(app.screen().join("\n"), /› ○ working\s+first/)
-  const normalColor = app.cell(2, 3).fg
+  assert.match(app.screen().join("\n"), /› codex {2}○ working\s+first/)
+  const normalColor = app.cell(9, 3).fg
   const changed = snapshot("working", "blocked")
   dashboard.update({
     state: "live",
@@ -259,34 +260,34 @@ test("an unfocused update stays colored until the row is selected, without movin
   app.settle()
   const output = app.screen()
   assert.match(output[2], /◕ blocked\s+second\s+Owner changed/)
-  assert.notEqual(app.cell(2, 2).fg, normalColor)
+  assert.notEqual(app.cell(9, 2).fg, normalColor)
   dashboard.update({ state: "live", snapshot: changed, changes: [] })
-  assert.notEqual(app.cell(2, 2).fg, normalColor)
+  assert.notEqual(app.cell(9, 2).fg, normalColor)
   assert.doesNotMatch(output.join("\n"), /Updated/)
-  assert.match(output[3], /› ○ working\s+first/)
+  assert.match(output[3], /› codex {2}○ working\s+first/)
   assert.deepEqual(opened, [])
   app.press("enter")
   assert.deepEqual(opened, [JSON.stringify([undefined, "block:alpha", ""])])
   await new Promise(resolve => setImmediate(resolve))
 
   app.press("up")
-  assert.match(app.screen()[2], /› ◕ blocked\s+second/)
-  assert.equal(app.cell(2, 2).fg, normalColor)
+  assert.match(app.screen()[2], /› codex {2}◕ blocked\s+second/)
+  assert.equal(app.cell(9, 2).fg, normalColor)
   const focused = snapshot("working", "done")
   dashboard.update({ state: "live", snapshot: focused, changes: [] })
-  assert.match(app.screen()[2], /› ⬤ done\s+second/)
+  assert.match(app.screen()[2], /› codex {2}⬤ done\s+second/)
   app.press("down")
-  assert.equal(app.cell(2, 2).fg, normalColor)
+  assert.equal(app.cell(9, 2).fg, normalColor)
 
   dashboard.update({ state: "live", snapshot: changed, changes: [] })
-  assert.notEqual(app.cell(2, 2).fg, normalColor)
+  assert.notEqual(app.cell(9, 2).fg, normalColor)
   for (let step = 0; step < 3; step++) app.press("right")
-  assert.match(app.screen()[2], /› ◕ blocked\s+second/)
+  assert.match(app.screen()[2], /› codex {2}◕ blocked\s+second/)
   app.press("right")
   app.press("right")
   app.press("right")
   app.press("down")
-  assert.equal(app.cell(2, 2).fg, normalColor)
+  assert.equal(app.cell(9, 2).fg, normalColor)
 })
 
 test("shows empty, disconnected and open-failure states", async () => {
@@ -330,7 +331,7 @@ test("shows empty, disconnected and open-failure states", async () => {
   deny(new Error("Remote Control is disabled"))
   await new Promise(resolve => setImmediate(resolve))
   const screen = app.screen().join("\n")
-  assert.match(screen, /› ◉ working\s+first\s+Reconnecting/)
+  assert.match(screen, /› codex {2}◉ working\s+first\s+Reconnecting/)
   assert.match(screen, /Remote Control is disabled · local \/ Project \/ Agent \/ second/)
 })
 
@@ -378,13 +379,13 @@ test("remote panes show their host and pass it to tab navigation even if another
   const screen = app.screen().join("\n")
   assert.match(screen, /1\/2 hosts/)
   assert.doesNotMatch(screen, /Project \/ Agent/)
-  assert.match(screen, /codex {2}Build host$/m)
+  assert.match(screen, /codex {2}○ working\s+first\s+Build host$/m)
   assert.match(screen, /Offline host reconnecting/)
   app.press("enter")
   assert.deepEqual(opened, [JSON.stringify(["builder", "block:alpha", ""])])
 })
 
-test("shows the agent icon or fallback before the host in the Source column", () => {
+test("shows the agent icon or fallback at the start of each row", () => {
   const dashboard = createView({
     config: {
       ...defaultConfig,
@@ -424,23 +425,27 @@ test("shows the agent icon or fallback before the host in the Source column", ()
   dashboard.update({ state: "live", snapshot: { tasks }, ownerChangedIds: [] })
   const screen = app.screen()
   const fallbackRow = screen.find(line => line.includes("Row 10 "))
-  const sourceStart = fallbackRow.indexOf("⁕")
-  assert.match(fallbackRow, /⁕ {2}local$/)
+  const agentX = fallbackRow.indexOf("⁕")
+  const hostX = fallbackRow.lastIndexOf("local")
+  assert.equal(agentX, 2)
+  assert.match(fallbackRow, /^ {2}⁕ {2}◌ idle/)
   for (let index = 0; index < matched.length + unmatched.length; index++) {
     const y = screen.findIndex(line => line.includes(`Row ${index} `))
     const row = screen[y]
     const marker = index < matched.length ? "\u{10eeee}" : "⁕"
-    assert.equal(row.indexOf(marker), sourceStart, `Row ${index}`)
+    assert.equal(row.indexOf(marker), agentX, `Row ${index}`)
     assert.match(row, / local$/)
-    assert.equal(app.cell(sourceStart + 2, y).text, " ")
-    assert.equal(app.cell(sourceStart + 3, y).text, "l")
+    assert.equal(app.cell(agentX + 2, y).text, " ")
+    assert.equal(app.cell(agentX + 3, y).text, "◌")
+    assert.equal(app.cell(hostX, y).text, "l")
   }
-  for (const [index, suffix] of [
-    [12, "   local"],
-    [13, "b… local"],
+  for (const [index, prefix] of [
+    [12, "   ◌"],
+    [13, "b… ◌"],
   ]) {
     const row = screen.find(line => line.includes(`Row ${index} `))
-    assert.equal(row.slice(sourceStart), suffix)
+    assert.equal(row.slice(agentX, agentX + 4), prefix)
+    assert.equal(row.lastIndexOf("local"), hostX)
   }
   assert.equal(app.graphics().split("\x1b_Ga=t,f=32,").length - 1, 7)
   app.press("down")
@@ -470,8 +475,8 @@ test("opens the selected task's More pane on the right and closes it with m or E
   dashboard.update({ state: "live", snapshot: data, changes: [] })
   let screen = app.screen().join("\n")
   assert.doesNotMatch(screen, /test-builder-longname-remote|Agent:|Owner:/)
-  assert.match(screen, /first\s+codex {2}test-builde…$/m)
-  assert.match(screen, /second\s+claude test-builde…$/m)
+  assert.match(screen, /codex {2}○ working\s+first\s+test-builde…$/m)
+  assert.match(screen, /claude ◌ idle\s+second\s+test-builde…$/m)
 
   app.press("m")
   screen = app.screen().join("\n")
@@ -489,7 +494,7 @@ test("opens the selected task's More pane on the right and closes it with m or E
   app.press("m")
   app.press("escape")
   assert.doesNotMatch(app.screen().join("\n"), /│|client:beta/)
-  assert.match(app.screen().join("\n"), /› ◌ idle\s+second/)
+  assert.match(app.screen().join("\n"), /› claude ◌ idle\s+second/)
   assert.equal(quits, 0)
 })
 
@@ -525,7 +530,7 @@ test("q opens a quit dialog with Quit selected and requires explicit confirmatio
   assert.equal(quits, 0)
   assert.deepEqual(opened, [])
   assert.doesNotMatch(app.screen().join("\n"), /Quit Agent Board\?/)
-  assert.match(app.screen().join("\n"), /› ○ working\s+first/)
+  assert.match(app.screen().join("\n"), /› codex {2}○ working\s+first/)
 
   app.press("q")
   app.press("right")
@@ -555,9 +560,9 @@ test("Vim keys move through rows and filters and type normally during search", (
   const app = createTestApp({ view: dashboard.view, keys: dashboard.keys, columns: 120, rows: 15 })
   dashboard.update({ state: "live", snapshot: snapshot("working", "idle"), changes: [] })
   app.press("j")
-  assert.match(app.screen()[3], /› ◌ idle\s+second/)
+  assert.match(app.screen()[3], /› codex {2}◌ idle\s+second/)
   app.press("k")
-  assert.match(app.screen()[2], /› ○ working\s+first/)
+  assert.match(app.screen()[2], /› codex {2}○ working\s+first/)
   app.press("l")
   assert.match(app.screen()[0], /\[idle\(1\)\]/)
   app.press("h")
@@ -690,23 +695,23 @@ test("keeps every column in view and truncates long task names without moving an
   let screen = app.screen()
   const taskColumn = screen[2].indexOf("Root plan")
   const messageColumn = screen[2].indexOf("Root message")
-  const sourceColumn = screen[2].indexOf("claude ")
-  assert.equal(taskColumn, 13)
+  const sourceColumn = screen[2].lastIndexOf("local")
+  assert.equal(taskColumn, 20)
   assert.equal(messageColumn - taskColumn, 25)
   assert.equal(sourceColumn - messageColumn, 88)
-  assert.match(screen[2], /› ○ working {2}Root plan\s+Root message\s+claude local$/)
-  assert.match(screen[3], /◌ idle\s+Verify build\s+Review waits for approval\s+codex {2}local$/)
+  assert.match(screen[2], /› claude ○ working {2}Root plan\s+Root message\s+local$/)
+  assert.match(screen[3], /codex {2}◌ idle\s+Verify build\s+Review waits for approval\s+local$/)
   assert.equal(screen[4], "")
   const longTitle = structuredClone(data)
   longTitle.sessions[0].windows[0].panes[0].programs[0].title = `東京 ${"/tmp/build/scratchpad ".repeat(30)}`
   dashboard.update({ state: "live", snapshot: longTitle, changes: [] })
   screen = app.screen()
-  assert.match(screen[2], /○ working\s+東京 \/tmp\/build\/scrat…\s+Root message\s+claude local$/)
+  assert.match(screen[2], /claude ○ working\s+東京 \/tmp\/build\/scrat…\s+Root message\s+local$/)
   assert.equal(widthOf(screen[3].slice(0, screen[3].indexOf("Review waits"))), messageColumn)
-  assert.equal(widthOf(screen[3].slice(0, screen[3].indexOf("codex "))), sourceColumn)
+  assert.equal(widthOf(screen[3].slice(0, screen[3].lastIndexOf("local"))), sourceColumn)
 
   app.press("down")
-  assert.match(app.screen()[3], /› ◌ idle\s+Verify build\s+Review waits/)
+  assert.match(app.screen()[3], /› codex {2}◌ idle\s+Verify build\s+Review waits/)
   const blocked = structuredClone(longTitle)
   const blockedPane = blocked.sessions[0].windows[0].panes[1]
   Object.assign(blockedPane.programs[0], { state: "blocked", kind: "permission", progress: 0 })
@@ -717,8 +722,8 @@ test("keeps every column in view and truncates long task names without moving an
     changes: [{ blockId: blockedPane.id, statusChanged: true, ownerChanged: false }],
   })
   screen = app.screen()
-  assert.match(screen[2], /› ◕ blocked\s+Verify build\s+Review waits for approval · permission · 0%\s+codex {2}local$/)
-  assert.match(screen[3], /^\s+○ working\s+東京/)
+  assert.match(screen[2], /› codex {2}◕ blocked\s+Verify build\s+Review waits for approval · permission · 0%\s+local$/)
+  assert.match(screen[3], /^\s+claude ○ working\s+東京/)
   app.press("enter")
   assert.deepEqual(opened, [JSON.stringify([undefined, "block:beta", ""])])
   await new Promise(resolve => setImmediate(resolve))
@@ -729,7 +734,7 @@ test("keeps every column in view and truncates long task names without moving an
   assert.doesNotMatch(app.screen().join("\n"), /Root message/)
   app.resize(65, 14)
   screen = app.screen()
-  assert.match(screen.join("\n"), /› ◕ blocked {2}Verify build\s+Review waits for ap…\s+codex {2}local/)
+  assert.match(screen.join("\n"), /› codex {2}◕ blocked {2}Verify build\s+Review waits for ap…\s+local/)
   dashboard.update({ state: "live", snapshot: data, changes: [] })
   assert.match(app.screen().join("\n"), /\[blocked\(0\)\]/)
   assert.match(app.screen().join("\n"), /No tasks in this filter/)
@@ -759,14 +764,14 @@ test("keeps the cached remote task marked until its server returns an empty snap
   ]
   dashboard.update({ state: "live", snapshot: data, changes: [] })
   let screen = app.screen()
-  assert.match(screen[2], /› ○ working\s+first.*Local host/)
-  assert.match(screen[3], /^\s+◉ working\s+Remote task\s+Reconnecting\s+codex {2}Remote host/)
+  assert.match(screen[2], /› codex {2}○ working\s+first.*Local host/)
+  assert.match(screen[3], /^\s+codex {2}◉ working\s+Remote task\s+Reconnecting\s+Remote host/)
   app.press("down")
-  assert.match(app.screen()[3], /› ◉ working\s+Remote task\s+Reconnecting/)
+  assert.match(app.screen()[3], /› codex {2}◉ working\s+Remote task\s+Reconnecting/)
   const recovered = { sessions: [data.sessions[0]], hosts: data.hosts.map(host => ({ ...host, state: "live" })) }
   dashboard.update({ state: "live", snapshot: recovered, changes: [] })
   screen = app.screen()
-  assert.match(screen[2], /› ○ working\s+first.*Local host/)
+  assert.match(screen[2], /› codex {2}○ working\s+first.*Local host/)
   assert.doesNotMatch(screen.join("\n"), /Remote task|Reconnecting/)
 })
 
@@ -813,7 +818,7 @@ test("shows recent replies and preserves the last message across empty updates",
   app.press("escape")
   update(undefined)
   update("working")
-  assert.match(app.screen()[2], /working\s+first\s+codex {2}local$/)
+  assert.match(app.screen()[2], /codex {2}○ working\s+first\s+local$/)
   assert.doesNotMatch(app.screen().join("\n"), /Checks finished/)
 })
 
@@ -854,14 +859,14 @@ test("uses verbatim Rex states and matching counts in filters and rows, includin
     const rowStatus = label === "waiting-review" ? "⚙️ waiting-review" : label
     titles.forEach((title, index) => {
       assert.match(app.screen()[2 + index], new RegExp(`${rowStatus}\\s+${title}\\s`))
-      const taskX = 2 + widthOf("⚙️ waiting-review") + 2
+      const taskX = 9 + widthOf("⚙️ waiting-review") + 2
       assert.equal(app.cell(taskX, 2 + index).text, title[0])
     })
     assert.equal(app.screen()[2 + titles.length], "")
   }
   app.resize(46, 14)
   assert.match(app.screen().join("\n"), /\[waiting-review\(1\)\]/)
-  assert.match(app.screen().join("\n"), /› ⚙️ wai[a-z-]*…\s+Future …/)
+  assert.match(app.screen().join("\n"), /› codex {2}⚙️ wai… {2}Future t…/)
   app.press("a")
   assert.match(app.screen()[0], /^\[all\(7\)\]/)
 })
@@ -1030,7 +1035,7 @@ test("pinned tasks stay above the filtered and scrolling rows until unpinned", (
   publish()
   app.press("down")
   app.press("p")
-  assert.match(app.screen()[2], /^\* ◌ idle\s+second/)
+  assert.match(app.screen()[2], /^\* codex {2}◌ idle\s+second/)
   assert.equal(app.cell(0, 2).inverse, true)
 
   const { panes } = data.sessions[0].windows[0]
@@ -1039,16 +1044,16 @@ test("pinned tasks stay above the filtered and scrolling rows until unpinned", (
   }
   publish()
   app.press("w")
-  assert.match(app.screen()[2], /^\* ◌ idle\s+second/)
+  assert.match(app.screen()[2], /^\* codex {2}◌ idle\s+second/)
   for (let step = 0; step < 7; step++) app.press("down")
-  assert.match(app.screen()[2], /^\* ◌ idle\s+second/)
+  assert.match(app.screen()[2], /^\* codex {2}◌ idle\s+second/)
   assert.equal(app.cell(0, 2).inverse, false)
-  assert.match(app.screen().join("\n"), /› ○ working\s+extra 5/)
+  assert.match(app.screen().join("\n"), /› codex {2}○ working\s+extra 5/)
 
   app.press("/")
   app.input("zzzz")
   app.press("enter")
-  assert.match(app.screen()[2], /^\* ◌ idle\s+second/)
+  assert.match(app.screen()[2], /^\* codex {2}◌ idle\s+second/)
   app.press("p")
   assert.match(app.screen()[2], /No matching tasks/)
 })
@@ -1101,20 +1106,20 @@ test("loads user settings and applies margins, spacing, style, case and status i
   const screen = app.screen()
   assert.equal(screen[0], "")
   assert.match(screen[1], /^ {2}\[ALL\(2\)\].*IDLE\(1\).*WORKING\(1\).*BLOCKED\(0\).*DONE\(0\).*ERROR\(0\)\s+2 tasks$/)
-  assert.match(screen[3], /^ {2}› first {8}⚙️ WORKING\s+codex {2}local$/)
+  assert.match(screen[3], /^ {2}› codex {2}first {8}⚙️ WORKING\s+local$/)
   assert.equal(screen[4], "")
-  assert.match(screen[5], /second\s+◌ IDLE\s+codex {2}local/)
+  assert.match(screen[5], /codex {2}second\s+◌ IDLE\s+local/)
   assert.equal(app.frame.animating, false)
   app.advance(500)
   assert.match(app.screen()[3], /⚙️ WORKING/)
   assert.ok(app.cell(3, 1).underline && app.cell(3, 1).bold)
   assert.ok(app.cell(4, 1).underline && !app.cell(4, 1).bold)
-  assert.ok(app.cell(4, 3).bold && app.cell(4, 3).italic)
-  assert.equal(app.cell(4, 3).fg, "#ff0000")
-  assert.equal(app.cell(4, 3).bg, 4)
-  assert.equal(app.cell(4, 3).inverse, false)
-  assert.ok(app.cell(4, 5).italic && !app.cell(4, 5).bold)
-  assert.equal(app.cell(4, 5).fg, "default")
+  assert.ok(app.cell(11, 3).bold && app.cell(11, 3).italic)
+  assert.equal(app.cell(11, 3).fg, "#ff0000")
+  assert.equal(app.cell(11, 3).bg, 4)
+  assert.equal(app.cell(11, 3).inverse, false)
+  assert.ok(app.cell(11, 5).italic && !app.cell(11, 5).bold)
+  assert.equal(app.cell(11, 5).fg, "default")
 })
 
 test("Agent Board prefers the new config and environment names with legacy fallbacks", t => {

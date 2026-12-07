@@ -360,33 +360,12 @@ export function createDashboard(options: DashboardOptions) {
     return aliases
   }
 
-  function preferredAgentWidth(frame: Frame): number {
-    if (sourceColumn?.agentHidden) return 0
-    return config.showIcons && frame.graphics ? 2 : 6
-  }
-
-  function drawSource(
-    frame: Frame,
-    x: number,
-    y: number,
-    width: number,
-    task: BoardTask,
-    agentHidden: boolean | undefined,
-    style: StyleInput,
-  ): void {
-    const host = plain(sourceText(task)).trim()
-    if (agentHidden || width < 4) {
-      drawLine(frame, x, y, width, aliasesFor(width).get(host) ?? "", style)
-      return
-    }
-    const graphics = config.showIcons && frame.graphics
-    const agentWidth = Math.min(preferredAgentWidth(frame), width - 2)
-    const hostWidth = width - agentWidth - 1
+  function drawAgent(frame: Frame, x: number, y: number, width: number, task: BoardTask, style: StyleInput): void {
     const app = task.agent?.trim()
-    const icon = app && config.showIcons ? agentIcon(app, graphics) : undefined
-    if (icon?.image) drawImage(frame, { x, y, columns: agentWidth, rows: 1 }, icon.image)
-    else if (app) drawLine(frame, x, y, agentWidth, config.showIcons && !icon ? "⁕" : agentLabel(app), style)
-    drawLine(frame, x + agentWidth + 1, y, hostWidth, aliasesFor(hostWidth).get(host) ?? "", style)
+    if (!app || width === 0) return
+    const icon = config.showIcons ? agentIcon(app, frame.graphics) : undefined
+    if (icon?.image) drawImage(frame, { x, y, columns: width, rows: 1 }, icon.image)
+    else drawLine(frame, x, y, width, config.showIcons && !icon ? "⁕" : agentLabel(app), style)
   }
 
   function sourceStates() {
@@ -463,23 +442,6 @@ export function createDashboard(options: DashboardOptions) {
       (width, state) => (state === undefined ? width : Math.max(width, widthOf(plain(statusText(state, config))))),
       0,
     )
-    const agentWidth = preferredAgentWidth(frame)
-    const sourceWidth = (agentWidth ? agentWidth + 1 : 0) + preferredHostWidth
-    const sourceGain = sourceColumn && sourceColumn.width === undefined ? defaultWidths.source - sourceWidth : 0
-    const statusGain =
-      statusColumnConfig && statusColumnConfig.width === undefined
-        ? Math.max(0, defaultWidths.status - statusWidth - statusGap)
-        : 0
-    const visibleColumns = configuredColumns
-      .filter(column => column.id !== "age" || hasAge)
-      .map(column => {
-        if (column.width !== undefined) return column
-        if (column.id === "source") return { ...column, width: sourceWidth }
-        if (column.id === "message") return { ...column, width: defaultWidths.message + sourceGain + statusGain }
-        return column
-      })
-    const statusColumn = visibleColumns.findIndex(column => column.id === "status")
-    const messageColumn = visibleColumns.findIndex(column => column.id === "message")
     const { columns, rows: screenRows } = frame.rect
     const left = Math.min(config.marginX, Math.max(0, Math.floor((columns - 12) / 2)))
     const top = Math.min(config.marginY, Math.max(0, Math.floor((screenRows - 7) / 2)))
@@ -570,9 +532,30 @@ export function createDashboard(options: DashboardOptions) {
     const detailsWidth = detailsOpen ? (width < 50 ? width : Math.min(48, Math.round(width * 0.4))) : 0
     const panelGap = detailsWidth > 0 && detailsWidth < width ? 2 : 0
     const tableWidth = width - detailsWidth - panelGap
+    const agentWidth =
+      sourceColumn && !sourceColumn.agentHidden
+        ? Math.min(config.showIcons && frame.graphics ? 2 : 6, Math.max(0, tableWidth - 4))
+        : 0
+    const agentSpace = agentWidth ? agentWidth + 1 : 0
+    const sourceGain =
+      sourceColumn && sourceColumn.width === undefined ? defaultWidths.source - preferredHostWidth - agentSpace : 0
+    const statusGain =
+      statusColumnConfig && statusColumnConfig.width === undefined
+        ? Math.max(0, defaultWidths.status - statusWidth - statusGap)
+        : 0
+    const visibleColumns = configuredColumns
+      .filter(column => column.id !== "age" || hasAge)
+      .map(column => {
+        if (column.width !== undefined) return column
+        if (column.id === "source") return { ...column, width: preferredHostWidth }
+        if (column.id === "message") return { ...column, width: defaultWidths.message + sourceGain + statusGain }
+        return column
+      })
+    const statusColumn = visibleColumns.findIndex(column => column.id === "status")
+    const messageColumn = visibleColumns.findIndex(column => column.id === "message")
     const { widths, gaps, spare } = tableLayout(
       visibleColumns,
-      Math.max(0, tableWidth - 2),
+      Math.max(0, tableWidth - 2 - agentSpace),
       config.columnGap,
       statusWidth,
     )
@@ -608,14 +591,16 @@ export function createDashboard(options: DashboardOptions) {
         }
         const age = truncate(elapsedText(task.updatedAt, now) ?? "", ageWidth)
         const agePadding = age ? ageWidth - widthOf(age) : 0
-        let x = left + 2
-        visibleColumns.forEach(({ id, agentHidden }, column) => {
+        drawAgent(frame, left + 2, top + y, agentWidth, task, metadataStyle)
+        let x = left + 2 + agentSpace
+        visibleColumns.forEach(({ id }, column) => {
           const width = widths[column]
           if (width > 0) {
             if (id === "source") {
               const nextToAge = column + 1 === ageColumn && ageWidth > 0
               const offset = nextToAge ? ageOffset : 0
-              drawSource(frame, x + offset, top + y, width, task, agentHidden, metadataStyle)
+              const host = plain(sourceText(task)).trim()
+              drawLine(frame, x + offset, top + y, width, aliasesFor(width).get(host) ?? "", metadataStyle)
             } else if (id === "age") {
               drawLine(frame, x + ageOffset + agePadding, top + y, ageWidth, age, metadataStyle)
             } else drawLine(frame, x, top + y, width, cells[id], style)

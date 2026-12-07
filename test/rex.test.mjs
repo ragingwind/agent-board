@@ -196,16 +196,16 @@ test("isolated Rex shows only the agent session while its child record exists an
   }
   await observed(/◌ idle\s+Local tab[^\n]*\blocal(?:\s+\d+s)?$/m, "initial reported TUI row with its local host label")
   await observed(
-    /idle\s+Local tab[^\n]*\u{10eeee}[^ \n]* local(?:\s+\d+s)?$/mu,
-    "the OpenAI PNG and its host displayed in the Rex PTY",
+    /\u{10eeee}[^\n]*◌ idle\s+Local tab[^\n]* local(?:\s+\d+s)?$/mu,
+    "the OpenAI PNG before Status and the host at the right of the Rex row",
   )
   assert.doesNotMatch(capture(), /Root build|Verify bu/)
   writeFileSync(trigger, "reported")
   await observed(/\[all\(2\)\][^\n]*blocked\(0\)/, "one board row for the reporting agent and one for the idle agent")
   assert.doesNotMatch(capture(), /Verify bu/)
   await observed(
-    /working\s+Root build[^\n]*\u{10eeee}[^ \n]* local(?:\s+\d+s)?$/mu,
-    "the Claude Code PNG and its host displayed in the Rex PTY",
+    /\u{10eeee}[^\n]*working\s+Root build[^\n]* local(?:\s+\d+s)?$/mu,
+    "the Claude Code PNG before Status and the host at the right of the Rex row",
   )
   await observed(
     /working\s+Root build\s+First reply/,
@@ -285,7 +285,7 @@ test("isolated Rex shows only the agent session while its child record exists an
 
   cli("block", "close", workerBlock)
   await until(() => !/Root build|Verify bu/.test(capture()), "the closed pane's Tasks to leave the Rex PTY list")
-  await observed(/› ◌ idle\s+Local tab/, "same-session Task selected")
+  await observed(/› \u{10eeee}[^\n]*◌ idle\s+Local tab/u, "same-session Task selected")
   cli("send-key", "-b", dashboardBlock, "enter")
   const firstTab = consoleSession.initial_windows[0]
   await until(() => {
