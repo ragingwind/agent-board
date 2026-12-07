@@ -1,5 +1,5 @@
 import { projectTasks, type BoardUpdate, type RexTarget, type Task, type TaskState } from "@rex-board/sdk"
-import { matchesShortcut, paint, text, truncate, widthOf, wrap, type AppOptions, type Frame, type StyleInput } from "tui"
+import { matchesShortcut, paint, text, truncate, widthOf, wrap, type AppOptions, type Frame, type Key, type StyleInput } from "tui"
 import { defaultConfig, type ColumnId, type DashboardConfig, type FontStyle } from "./config.js"
 
 interface DashboardOptions {
@@ -28,6 +28,16 @@ const flexibleColumnWeights: Partial<Record<ColumnId, number>> = { task: 2, mess
 const maxHostWidth = 20
 const workingIcons = ["○", "◎", "◉", "●"] as const
 const workingIconStepMs = 250
+const commandKeys = { d: { hangul: "ᄋ", fallback: "f2" }, q: { hangul: "ᄇ", fallback: "f10" } } as const
+
+function matchesCommandKey(key: Key, letter: keyof typeof commandKeys): boolean {
+  if (!key.alone || key.event !== "press") return false
+  const { hangul, fallback } = commandKeys[letter]
+  if (matchesShortcut(key, fallback)) return true
+  if (key.name !== "char" || key.ctrl || key.alt || key.shift) return false
+  const typed = key.text.normalize("NFKC")
+  return key.base === letter || typed === letter || typed === hangul
+}
 
 function withFont(base: StyleInput, style: FontStyle): StyleInput {
   return {
@@ -325,17 +335,16 @@ export function createDashboard(options: DashboardOptions) {
     const hostError = (update?.state === "reconnecting" && `${label("Reconnecting")} · ${update.error}`) || update?.snapshot?.hostDiscoveryError ||
       (offline && `${offline.label} reconnecting · ${offline.error}`)
     draw(height - 2, error || (opening ? "Opening tab…" : hostError || ""), frame.theme.destructive)
-    const detailsShortcut = detailsOpen ? "d/Esc Close details" : "d Details"
-    draw(height - 1, `Tab Filter  ↑↓ Select  Enter Open  ${detailsShortcut}  q Quit`, frame.theme.muted)
+    const detailsShortcut = detailsOpen ? "d/F2/Esc Close details" : "d/F2 Details"
+    draw(height - 1, `Tab Filter  ↑↓ Select  Enter Open  ${detailsShortcut}  q/F10 Quit`, frame.theme.muted)
   }
 
   const keys: NonNullable<AppOptions["keys"]> = key => {
-    if (key.event === "press" && matchesShortcut(key, "q") && key.alone) {
+    if (matchesCommandKey(key, "q")) {
       options.quit()
       return true
     }
-    if (key.event === "press" && ((matchesShortcut(key, "d") && key.alone) ||
-        (detailsOpen && matchesShortcut(key, "escape")))) {
+    if (matchesCommandKey(key, "d") || (key.event === "press" && detailsOpen && matchesShortcut(key, "escape"))) {
       detailsOpen = !detailsOpen
       return true
     }

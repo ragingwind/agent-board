@@ -197,12 +197,38 @@ test("q quits the main board and Escape leaves it open", () => {
     quit() { quits++ },
   })
   const app = createTestApp({ view: dashboard.view, keys: dashboard.keys })
-  assert.match(app.screen().at(-1), /q Quit/)
+  assert.match(app.screen().at(-1), /q\/F10 Quit/)
   app.press("escape")
   app.press("escape")
   assert.equal(quits, 0)
   app.press("q")
   assert.equal(quits, 1)
+})
+
+test("accepts Korean jamo and function keys for details and quit", () => {
+  let quits = 0
+  const dashboard = createDashboard({
+    async open() {},
+    redraw: () => { app.frame.redraw(); app.settle() },
+    quit() { quits++ },
+  })
+  const app = createTestApp({ view: dashboard.view, keys: dashboard.keys })
+  dashboard.update({ state: "live", snapshot: snapshot("working", "idle"), changes: [] })
+  app.input("\x1b[200~ㅇㅂ\x1b[201~")
+  assert.doesNotMatch(app.screen().join("\n"), /│ Details/)
+  assert.equal(quits, 0)
+  app.input("ㅇ")
+  assert.match(app.screen().join("\n"), /│ Details/)
+  app.input("\x1b[100;1;12615u")
+  assert.doesNotMatch(app.screen().join("\n"), /│ Details/)
+  app.press("f2")
+  assert.match(app.screen().join("\n"), /│ Details/)
+  app.input("ᄋ")
+  assert.doesNotMatch(app.screen().join("\n"), /│ Details/)
+  app.input("ㅂ")
+  assert.equal(quits, 1)
+  app.press("f10")
+  assert.equal(quits, 2)
 })
 
 test("animates the working icon in the table and details, and stops when no working task is visible", () => {

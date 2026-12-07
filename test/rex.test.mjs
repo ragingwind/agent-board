@@ -235,7 +235,14 @@ test("the dashboard reads its config file and shows a saved host backed by a sec
   local.cli("send-key", "-b", pane, "escape")
   await until(() => {
     const output = capture()
-    return /d Details/.test(output) && !/│ DETAILS|AGENT: codex/.test(output)
+    return /d\/F2 Details/.test(output) && !/│ DETAILS|AGENT: codex/.test(output)
   }, "Escape to close Task details and leave the main board open")
+  local.cli("send", "-b", pane, "ㅇ")
+  await until(() => /│ DETAILS/.test(capture()), "Korean ㅇ to open Task details")
+  local.cli("send", "-b", pane, "ㅂ")
+  await until(() => {
+    const view = local.json("session", "inspect", created.session_id, "--json")
+    return !view.windows?.some(window => window.window_id === created.initial_windows[0].window_id)
+  }, "Korean ㅂ to exit the TUI")
   t.diagnostic("Rex PTY rendered configured columns and icon and opened and closed the remote Task details")
 })

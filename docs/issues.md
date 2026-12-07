@@ -111,6 +111,11 @@ SDK 단독 실행 중 Rex fixture 프로세스보다 임시 디렉터리를 먼�
 - `npm run test:sdk`에서 로컬 호스트 이름과 저장된 원격 호스트 이름이 snapshot에 적용되는지 확인한다.
 - `npm run test:rex`에서 로컬 Rex PTY에 `This Mac`, 원격 작업의 표와 상세에 저장한 호스트 이름이 표시되는지 확인한다. [Rex의 Host 설정](https://www.superlogical.com/rex/docs/reference/mac-settings#quick-terminal)
 
+### RB-18 · 한글 입력 상태에서 상세와 종료 단축키 사용
+
+- `npm run test:tui`에서 `ㅇ`과 F2가 상세를 열고, `ㅂ`과 F10이 종료하는지 검사한다. 붙여넣은 자모는 단축키 동작을 호출하지 않는다.
+- `npm run test:rex`에서 Rex PTY에 `ㅇ`과 `ㅂ`을 보내 상세 열기와 종료를 확인한다.
+
 ## 실행과 검증
 
 저장소 루트에서 Node 24와 npm으로 `npm ci`를 실행한다.
