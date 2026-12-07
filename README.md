@@ -1,6 +1,6 @@
-# Agent Board
+# Terminal Board
 
-Agent Board 서버가 실행 환경을 감지해 Rex 또는 Herdr의 상태와 메시지를 수집합니다. TUI와 TypeScript SDK는 같은 HTTP API로 목록·갱신·열기를 요청합니다.
+Terminal Board는 Rex와 Herdr에서 실행 중인 코딩 에이전트를 한눈에 보는 대시보드입니다. 서버가 실행 환경을 감지해 에이전트의 상태와 메시지를 수집하고, TUI와 TypeScript SDK는 같은 HTTP API로 세션을 조회하고 엽니다.
 
 ## 실행
 
@@ -12,13 +12,13 @@ npm run build
 npm run start:server
 ```
 
-같은 환경의 다른 pane에서 `npm exec -- agent-board`를 실행합니다. 일반 셸에서 TUI를 실행하면 연결된 서버의 소스를 사용합니다.
+같은 환경의 다른 pane에서 `npm exec -- terminal-board`를 실행합니다. 일반 셸에서 TUI를 실행하면 연결된 서버의 소스를 사용합니다.
 
 ## 소스 감지
 
-서버는 `HERDR_ENV=1` 또는 `AGENT_BOARD_HERDR_SOCKET`이 설정돼 있으면 Herdr를 사용합니다. 두 값이 모두 없으면 Rex를 사용합니다. Herdr 소켓은 `AGENT_BOARD_HERDR_SOCKET`, pane에서 상속한 `HERDR_SOCKET_PATH`, 기본 경로 `~/.config/herdr/herdr.sock` 순으로 확인합니다. [Herdr 소켓 경로](https://herdr.dev/tui/docs/socket-api/#socket-paths)
+서버는 `HERDR_ENV=1` 또는 `TERMINAL_BOARD_HERDR_SOCKET`이 설정돼 있으면 Herdr를 사용합니다. 두 값이 모두 없으면 Rex를 사용합니다. Herdr 소켓은 `TERMINAL_BOARD_HERDR_SOCKET`, pane에서 상속한 `HERDR_SOCKET_PATH`, 기본 경로 `~/.config/herdr/herdr.sock` 순으로 확인합니다. [Herdr 소켓 경로](https://herdr.dev/tui/docs/socket-api/#socket-paths)
 
-기존 설정 파일에 `boardSources`가 남아 있으면 해당 항목을 건너뛰고 화면과 갱신 설정을 읽습니다. 기본 서버 주소는 `http://127.0.0.1:4177`입니다. 서버 포트는 `AGENT_BOARD_PORT`, 클라이언트 주소는 `AGENT_BOARD_URL`로 지정합니다.
+기존 설정 파일에 `boardSources`가 남아 있으면 해당 항목을 건너뛰고 화면과 갱신 설정을 읽습니다. 기본 서버 주소는 `http://127.0.0.1:4177`입니다. 서버 포트는 `TERMINAL_BOARD_PORT`, 클라이언트 주소는 `TERMINAL_BOARD_URL`로 지정합니다.
 
 ## 대시보드
 
@@ -40,7 +40,7 @@ rex.bind("board/[KeyQ]", "pane.send_key", { key = "q" })
 
 상태 탭 아래에는 Status, Task, Message, Source, Age 순서로 행이 나옵니다. Source 안에서 에이전트 아이콘과 호스트는 각각 고정된 위치에 표시합니다. 호스트는 로컬 Rex에서 `local`, 원격 Rex에서 호스트 이름, Herdr에서 `herdr`입니다. Agent, Host, Age가 나란하면 사이에 각각 한 칸을 둡니다. Age는 기본 4칸에 오른쪽 정렬해 `5m`과 `100d`의 끝을 맞춥니다. Source와 Age의 텍스트는 터미널의 `dim` 스타일로 표시합니다. More에서 전체 Source, Agent, Owner와 pane 경로를 볼 수 있습니다.
 
-Age는 Rex가 마지막으로 상태를 보고한 시각 또는 Agent Board가 Herdr 작업의 변경을 관측한 시각부터의 경과 시간입니다. 시각이 알려진 작업이 있으면 열을 표시합니다. More의 Elapsed는 서버가 관측한 작업 시작부터의 시간입니다. `blocked` 대기 시간이 포함되고, `idle`, `done`, `error`로 전환되면 값이 고정됩니다. 서버 시작 전이나 연결이 끊긴 동안 작업이 시작되어 시각을 확인할 수 없으면 Elapsed를 생략합니다.
+Age는 Rex가 마지막으로 상태를 보고한 시각 또는 Terminal Board가 Herdr 작업의 변경을 관측한 시각부터의 경과 시간입니다. 시각이 알려진 작업이 있으면 열을 표시합니다. More의 Elapsed는 서버가 관측한 작업 시작부터의 시간입니다. `blocked` 대기 시간이 포함되고, `idle`, `done`, `error`로 전환되면 값이 고정됩니다. 서버 시작 전이나 연결이 끊긴 동안 작업이 시작되어 시각을 확인할 수 없으면 Elapsed를 생략합니다.
 
 Rex에서는 Codex, Claude Code 등 서버가 인식하는 에이전트가 최상위 상태를 보고한 pane마다 한 행을 표시합니다. 셸과 일반 빌드 도구의 상태, 에이전트가 보고한 백그라운드 하위 작업은 목록에서 제외합니다. Task는 에이전트가 보고한 제목을 사용하고 제목이 비어 있으면 Rex 탭 이름을 사용합니다. Herdr에서는 Herdr가 제공하는 에이전트 목록을 표시합니다.
 
@@ -50,13 +50,13 @@ Rex에서는 Codex, Claude Code 등 서버가 인식하는 에이전트가 최�
 
 ## 화면 설정
 
-`~/.config/agent-board/config.json`에 바꿀 항목을 적습니다. 절대 경로의 `XDG_CONFIG_HOME`을 쓰면 그 아래의 `agent-board/config.json`을 읽습니다. 새 파일이 없으면 기존 `rex-board/config.json`을 읽습니다. 화면 설정은 클라이언트를 다시 실행하면 적용됩니다.
+`~/.config/terminal-board/config.json`에 바꿀 항목을 적습니다. 절대 경로의 `XDG_CONFIG_HOME`을 쓰면 그 아래의 `terminal-board/config.json`을 읽습니다. 새 파일이 없으면 `agent-board/config.json`, `rex-board/config.json` 순서로 기존 설정을 찾습니다. `TERMINAL_BOARD_*` 환경 변수를 우선 사용하며, 해당 변수가 설정되지 않았으면 기존 `AGENT_BOARD_*` 값을 읽습니다. 화면 설정은 클라이언트를 다시 실행하면 적용됩니다.
 
-SDK에서 제공하는 [설정 스키마](packages/sdk/config.schema.json)는 최상위의 `layout`과 `board` 구조를 정의합니다. 편집기에서 쓰려면 `$schema`에 체크아웃의 실제 파일 URI를 지정합니다. SDK 패키지에서는 `@agent-board/sdk/config.schema.json`으로도 참조할 수 있습니다.
+SDK에서 제공하는 [설정 스키마](packages/sdk/config.schema.json)는 최상위의 `layout`과 `board` 구조를 정의합니다. 편집기에서 쓰려면 `$schema`에 체크아웃의 실제 파일 URI를 지정합니다. SDK 패키지에서는 `@terminal-board/sdk/config.schema.json`으로도 참조할 수 있습니다.
 
 ```json
 {
-  "$schema": "file:///path/to/rex-board/packages/sdk/config.schema.json",
+  "$schema": "file:///path/to/terminal-board/packages/sdk/config.schema.json",
   "layout": {},
   "board": {}
 }
@@ -97,14 +97,14 @@ SDK에서 제공하는 [설정 스키마](packages/sdk/config.schema.json)는 �
 - `working` 아이콘은 기본적으로 `○ → ◎ → ◉ → ●` 순서로 250ms마다 바뀝니다. `statusIcons.working`에 문자를 지정하면 고정 아이콘을 사용합니다. `statusIcons`에서는 한두 터미널 셀을 차지하는 문자를 쓸 수 있으며, 특정 상태의 아이콘은 `""`로 숨길 수 있습니다.
 - Host 표시는 최대 12터미널 셀입니다. `hostAliases`에 `{ "isla-hkm-dev-001": "dev-a" }`처럼 별칭을 지정할 수 있습니다. 전체 호스트 목록에서 반복되는 번호 패턴의 이름은 구분에 필요한 끝부분을 사용합니다. 긴 이름은 표시 폭에 맞추고, 이름이 겹치면 다른 조각을 남겨 구분합니다. 검색에서는 원래 이름과 별칭을 찾을 수 있고, More에서는 원래 이름을 표시합니다.
 - `columns` 배열 순서대로 열을 표시합니다. Status의 기본 폭은 아이콘을 포함한 가장 긴 상태 표시에 맞추고, 다음 열과는 두 칸을 띄웁니다. Task, Message, Age의 기본 너비는 각각 22, 75, 4터미널 셀입니다. Source는 아이콘과 호스트 표시에 필요한 너비만 사용하고, Status와 Source에서 아낀 공간은 기본 Message 폭에 더합니다. 항목에 `"width": 24`를 지정해 너비를 바꾸거나 `"hidden": true`로 숨길 수 있습니다. 좁은 화면에서는 폭에 맞게 열을 줄이고 긴 값을 `…`로 표시합니다. 기존 `location` 설정은 `source`로 읽습니다. 둘 다 지정하면 `source`가 적용됩니다. 기존 `{ "id": "agent", "hidden": true }` 설정은 Source에서 호스트만 표시합니다.
-- `refreshIntervalMs`는 새 이벤트 없이도 서버가 상태와 메시지를 다시 읽는 간격입니다. 서버를 재실행하면 적용합니다. `AGENT_BOARD_REFRESH_INTERVAL_MS`로 우선 지정할 수 있으며 기본값은 10초입니다. Codex·Claude Code의 `working`과 `done` 작업은 같은 pane의 마지막 답변을 우선 사용합니다. 새 내용이 없으면 이전 메시지를 유지합니다.
+- `refreshIntervalMs`는 새 이벤트 없이도 서버가 상태와 메시지를 다시 읽는 간격입니다. 서버를 재실행하면 적용합니다. `TERMINAL_BOARD_REFRESH_INTERVAL_MS`로 우선 지정할 수 있으며 기본값은 10초입니다. Codex·Claude Code의 `working`과 `done` 작업은 같은 pane의 마지막 답변을 우선 사용합니다. 새 내용이 없으면 이전 메시지를 유지합니다.
 
 ## SDK와 TUI 예제
 
 ```ts
-import { BoardClient } from "@agent-board/sdk"
+import { BoardClient } from "@terminal-board/sdk"
 
-const board = new BoardClient({ url: process.env.AGENT_BOARD_URL, source: "all" })
+const board = new BoardClient({ url: process.env.TERMINAL_BOARD_URL, source: "all" })
 console.log((await board.sources()).map(source => source.id))
 const snapshot = await board.snapshot()
 console.log(snapshot.tasks.map(task => [task.title, task.state]))
@@ -114,13 +114,13 @@ console.log(snapshot.tasks.map(task => [task.title, task.state]))
 
 작업의 시간은 선택적 ISO 8601 필드 `updatedAt`, `startedAt`, `finishedAt`으로 전달됩니다. 현재 실행 중인 작업의 경과 시간은 현재 시각과 `startedAt`의 차이로, 끝난 작업은 `finishedAt`과 `startedAt`의 차이로 계산합니다.
 
-Agent Board 서버를 실행한 상태에서, 저장소 루트에서 아래 명령으로 [독립 TUI 예제](examples/tui/README.md)를 설치하고 한 번 조회합니다.
+Terminal Board 서버를 실행한 상태에서, 저장소 루트에서 아래 명령으로 [독립 TUI 예제](examples/tui/README.md)를 설치하고 한 번 조회합니다.
 
 ```sh
 npm run build
 example_dir=$(mktemp -d)
 cp examples/tui/dashboard.mjs examples/tui/package.json "$example_dir/"
-sdk_archive=$(npm pack --silent --workspace @agent-board/sdk --pack-destination "$example_dir")
+sdk_archive=$(npm pack --silent --workspace @terminal-board/sdk --pack-destination "$example_dir")
 (cd "$example_dir" && npm install "./$sdk_archive" && npm start -- --snapshot)
 printf '%s\n' "$example_dir"
 ```
@@ -138,4 +138,4 @@ npm run test:sources
 
 `npm run check`는 Biome으로 lint와 포맷을 검사하고 TypeScript를 빌드합니다. `npm run lint`로 lint만 검사하거나 `npm run format`으로 포맷을 적용할 수 있습니다. `npm run format:check`는 파일을 수정하지 않고 포맷을 검사합니다.
 
-`npm test`는 SDK, Agent Board API, TUI, 패키지 설치를 검사합니다. Rex 통합 테스트는 격리된 Rex 서버와 별도 Agent Board 서버를 시작합니다. `npm run test:sources`는 Herdr 소켓 테스트를 실행합니다. `AGENT_BOARD_TEST_NATIVE_HERDR=1 npm run test:sources`는 `herdr` 바이너리로 격리한 실제 Herdr 서버도 검사합니다.
+`npm test`는 SDK, Terminal Board API, TUI, 패키지 설치를 검사합니다. Rex 통합 테스트는 격리된 Rex 서버와 별도 Terminal Board 서버를 시작합니다. `npm run test:sources`는 Herdr 소켓 테스트를 실행합니다. `TERMINAL_BOARD_TEST_NATIVE_HERDR=1 npm run test:sources`는 `herdr` 바이너리로 격리한 실제 Herdr 서버도 검사합니다.

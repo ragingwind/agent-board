@@ -5,7 +5,7 @@ import { join } from "node:path"
 import { PassThrough } from "node:stream"
 import { fileURLToPath } from "node:url"
 import test from "node:test"
-import { readBoardSettings } from "@agent-board/sdk/config"
+import { detectBoardSource, readBoardEnv, readBoardSettings } from "@terminal-board/sdk/config"
 import { createTestApp, widthOf } from "tui"
 import { defaultConfig, loadConfig } from "../apps/tui/dist/config.js"
 import { createBoardProjection } from "../apps/server/dist/projection.js"
@@ -514,7 +514,7 @@ test("q opens a quit dialog with Quit selected and requires explicit confirmatio
   app.press("escape")
   assert.equal(quits, 0)
   app.press("q")
-  assert.match(app.screen().join("\n"), /╭ Quit Agent Board\? ─+╮/)
+  assert.match(app.screen().join("\n"), /╭ Quit Terminal Board\? ─+╮/)
   assert.match(app.screen().join("\n"), /Cancel\s+\[Quit\]/)
   app.press("q")
   app.press("down")
@@ -524,7 +524,7 @@ test("q opens a quit dialog with Quit selected and requires explicit confirmatio
   app.press("enter")
   assert.equal(quits, 0)
   assert.deepEqual(opened, [])
-  assert.doesNotMatch(app.screen().join("\n"), /Quit Agent Board\?/)
+  assert.doesNotMatch(app.screen().join("\n"), /Quit Terminal Board\?/)
   assert.match(app.screen().join("\n"), /› ○ working\s+first/)
 
   app.press("q")
@@ -536,7 +536,7 @@ test("q opens a quit dialog with Quit selected and requires explicit confirmatio
   assert.match(app.screen().join("\n"), /Cancel\s+\[Quit\]/)
   assert.equal(quits, 0)
   app.press("escape")
-  assert.doesNotMatch(app.screen().join("\n"), /Quit Agent Board\?/)
+  assert.doesNotMatch(app.screen().join("\n"), /Quit Terminal Board\?/)
   app.press("q")
   assert.match(app.screen().join("\n"), /Cancel\s+\[Quit\]/)
   app.press("enter")
@@ -597,7 +597,7 @@ test("accepts Korean jamo for More and quit without binding function keys", () =
   app.press("f10")
   assert.equal(quits, 0)
   app.input("ㅂ")
-  assert.match(app.screen().join("\n"), /Quit Agent Board\?/)
+  assert.match(app.screen().join("\n"), /Quit Terminal Board\?/)
   assert.equal(quits, 0)
   app.press("escape")
   assert.match(app.screen().join("\n"), /╭ More/)
@@ -1057,14 +1057,14 @@ test("loads user settings and applies margins, spacing, style, case and status i
   const directory = mkdtempSync(join(tmpdir(), "rb-config-"))
   t.after(() => rmSync(directory, { recursive: true, force: true }))
   const env = { XDG_CONFIG_HOME: directory }
-  const target = join(directory, "agent-board")
+  const target = join(directory, "terminal-board")
   assert.deepEqual(loadConfig(env), defaultConfig)
   mkdirSync(target)
   const path = join(target, "config.json")
   writeFileSync(
     path,
     JSON.stringify({
-      $schema: import.meta.resolve("@agent-board/sdk/config.schema.json"),
+      $schema: import.meta.resolve("@terminal-board/sdk/config.schema.json"),
       board: { refreshIntervalMs: 2000 },
       layout: {
         marginX: 2,
@@ -1117,11 +1117,36 @@ test("loads user settings and applies margins, spacing, style, case and status i
   assert.equal(app.cell(4, 5).fg, "default")
 })
 
+test("Terminal Board prefers the new config and environment names with legacy fallbacks", t => {
+  const directory = mkdtempSync(join(tmpdir(), "terminal-board-config-"))
+  t.after(() => rmSync(directory, { recursive: true, force: true }))
+  const env = { XDG_CONFIG_HOME: directory }
+  for (const [name, marginX] of [
+    ["rex-board", 1],
+    ["agent-board", 2],
+    ["terminal-board", 3],
+  ]) {
+    const root = join(directory, name)
+    mkdirSync(root)
+    const path = join(root, "config.json")
+    writeFileSync(path, JSON.stringify({ layout: { marginX } }))
+    assert.deepEqual(readBoardSettings(env), { path, settings: { marginX } })
+    assert.equal(loadConfig(env).marginX, marginX)
+  }
+
+  const legacy = { AGENT_BOARD_URL: "http://legacy.example", AGENT_BOARD_HERDR_SOCKET: "/tmp/old.sock" }
+  assert.equal(readBoardEnv("URL", legacy), "http://legacy.example")
+  assert.equal(detectBoardSource(legacy), "herdr")
+  const current = { ...legacy, TERMINAL_BOARD_URL: "http://current.example", TERMINAL_BOARD_HERDR_SOCKET: "" }
+  assert.equal(readBoardEnv("URL", current), "http://current.example")
+  assert.equal(detectBoardSource(current), undefined)
+})
+
 test("rejects invalid settings and keeps omitted settings at defaults", t => {
   const directory = mkdtempSync(join(tmpdir(), "rb-invalid-config-"))
   t.after(() => rmSync(directory, { recursive: true, force: true }))
   const env = { XDG_CONFIG_HOME: directory }
-  const target = join(directory, "agent-board")
+  const target = join(directory, "terminal-board")
   mkdirSync(target)
   const path = join(target, "config.json")
   for (const [input, message] of [

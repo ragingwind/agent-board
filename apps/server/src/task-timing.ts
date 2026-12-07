@@ -1,4 +1,4 @@
-import type { BoardTask, BoardUpdate } from "@agent-board/sdk"
+import type { BoardTask, BoardUpdate } from "@terminal-board/sdk"
 
 function isActive(task: BoardTask | undefined): boolean {
   return task?.state === "working" || task?.state === "blocked"

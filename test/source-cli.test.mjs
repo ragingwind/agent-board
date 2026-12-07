@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url"
 import { stripVTControlCharacters } from "node:util"
 import { fixture, until } from "./fixture.mjs"
 
-const entry = fileURLToPath(new URL("../apps/tui/bin/agent-board.mjs", import.meta.url))
+const entry = fileURLToPath(new URL("../apps/tui/bin/terminal-board.mjs", import.meta.url))
 const virtualTerminal = `
   Object.assign(process.stdin, { isTTY: true, setRawMode() { return this } });
   Object.assign(process.stdout, { isTTY: true, columns: 160, rows: 28 });
@@ -58,7 +58,7 @@ async function fakeBoard(t) {
 
 function launch(t, url, args, { tty = true, env } = {}) {
   const config = fixture(t)
-  const directory = join(config.env.REX_BOARD_FIXTURE, "agent-board")
+  const directory = join(config.env.REX_BOARD_FIXTURE, "terminal-board")
   mkdirSync(directory)
   writeFileSync(join(directory, "config.json"), '{"marginX":2,"boardSources":[{"id":"vercel"}]}')
   const nodeArgs = tty ? ["--import", `data:text/javascript,${encodeURIComponent(virtualTerminal)}`] : []
@@ -66,10 +66,10 @@ function launch(t, url, args, { tty = true, env } = {}) {
     env: {
       ...config.env,
       XDG_CONFIG_HOME: config.env.REX_BOARD_FIXTURE,
-      AGENT_BOARD_URL: url,
+      TERMINAL_BOARD_URL: url,
       REX_BIN: "/missing-rex",
       HERDR_ENV: "",
-      AGENT_BOARD_HERDR_SOCKET: "",
+      TERMINAL_BOARD_HERDR_SOCKET: "",
       NO_COLOR: "1",
       TERM: "xterm-256color",
       ...env,
@@ -93,7 +93,7 @@ function launch(t, url, args, { tty = true, env } = {}) {
     send: keys => child.stdin.write(keys),
     stop: async () => {
       child.stdin.write("q")
-      await see("Quit Agent Board?")
+      await see("Quit Terminal Board?")
       child.stdin.end("\r")
       assert.deepEqual(await exit, [0, null])
     },
@@ -103,7 +103,9 @@ function launch(t, url, args, { tty = true, env } = {}) {
   }
 }
 
-test("Agent Board no longer accepts board management commands or positional sources", { timeout: 15_000 }, async t => {
+test("Terminal Board no longer accepts board management commands or positional sources", {
+  timeout: 15_000,
+}, async t => {
   const board = await fakeBoard(t)
   for (const args of [["board", "list"], ["vercel"], ["rex"], ["herdr"]]) {
     const invalid = launch(t, board.url, args, { tty: false })
@@ -113,7 +115,7 @@ test("Agent Board no longer accepts board management commands or positional sour
   assert.equal(board.views.length, 0)
 })
 
-test("Agent Board selects Rex and Herdr from the terminal environment and opens their tasks", {
+test("Terminal Board selects Rex and Herdr from the terminal environment and opens their tasks", {
   timeout: 15_000,
 }, async t => {
   const board = await fakeBoard(t)
@@ -133,7 +135,7 @@ test("Agent Board selects Rex and Herdr from the terminal environment and opens 
   }
 })
 
-test("Agent Board outside a managed terminal uses the connected server's source", { timeout: 15_000 }, async t => {
+test("Terminal Board outside a managed terminal uses the connected server's source", { timeout: 15_000 }, async t => {
   const board = await fakeBoard(t)
   const app = launch(t, board.url, [])
   await app.see("Herdr fixture")

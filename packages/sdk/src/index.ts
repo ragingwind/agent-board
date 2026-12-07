@@ -33,7 +33,9 @@ export const defaultBoardPort = 4177
 async function checkResponse(response: Response): Promise<Response> {
   if (response.ok) return response
   const body = await response.json().catch(() => undefined)
-  throw new Error(typeof body?.error === "string" ? body.error : `Agent Board server returned HTTP ${response.status}`)
+  throw new Error(
+    typeof body?.error === "string" ? body.error : `Terminal Board server returned HTTP ${response.status}`,
+  )
 }
 
 type TaskFor<Source extends BoardView> = Source extends "rex"
@@ -46,7 +48,7 @@ async function* readEvents<Row extends BoardTask>(
   response: Response,
   connection: AbortController,
 ): AsyncGenerator<BoardUpdate<Row>> {
-  if (!response.body) throw new Error("Agent Board event stream is empty")
+  if (!response.body) throw new Error("Terminal Board event stream is empty")
   const reader = response.body.getReader()
   const decoder = new TextDecoder()
   let pending = ""
@@ -72,7 +74,7 @@ export class BoardClient<Source extends BoardView = "rex"> {
   constructor(private readonly options: BoardClientOptions<Source> = {}) {
     this.url = new URL(options.url ?? `http://127.0.0.1:${defaultBoardPort}`)
     if (this.url.protocol !== "http:" && this.url.protocol !== "https:") {
-      throw new Error("Agent Board URL must use HTTP or HTTPS")
+      throw new Error("Terminal Board URL must use HTTP or HTTPS")
     }
   }
 
@@ -116,7 +118,7 @@ export class BoardClient<Source extends BoardView = "rex"> {
             yield { ...update, snapshot }
           }
         }
-        throw new Error("Agent Board event stream disconnected")
+        throw new Error("Terminal Board event stream disconnected")
       } catch (error) {
         if (signal?.aborted) return
         yield { state: "reconnecting", snapshot, error: (error as Error).message }

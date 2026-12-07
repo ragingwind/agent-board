@@ -1,7 +1,7 @@
 {
-  "name": "@agent-board/sdk",
+  "name": "@terminal-board/sdk",
   "version": "0.1.0",
-  "description": "TypeScript client for the Agent Board API",
+  "description": "TypeScript client for the Terminal Board API",
   "type": "module",
   "engines": {
     "node": ">=24"

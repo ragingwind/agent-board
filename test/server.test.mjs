@@ -3,16 +3,16 @@ import { mkdirSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { PassThrough } from "node:stream"
 import test from "node:test"
-import { BoardClient } from "@agent-board/sdk"
+import { BoardClient } from "@terminal-board/sdk"
 import { RexBoard } from "../apps/server/dist/rex/index.js"
 import { startBoardServer } from "../apps/server/dist/server.js"
 import { createRexSource } from "../apps/server/dist/sources/rex.js"
-import { fixture, fixtureSnapshot, paneTarget, startAgentBoard, statusEvent } from "./fixture.mjs"
+import { fixture, fixtureSnapshot, paneTarget, startTerminalBoard, statusEvent } from "./fixture.mjs"
 
 test("server startup uses only the detected source, ignoring old registrations", { timeout: 10_000 }, async t => {
   const fake = fixture(t)
   fake.write("snapshot", fixtureSnapshot("idle"))
-  const directory = join(fake.env.REX_BOARD_FIXTURE, "agent-board")
+  const directory = join(fake.env.REX_BOARD_FIXTURE, "terminal-board")
   mkdirSync(directory)
   writeFileSync(join(directory, "config.json"), '{"marginX":2,"boardSources":[{"id":"vercel"}]}')
   const missingSocket = join(fake.env.REX_BOARD_FIXTURE, "missing.sock")
@@ -21,11 +21,11 @@ test("server startup uses only the detected source, ignoring old registrations",
     XDG_CONFIG_HOME: fake.env.REX_BOARD_FIXTURE,
     BOARD_URL: "http://127.0.0.1:1",
     AGENT_BOARD_VERCEL: "1",
-    AGENT_BOARD_HERDR_SOCKET: "",
+    TERMINAL_BOARD_HERDR_SOCKET: "",
     HERDR_ENV: "",
     HERDR_SOCKET_PATH: missingSocket,
   }
-  const plain = await startAgentBoard(t, env)
+  const plain = await startTerminalBoard(t, env)
   const defaultBoard = new BoardClient({ url: plain })
   assert.deepEqual(
     (await defaultBoard.sources()).map(source => source.id),
@@ -41,8 +41,11 @@ test("server startup uses only the detected source, ignoring old registrations",
   assert.equal(retired.status, 404)
   assert.match((await retired.json()).error, /not configured/)
 
-  for (const runtime of [{ HERDR_ENV: "1", REX_BLOCK: "block:outer" }, { AGENT_BOARD_HERDR_SOCKET: missingSocket }]) {
-    const url = await startAgentBoard(t, { ...env, ...runtime })
+  for (const runtime of [
+    { HERDR_ENV: "1", REX_BLOCK: "block:outer" },
+    { TERMINAL_BOARD_HERDR_SOCKET: missingSocket },
+  ]) {
+    const url = await startTerminalBoard(t, { ...env, ...runtime })
     const herdr = new BoardClient({ url, source: "herdr" })
     assert.deepEqual(
       (await herdr.sources()).map(source => source.id),

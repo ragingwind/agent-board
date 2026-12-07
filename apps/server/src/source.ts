@@ -1,4 +1,4 @@
-import type { BoardOpenAction, BoardOrigin, BoardSourceInfo, BoardTask, BoardUpdate } from "@agent-board/sdk"
+import type { BoardOpenAction, BoardOrigin, BoardSourceInfo, BoardTask, BoardUpdate } from "@terminal-board/sdk"
 
 export interface SourceScope {
   primaryOnly?: boolean

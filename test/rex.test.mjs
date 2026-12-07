@@ -7,11 +7,11 @@ import { once } from "node:events"
 import test from "node:test"
 import { fileURLToPath } from "node:url"
 import { RexBoard } from "../apps/server/dist/rex/index.js"
-import { startAgentBoard, until } from "./fixture.mjs"
+import { startTerminalBoard, until } from "./fixture.mjs"
 
 const bundledRex = "/Applications/Rex.app/Contents/Helpers/Rex Server.rex/Contents/MacOS/rex"
 const project = fileURLToPath(new URL("../", import.meta.url))
-const boardBin = join(project, "node_modules", ".bin", "agent-board")
+const boardBin = join(project, "node_modules", ".bin", "terminal-board")
 
 function findRex() {
   if (process.env.REX_BIN) return process.env.REX_BIN
@@ -138,9 +138,9 @@ test("isolated Rex shows only the agent session while its child record exists an
   )
   const workerBlock = firstBlock(worker)
   const config = join(dir, "config")
-  mkdirSync(join(config, "agent-board"), { recursive: true })
-  writeFileSync(join(config, "agent-board", "config.json"), '{"refreshIntervalMs":150}')
-  const boardUrl = await startAgentBoard(t, { REX_BIN: rex, REX_SERVER: endpoint, XDG_CONFIG_HOME: config }, [
+  mkdirSync(join(config, "terminal-board"), { recursive: true })
+  writeFileSync(join(config, "terminal-board", "config.json"), '{"refreshIntervalMs":150}')
+  const boardUrl = await startTerminalBoard(t, { REX_BIN: rex, REX_SERVER: endpoint, XDG_CONFIG_HOME: config }, [
     "--current-server",
   ])
   const boardTab = json(
@@ -156,7 +156,7 @@ test("isolated Rex shows only the agent session while its child record exists an
     "--env",
     "REX_BIN=missing-rex-for-client-test",
     "--env",
-    "AGENT_BOARD_URL=" + boardUrl,
+    "TERMINAL_BOARD_URL=" + boardUrl,
     "--env",
     "NO_COLOR=",
     "--env",
@@ -294,11 +294,11 @@ test("isolated Rex shows only the agent session while its child record exists an
     return view.active_window_id === firstTab.window_id && selected?.focused_block_id === firstBlock(consoleSession)
   }, "opening the selected tab with Enter")
   cli("send-key", "-b", dashboardBlock, "q")
-  await observed(/Quit Agent Board\?[^\n]*\n[^\n]*\[Quit\]/, "q to open the quit dialog with Quit selected")
+  await observed(/Quit Terminal Board\?[^\n]*\n[^\n]*\[Quit\]/, "q to open the quit dialog with Quit selected")
   cli("send-key", "-b", dashboardBlock, "escape")
   await observed(/q Quit/, "Escape to cancel quitting and return to the board")
   cli("send-key", "-b", dashboardBlock, "q")
-  await observed(/Quit Agent Board\?/, "q to reopen the quit dialog")
+  await observed(/Quit Terminal Board\?/, "q to reopen the quit dialog")
   cli("send-key", "-b", dashboardBlock, "enter")
   await until(() => {
     const view = json("session", "inspect", consoleSession.session_id, "--json")
@@ -315,9 +315,9 @@ test("the dashboard reads its config file and shows a saved host backed by a sec
   await Promise.all([local.ready(), remote.ready()])
   const wrapper = join(local.dir, "rex-with-saved-host")
   const config = join(local.dir, "config")
-  mkdirSync(join(config, "agent-board"), { recursive: true })
+  mkdirSync(join(config, "terminal-board"), { recursive: true })
   writeFileSync(
-    join(config, "agent-board", "config.json"),
+    join(config, "terminal-board", "config.json"),
     JSON.stringify({
       labelCase: "upper",
       showIcons: true,
@@ -365,7 +365,7 @@ test("the dashboard reads its config file and shows a saved host backed by a sec
     "-c",
     String.raw`printf '\033]7501;state=working:app=codex:msg=${remoteStatusMessage}\033\\'; printf '%s\n' '• Remote reply'; sleep 60`,
   )
-  const boardUrl = await startAgentBoard(t, {
+  const boardUrl = await startTerminalBoard(t, {
     REX_BIN: wrapper,
     REX_SERVER: local.endpoint,
     XDG_CONFIG_HOME: config,
@@ -381,7 +381,7 @@ test("the dashboard reads its config file and shows a saved host backed by a sec
     "--env",
     "REX_BIN=missing-rex-for-client-test",
     "--env",
-    "AGENT_BOARD_URL=" + boardUrl,
+    "TERMINAL_BOARD_URL=" + boardUrl,
     "--env",
     "XDG_CONFIG_HOME=" + config,
     "--shell=none",
@@ -434,7 +434,7 @@ test("the dashboard reads its config file and shows a saved host backed by a sec
   local.cli("send", "-b", pane, "ㅡ")
   await until(() => /╭ MORE/.test(capture()), "Korean ㅡ to open More")
   local.cli("send", "-b", pane, "ㅂ")
-  await until(() => /Quit Agent Board\?/.test(capture()), "Korean ㅂ to show the quit dialog")
+  await until(() => /Quit Terminal Board\?/.test(capture()), "Korean ㅂ to show the quit dialog")
   local.cli("send-key", "-b", pane, "h")
   await until(() => /\[Cancel\]/.test(capture()), "Vim h to select Cancel")
   local.cli("send-key", "-b", pane, "l", "enter")
@@ -442,7 +442,7 @@ test("the dashboard reads its config file and shows a saved host backed by a sec
     const view = local.json("session", "inspect", created.session_id, "--json")
     return (
       !view.windows?.some(window => window.window_id === created.initial_windows[0].window_id) ||
-      !/Quit Agent Board\?|q Quit/.test(capture())
+      !/Quit Terminal Board\?|q Quit/.test(capture())
     )
   }, "the confirmed quit dialog to leave the TUI screen")
   t.diagnostic("Rex PTY rendered configured columns and icon and opened and closed the remote Task details")

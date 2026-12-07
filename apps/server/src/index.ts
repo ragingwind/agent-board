@@ -1,17 +1,17 @@
 import { join } from "node:path"
-import { defaultBoardPort } from "@agent-board/sdk"
-import { configRoot, detectBoardSource, readBoardSettings } from "@agent-board/sdk/config"
+import { defaultBoardPort } from "@terminal-board/sdk"
+import { configRoot, detectBoardSource, readBoardEnv, readBoardSettings } from "@terminal-board/sdk/config"
 import { RexBoard } from "./rex/index.js"
 import { startBoardServer } from "./server.js"
 import { createHerdrSource } from "./sources/herdr.js"
 import { createRexSource } from "./sources/rex.js"
 
 try {
-  const port = Number(process.env.AGENT_BOARD_PORT ?? defaultBoardPort)
+  const port = Number(readBoardEnv("PORT") ?? defaultBoardPort)
   if (!Number.isInteger(port) || port < 0 || port > 65535)
-    throw new Error("AGENT_BOARD_PORT must be an integer from 0 to 65535")
+    throw new Error("TERMINAL_BOARD_PORT must be an integer from 0 to 65535")
   const { settings } = readBoardSettings()
-  const refresh = process.env.AGENT_BOARD_REFRESH_INTERVAL_MS
+  const refresh = readBoardEnv("REFRESH_INTERVAL_MS")
   const refreshIntervalMs = refresh === undefined ? settings.refreshIntervalMs : Number(refresh)
   if (
     refreshIntervalMs !== undefined &&
@@ -24,9 +24,7 @@ try {
   const source =
     detectBoardSource() === "herdr"
       ? createHerdrSource(
-          process.env.AGENT_BOARD_HERDR_SOCKET ||
-            process.env.HERDR_SOCKET_PATH ||
-            join(configRoot(), "herdr", "herdr.sock"),
+          readBoardEnv("HERDR_SOCKET") || process.env.HERDR_SOCKET_PATH || join(configRoot(), "herdr", "herdr.sock"),
           refreshIntervalMs,
         )
       : createRexSource(
@@ -42,6 +40,6 @@ try {
   process.once("SIGTERM", stop)
   process.once("SIGINT", stop)
 } catch (error) {
-  process.stderr.write(`Agent Board server: ${(error as Error).message}\n`)
+  process.stderr.write(`Terminal Board server: ${(error as Error).message}\n`)
   process.exitCode = 1
 }
