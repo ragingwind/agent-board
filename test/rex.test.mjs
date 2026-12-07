@@ -268,15 +268,15 @@ test("the dashboard reads its config file and shows a saved host backed by a sec
   local.cli("send-key", "-b", pane, "m")
   await until(() => {
     const output = capture()
-    return /│ MORE/.test(output) && /HOST: test-builder/.test(output) && /AGENT: codex/.test(output) && /OWNER: —/.test(output)
+    return /╭ MORE ─+╮/.test(output) && /HOST: test-builder/.test(output) && /AGENT: codex/.test(output) && /OWNER: —/.test(output)
   }, "m to display the remote Task details in the Rex PTY")
   local.cli("send-key", "-b", pane, "escape")
   await until(() => {
     const output = capture()
-    return /m More/.test(output) && !/│ MORE|AGENT: codex/.test(output)
+    return /m More/.test(output) && !/╭ MORE|AGENT: codex/.test(output)
   }, "Escape to close Task details and leave the main board open")
   local.cli("send", "-b", pane, "ㅡ")
-  await until(() => /│ MORE/.test(capture()), "Korean ㅡ to open More")
+  await until(() => /╭ MORE/.test(capture()), "Korean ㅡ to open More")
   local.cli("send", "-b", pane, "ㅂ")
   await until(() => /Quit Rex Board\?/.test(capture()), "Korean ㅂ to show the quit dialog")
   local.cli("send-key", "-b", pane, "right", "enter")

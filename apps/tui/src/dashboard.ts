@@ -1,5 +1,5 @@
 import { projectTasks, type BoardUpdate, type RexTarget, type Task, type TaskState } from "@rex-board/sdk"
-import { Input, center, drawBox, drawImage, matchesShortcut, paint, text, truncate, widthOf, wrap, type AppOptions, type Frame, type Key, type StyleInput } from "tui"
+import { Input, center, drawBox, drawImage, inset, matchesShortcut, paint, text, truncate, widthOf, wrap, type AppOptions, type Frame, type Key, type StyleInput } from "tui"
 import { agentIconLookup } from "./agent-icons.js"
 import { defaultConfig, type ColumnId, type DashboardConfig, type FontStyle } from "./config.js"
 
@@ -189,26 +189,29 @@ function drawDetails(
   frame: Frame, bounds: { x: number; y: number; columns: number; rows: number }, row: Row | undefined,
   config: Readonly<DashboardConfig>,
 ): void {
-  const { x, y, columns, rows } = bounds
-  if (columns <= 0 || rows <= 0) return
   const label = (name: string) => applyCase(name, config.labelCase)
-  drawLine(frame, x, y, columns, label("More"), withFont(frame.theme.heading, config.headingStyle))
+  const { x, y, columns, rows } = inset(drawBox(frame.cells, bounds, {
+    title: label("More"),
+    style: frame.styles.style(frame.theme.muted),
+    titleStyle: frame.styles.style(withFont(frame.theme.heading, config.headingStyle)),
+  }), [0, 1])
+  if (columns <= 0 || rows <= 0) return
   if (!row) {
-    if (rows > 1) drawLine(frame, x, y + 1, columns, "No task selected", frame.theme.muted)
+    drawLine(frame, x, y, columns, "No task selected", frame.theme.muted)
     return
   }
   const { task } = row
   const message = messageText(row, config)
   const fields = [
     { name: "Task", value: task.title },
-    { name: "Status", value: statusText(task.state, config, rows > 2 && !row.reconnecting ? frame : undefined) },
+    { name: "Status", value: statusText(task.state, config, rows > 1 && !row.reconnecting ? frame : undefined) },
     { name: "Host", value: hostOf(task), multiline: true },
     { name: "Agent", value: task.program.app, multiline: true },
     { name: "Owner", value: task.paneOwner, multiline: true },
     { name: "Rex", value: [task.session, task.window, task.pane].filter(Boolean).join(" / "), multiline: true },
     ...(message ? [{ name: "Message", value: message, multiline: true }] : []),
   ]
-  let offset = 1
+  let offset = 0
   for (const { name, value, multiline } of fields) {
     if (offset >= rows) break
     const line = `${label(name)}: ${value || "—"}`
@@ -418,9 +421,6 @@ export function createDashboard(options: DashboardOptions) {
 
     if (detailsOpen) {
       const panelHeight = Math.max(0, height - tableTop - 2)
-      for (let index = 0; panelGap > 0 && index < panelHeight; index++) {
-        drawLine(frame, left + tableWidth, top + tableTop + index, 1, "│", frame.theme.muted)
-      }
       drawDetails(frame, { x: left + width - detailsWidth, y: top + tableTop, columns: detailsWidth, rows: panelHeight },
         visible[selected], config)
     }
