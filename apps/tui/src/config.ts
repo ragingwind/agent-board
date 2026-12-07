@@ -183,11 +183,15 @@ function parseConfig(value: unknown, directory: string): DashboardConfig {
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Readonly<DashboardConfig> {
   const xdg = env.XDG_CONFIG_HOME
   const root = xdg && isAbsolute(xdg) ? xdg : join(homedir(), ".config")
-  const path = join(root, "rex-board", "config.json")
-  try {
-    return parseConfig(JSON.parse(readFileSync(path, "utf8")), dirname(path))
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return defaultConfig
-    throw new Error(`${path}: ${(error as Error).message}`, { cause: error })
+  for (const directory of ["agent-board", "rex-board"]) {
+    const path = join(root, directory, "config.json")
+    try {
+      return parseConfig(JSON.parse(readFileSync(path, "utf8")), dirname(path))
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
+        throw new Error(`${path}: ${(error as Error).message}`, { cause: error })
+      }
+    }
   }
+  return defaultConfig
 }

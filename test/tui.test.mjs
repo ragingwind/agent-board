@@ -313,7 +313,7 @@ test("q opens a quit dialog with Quit selected and requires explicit confirmatio
   app.press("escape")
   assert.equal(quits, 0)
   app.press("q")
-  assert.match(app.screen().join("\n"), /╭ Quit Rex Board\? ─+╮/)
+  assert.match(app.screen().join("\n"), /╭ Quit Agent Board\? ─+╮/)
   assert.match(app.screen().join("\n"), /Cancel\s+\[Quit\]/)
   app.press("q")
   app.press("down")
@@ -323,7 +323,7 @@ test("q opens a quit dialog with Quit selected and requires explicit confirmatio
   app.press("enter")
   assert.equal(quits, 0)
   assert.deepEqual(opened, [])
-  assert.doesNotMatch(app.screen().join("\n"), /Quit Rex Board\?/)
+  assert.doesNotMatch(app.screen().join("\n"), /Quit Agent Board\?/)
   assert.match(app.screen().join("\n"), /› ○ working\s+first/)
 
   app.press("q")
@@ -335,7 +335,7 @@ test("q opens a quit dialog with Quit selected and requires explicit confirmatio
   assert.match(app.screen().join("\n"), /Cancel\s+\[Quit\]/)
   assert.equal(quits, 0)
   app.press("escape")
-  assert.doesNotMatch(app.screen().join("\n"), /Quit Rex Board\?/)
+  assert.doesNotMatch(app.screen().join("\n"), /Quit Agent Board\?/)
   app.press("q")
   assert.match(app.screen().join("\n"), /Cancel\s+\[Quit\]/)
   app.press("enter")
@@ -396,7 +396,7 @@ test("accepts Korean jamo for More and quit without binding function keys", () =
   app.press("f10")
   assert.equal(quits, 0)
   app.input("ㅂ")
-  assert.match(app.screen().join("\n"), /Quit Rex Board\?/)
+  assert.match(app.screen().join("\n"), /Quit Agent Board\?/)
   assert.equal(quits, 0)
   app.press("escape")
   assert.match(app.screen().join("\n"), /╭ More/)
@@ -801,7 +801,7 @@ test("loads user settings and applies margins, spacing, style, case and status i
   const directory = mkdtempSync(join(tmpdir(), "rb-config-"))
   t.after(() => rmSync(directory, { recursive: true, force: true }))
   const env = { XDG_CONFIG_HOME: directory }
-  const target = join(directory, "rex-board")
+  const target = join(directory, "agent-board")
   assert.deepEqual(loadConfig(env), defaultConfig)
   mkdirSync(target)
   const path = join(target, "config.json")
@@ -863,7 +863,7 @@ test("rejects invalid settings and keeps omitted settings at defaults", t => {
   const directory = mkdtempSync(join(tmpdir(), "rb-invalid-config-"))
   t.after(() => rmSync(directory, { recursive: true, force: true }))
   const env = { XDG_CONFIG_HOME: directory }
-  const target = join(directory, "rex-board")
+  const target = join(directory, "agent-board")
   mkdirSync(target)
   const path = join(target, "config.json")
   for (const [input, message] of [

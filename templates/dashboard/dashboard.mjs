@@ -1,4 +1,4 @@
-import { RexBoard, projectTasks } from "@rex-board/sdk"
+import { RexBoard, projectTasks } from "@agent-board/sdk"
 import { matchesShortcut, runApp, text, truncate } from "tui"
 
 const columns = [

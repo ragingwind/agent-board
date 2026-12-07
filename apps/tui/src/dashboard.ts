@@ -1,4 +1,4 @@
-import { projectTasks, type BoardUpdate, type RexTarget, type Task, type TaskState } from "@rex-board/sdk"
+import { projectTasks, type BoardUpdate, type RexTarget, type Task, type TaskState } from "@agent-board/sdk"
 import {
   Input,
   center,
@@ -302,7 +302,7 @@ function drawQuitDialog(frame: Frame, choice: "cancel" | "quit"): void {
   const content =
     bounds.rows >= 3 && bounds.columns >= 18
       ? drawBox(frame.cells, bounds, {
-          title: "Quit Rex Board?",
+          title: "Quit Agent Board?",
           style: frame.styles.style(frame.theme.border),
           titleStyle: frame.styles.style(frame.theme.heading),
         })

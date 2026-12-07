@@ -37,7 +37,7 @@ export function fixtureSnapshot(state, owner) {
 }
 
 export function fixture(t) {
-  const dir = mkdtempSync(join(tmpdir(), "rex-board-test-"))
+  const dir = mkdtempSync(join(tmpdir(), "agent-board-test-"))
   const file = name => join(dir, name)
   let stop
   t.after(async () => {

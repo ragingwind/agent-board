@@ -1,5 +1,5 @@
 {
-  "name": "rex-board",
+  "name": "agent-board",
   "private": true,
   "type": "module",
   "engines": {
@@ -15,7 +15,7 @@
     "lint": "biome lint --error-on-warnings --diagnostic-level=warn .",
     "format": "biome format --write .",
     "format:check": "biome format .",
-    "start": "npm run build --silent && node apps/tui/dist/index.js",
+    "start": "npm run build --silent && agent-board",
     "test": "npm run build && node --test test/sdk.test.mjs test/tui.test.mjs test/template.test.mjs",
     "test:sdk": "npm run build && node --test test/sdk.test.mjs",
     "test:tui": "npm run build && node --test test/tui.test.mjs",

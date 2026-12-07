@@ -1,9 +1,17 @@
 {
-  "name": "@rex-board/tui",
+  "name": "@agent-board/tui",
   "private": true,
   "type": "module",
+  "bin": {
+    "agent-board": "./bin/agent-board.mjs"
+  },
+  "files": [
+    "bin",
+    "dist",
+    "assets"
+  ],
   "dependencies": {
-    "@rex-board/sdk": "0.1.0",
+    "@agent-board/sdk": "0.1.0",
     "pngjs": "7.0.0",
     "tui": "0.2.1"
   },

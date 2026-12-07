@@ -1,4 +1,4 @@
-import { RexBoard } from "@rex-board/sdk"
+import { RexBoard } from "@agent-board/sdk"
 import { colorDepthOf, runApp } from "tui"
 import { acceptsGraphicsQuery, graphicsQuery } from "./agent-icons.js"
 import { type DashboardConfig, loadConfig } from "./config.js"
@@ -7,7 +7,7 @@ import { layoutKeyInput, layoutKeyOutput } from "./terminal-keys.js"
 
 async function main() {
   if (!process.stdin.isTTY || !process.stdout.isTTY) {
-    process.stderr.write("Open Rex Board inside an interactive terminal.\n")
+    process.stderr.write("Open Agent Board inside an interactive terminal.\n")
     process.exitCode = 1
     return
   }
@@ -15,7 +15,7 @@ async function main() {
   try {
     config = loadConfig()
   } catch (error) {
-    process.stderr.write(`Rex Board: ${(error as Error).message}\n`)
+    process.stderr.write(`Agent Board: ${(error as Error).message}\n`)
     process.exitCode = 1
     return
   }

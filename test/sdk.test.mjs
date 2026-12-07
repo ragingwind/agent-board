@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import test from "node:test"
-import { RexBoard, projectTasks } from "@rex-board/sdk"
+import { RexBoard, projectTasks } from "@agent-board/sdk"
 import { fixture, fixtureSnapshot, paneTarget, statusEvent, until } from "./fixture.mjs"
 
 const app = id => ({ client_id: "client:" + id, info: { kind: "app" } })
@@ -13,7 +13,7 @@ test("snapshot normalizes empty Rex arrays and reports missing binaries", async 
   assert.deepEqual(await board.snapshot(), { sessions: [] })
   fake.write("snapshot", { invalid: true })
   await assert.rejects(board.snapshot(), /Invalid Rex snapshot/)
-  const missing = new RexBoard({ env: fake.env, rexPath: "rex-board-missing-cli-for-test" })
+  const missing = new RexBoard({ env: fake.env, rexPath: "agent-board-missing-cli-for-test" })
   await assert.rejects(missing.snapshot(), /Rex CLI not found/)
 })
 

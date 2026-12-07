@@ -1,4 +1,4 @@
-# Rex Board
+# Agent Board
 
 Rex의 프로그램 상태 레코드를 실시간 Task 목록으로 보여주고, 선택한 작업의 탭으로 이동하는 TypeScript SDK와 TUI입니다.
 
@@ -37,7 +37,7 @@ Rex 터미널은 보통 `rex`를 PATH에 추가합니다. 다른 경로의 바�
 
 ## 화면 설정
 
-`~/.config/rex-board/config.json`에 바꿀 항목을 적습니다. 절대 경로의 `XDG_CONFIG_HOME`을 쓰면 그 아래의 `rex-board/config.json`을 읽습니다. `npm start`로 다시 실행하면 변경을 적용합니다. 생략한 항목은 아래 기본값을 사용합니다.
+`~/.config/agent-board/config.json`에 바꿀 항목을 적습니다. 절대 경로의 `XDG_CONFIG_HOME`을 쓰면 그 아래의 `agent-board/config.json`을 읽습니다. `npm start`로 다시 실행하면 변경을 적용합니다. 생략한 항목은 아래 기본값을 사용합니다.
 
 ```json
 {
@@ -75,7 +75,7 @@ Rex 터미널은 보통 `rex`를 PATH에 추가합니다. 다른 경로의 바�
 ## SDK와 템플릿
 
 ```ts
-import { RexBoard, projectTasks } from "@rex-board/sdk"
+import { RexBoard, projectTasks } from "@agent-board/sdk"
 
 const board = new RexBoard({ hosts: "saved" })
 const snapshot = await board.snapshot()
@@ -90,8 +90,8 @@ console.log(projectTasks(snapshot).map(task => [task.title, task.state]))
 npm run build
 destination=$(mktemp -d)
 cp -R templates/dashboard/. "$destination"
-npm pack --workspace @rex-board/sdk --pack-destination "$destination"
-(cd "$destination" && npm install ./rex-board-sdk-0.1.0.tgz)
+npm pack --workspace @agent-board/sdk --pack-destination "$destination"
+(cd "$destination" && npm install ./agent-board-sdk-0.1.0.tgz)
 printf '%s\n' "$destination"
 ```
 

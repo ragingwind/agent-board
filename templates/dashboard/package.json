@@ -1,5 +1,5 @@
 {
-  "name": "my-rex-dashboard",
+  "name": "my-agent-dashboard",
   "private": true,
   "type": "module",
   "engines": {
