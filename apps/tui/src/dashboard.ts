@@ -502,10 +502,16 @@ export function createDashboard(options: DashboardOptions) {
           ? label("Reconnecting")
           : label("Connecting…")
     const tabs = filters.map(option => {
-      const name = label(option ?? "all")
+      const name = plain(label(option ?? "all"))
       const shortcut = shortcutFor(option)
-      const value = `${name}${shortcut ? `(${shortcut})` : ""} ${option === undefined ? matchingRows.length : (counts.get(option) ?? 0)}`
-      return { active: option === filter, value: option === filter ? `[${value}]` : value }
+      const active = option === filter
+      const shortcutIndex = shortcut ? name.toLowerCase().indexOf(shortcut) : -1
+      const value = `${name}(${option === undefined ? matchingRows.length : (counts.get(option) ?? 0)})`
+      return {
+        active,
+        value: active ? `[${value}]` : value,
+        shortcutIndex: active && shortcutIndex >= 0 ? shortcutIndex + 1 : shortcutIndex,
+      }
     })
     const tabSpan = (items: typeof tabs, gap: number) => widthOf(items.map(tab => tab.value).join(" ".repeat(gap)))
     const tabGap = tabSpan(tabs, 2) + widthOf(connection) + 3 <= width ? 2 : 1
@@ -521,14 +527,15 @@ export function createDashboard(options: DashboardOptions) {
         x = 0
       }
       if (tabRow >= Math.max(1, height - 1)) break
-      drawLine(
-        frame,
-        left + x,
-        top + tabRow,
-        tabSpace - x,
-        tab.value,
-        tab.active ? withFont(frame.theme.highlight, config.headingStyle) : heading,
-      )
+      const value = truncate(tab.value, tabSpace - x)
+      const style = tab.active ? withFont(frame.theme.highlight, config.headingStyle) : heading
+      text(frame, left + x, top + tabRow, value, style)
+      const shortcut = value[tab.shortcutIndex]
+      if (shortcut && shortcut === tab.value[tab.shortcutIndex]) {
+        const shortcutX = left + x + widthOf(value.slice(0, tab.shortcutIndex))
+        const shortcutStyle = style.underline ? { ...style, bold: true } : { ...style, underline: true }
+        text(frame, shortcutX, top + tabRow, shortcut, shortcutStyle)
+      }
       x += span + tabGap
     }
     drawLine(

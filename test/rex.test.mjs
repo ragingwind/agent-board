@@ -283,13 +283,13 @@ test("isolated Rex shows two records in one pane, clears them independently and 
   await observed(/^(?![\s\S]*Local tab)[\s\S]*Root build[\s\S]*^\/rbd$/m, "fuzzy title search")
   cli("send-key", "-b", dashboardBlock, "enter")
   cli("send", "-b", dashboardBlock, "\x1b[1074::100;1;1074u")
-  await observed(/\[done\(d\) 1\]/, "the done shortcut after confirming the search")
+  await observed(/\[done\(1\)\]/, "the done shortcut after confirming the search")
   cli("send", "-b", dashboardBlock, "/")
   await observed(/^\/rbd$/m, "editing the applied search")
   cli("send-key", "-b", dashboardBlock, "ctrl+u", "enter")
   await observed(/Tab\/hl Filter/, "confirming the empty search")
   cli("send", "-b", dashboardBlock, "\x1b[1092::97;1;1092u")
-  await observed(/\[all\(a\) 2\]/, "clearing search and returning to all tasks")
+  await observed(/\[all\(2\)\]/, "clearing search and returning to all tasks")
 
   cli("block", "close", workerBlock)
   await until(() => !/Root build|Verify bu/.test(capture()), "the closed pane's Tasks to leave the Rex PTY list")
@@ -403,8 +403,8 @@ test("the dashboard reads its config file and shows a saved host backed by a sec
       () => {
         const output = capture()
         return (
-          /^ {2}\[ALL\(a\) 1\] +IDLE\(i\) 0 +WORKING\(w\) 1.*1 task · 2\/2 hosts/m.test(output) &&
-          /ERROR\(e\) 0/.test(output) &&
+          /^ {2}\[ALL\(1\)\] +IDLE\(0\) +WORKING\(1\).*1 task · 2\/2 hosts/m.test(output) &&
+          /ERROR\(0\)/.test(output) &&
           /Search \//.test(output) &&
           !/^ {4}TASK\s+STATUS/m.test(output) &&
           /Remote tab\s+◎ WORKING\s+test-builder(?=.{5}$) +\d+s$/.test(
@@ -420,9 +420,9 @@ test("the dashboard reads its config file and shows a saved host backed by a sec
     throw new Error(`${cause.message}\n${capture()}`, { cause })
   }
   local.cli("send-key", "-b", pane, "l")
-  await until(() => /\[IDLE\(i\) 0\]/.test(capture()), "Vim l to select the next filter")
+  await until(() => /\[IDLE\(0\)\]/.test(capture()), "Vim l to select the next filter")
   local.cli("send-key", "-b", pane, "h")
-  await until(() => /\[ALL\(a\) 1\]/.test(capture()), "Vim h to select the previous filter")
+  await until(() => /\[ALL\(1\)\]/.test(capture()), "Vim h to select the previous filter")
   local.cli("send-key", "-b", pane, "m")
   await until(() => {
     const output = capture()

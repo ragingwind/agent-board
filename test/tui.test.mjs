@@ -70,11 +70,11 @@ test("Herdr uses the adapter's states and shows the pane as its open target", ()
   ]
   dashboard.update({ state: "live", snapshot: { tasks, source }, ownerChangedIds: [] })
   app.settle()
-  assert.match(app.screen()[0], /idle\(i\) 1.*working\(w\) 1.*unknown\(u\) 0/)
+  assert.match(app.screen()[0], /idle\(1\).*working\(1\).*unknown\(0\)/)
   assert.match(app.screen()[2], /○ working\s+Build.*herdr\s*$/)
   app.press("w")
   const filtered = app.screen().join("\n")
-  assert.match(filtered, /\[working\(w\) 1\]/)
+  assert.match(filtered, /\[working\(1\)\]/)
   assert.doesNotMatch(filtered, /Review/)
   app.press("m")
   const details = app.screen().join("\n")
@@ -307,12 +307,16 @@ test("shows empty, disconnected and open-failure states", async () => {
   app.settle()
   assert.match(
     app.screen()[0],
-    /^\[all\(a\) 0\] {2}idle\(i\) 0 {2}working\(w\) 0 {2}blocked\(b\) 0 {2}done\(d\) 0 {2}error\(e\) 0\s+0 tasks$/,
+    /^\[all\(0\)\] {2}idle\(0\) {2}working\(0\) {2}blocked\(0\) {2}done\(0\) {2}error\(0\)\s+0 tasks$/,
   )
+  assert.equal(app.cell(1, 0).underline, true)
+  assert.equal(app.cell(2, 0).underline, false)
+  assert.equal(app.cell(5, 0).underline, false)
+  assert.equal(app.cell(app.screen()[0].indexOf("working"), 0).underline, true)
   assert.match(app.screen().at(-1), /^Search \/ /)
   assert.match(app.screen().join("\n"), /No tasks reported/)
   app.press("right")
-  assert.match(app.screen()[0], /\[idle\(i\) 0\]/)
+  assert.match(app.screen()[0], /\[idle\(0\)\]/)
   assert.match(app.screen()[2], /No tasks in this filter/)
   app.press("left")
   const cached = snapshot("working", "idle")
@@ -556,14 +560,14 @@ test("Vim keys move through rows and filters and type normally during search", (
   app.press("k")
   assert.match(app.screen()[2], /› ○ working\s+first/)
   app.press("l")
-  assert.match(app.screen()[0], /\[idle\(i\) 1\]/)
+  assert.match(app.screen()[0], /\[idle\(1\)\]/)
   app.press("h")
-  assert.match(app.screen()[0], /^\[all\(a\) 2\]/)
+  assert.match(app.screen()[0], /^\[all\(2\)\]/)
   app.press("/")
   app.input("hjkl")
   assert.equal(app.screen().at(-1), "/hjkl")
   app.press("escape")
-  assert.match(app.screen()[0], /^\[all\(a\) 2\]/)
+  assert.match(app.screen()[0], /^\[all\(2\)\]/)
 })
 
 test("accepts Korean jamo for More and quit without binding function keys", () => {
@@ -727,15 +731,15 @@ test("keeps every column in view and truncates long task names without moving an
   assert.deepEqual(opened, [JSON.stringify([undefined, "block:alpha", "verify"])])
   await new Promise(resolve => setImmediate(resolve))
 
-  assert.match(app.screen()[0], /^\[all\(a\) 2\].*working\(w\) 1.*blocked\(b\) 1.*2 tasks$/)
+  assert.match(app.screen()[0], /^\[all\(2\)\].*working\(1\).*blocked\(1\).*2 tasks$/)
   app.press("b")
-  assert.match(app.screen()[0], /\[blocked\(b\) 1\]/)
+  assert.match(app.screen()[0], /\[blocked\(1\)\]/)
   assert.doesNotMatch(app.screen().join("\n"), /Root message/)
   app.resize(65, 14)
   screen = app.screen()
   assert.match(screen.join("\n"), /› ◕ blocked {2}東京 \/tmp\/bui…\s+Verify build · Chil…\s+codex {2}local/)
   dashboard.update({ state: "live", snapshot: data, changes: [] })
-  assert.match(app.screen().join("\n"), /\[blocked\(b\) 0\]/)
+  assert.match(app.screen().join("\n"), /\[blocked\(0\)\]/)
   assert.match(app.screen().join("\n"), /No tasks in this filter/)
 })
 
@@ -845,7 +849,7 @@ test("uses verbatim Rex states and matching counts in filters and rows, includin
   dashboard.update({ state: "live", snapshot: data, changes: [] })
   assert.match(
     app.screen()[0],
-    /^\[all\(a\) 7\].*idle\(i\) 1.*working\(w\) 2.*blocked\(b\) 1.*done\(d\) 1.*error\(e\) 1.*waiting-review 1.*7 tasks$/,
+    /^\[all\(7\)\].*idle\(1\).*working\(2\).*blocked\(1\).*done\(1\).*error\(1\).*waiting-review\(1\).*7 tasks$/,
   )
   for (const [label, shortcut, titles] of [
     ["idle", "i", ["first"]],
@@ -856,8 +860,7 @@ test("uses verbatim Rex states and matching counts in filters and rows, includin
     ["waiting-review", "tab", ["Future task"]],
   ]) {
     app.press(shortcut)
-    const tabLabel = shortcut === "tab" ? label : `${label}(${shortcut})`
-    assert.ok(app.screen()[0].includes(`[${tabLabel} ${titles.length}]`))
+    assert.ok(app.screen()[0].includes(`[${label}(${titles.length})]`))
     const rowStatus = label === "waiting-review" ? "⚙️ waiting-review" : label
     titles.forEach((title, index) => {
       assert.match(app.screen()[2 + index], new RegExp(`${rowStatus}\\s+(?:first\\s+)?${title}\\s`))
@@ -867,10 +870,10 @@ test("uses verbatim Rex states and matching counts in filters and rows, includin
     assert.equal(app.screen()[2 + titles.length], "")
   }
   app.resize(46, 14)
-  assert.match(app.screen().join("\n"), /\[waiting-review 1\]/)
+  assert.match(app.screen().join("\n"), /\[waiting-review\(1\)\]/)
   assert.match(app.screen().join("\n"), /› ⚙️ wai[a-z-]*…\s+first/)
   app.press("a")
-  assert.match(app.screen()[0], /^\[all\(a\) 7\]/)
+  assert.match(app.screen()[0], /^\[all\(7\)\]/)
 })
 
 test("fuzzy search edits the bottom prompt and combines with status shortcuts", () => {
@@ -897,7 +900,7 @@ test("fuzzy search edits the bottom prompt and combines with status shortcuts", 
   assert.equal(app.screen().at(-1), "/")
   app.input("RBD")
   assert.equal(app.screen().at(-1), "/RBD")
-  assert.match(app.screen()[0], /\[all\(a\) 1\]/)
+  assert.match(app.screen()[0], /\[all\(1\)\]/)
   assert.match(app.screen().join("\n"), /Root build/)
   assert.doesNotMatch(app.screen().join("\n"), /Write docs/)
   app.press("q")
@@ -908,7 +911,7 @@ test("fuzzy search edits the bottom prompt and combines with status shortcuts", 
   assert.match(app.screen().at(-1), /^Search \/RBD\s+/)
 
   app.press("d")
-  assert.match(app.screen()[0], /\[done\(d\) 0\]/)
+  assert.match(app.screen()[0], /\[done\(0\)\]/)
   assert.match(app.screen().join("\n"), /No matching tasks/)
   app.press("a")
   app.press("/")
@@ -945,7 +948,7 @@ test("each fuzzy search term must match within one task field", () => {
 
   app.press("/")
   app.input("frmn")
-  assert.match(app.screen()[0], /\[all\(a\) 2\]/)
+  assert.match(app.screen()[0], /\[all\(2\)\]/)
   const matches = app.screen().slice(2, 4).join("\n")
   assert.match(matches, /working\s+Foreman/)
   assert.match(matches, /done\s+Review docs/)
@@ -953,7 +956,7 @@ test("each fuzzy search term must match within one task field", () => {
 
   app.press("ctrl+u")
   app.input("wrkng apprv")
-  assert.match(app.screen()[0], /\[all\(a\) 1\]/)
+  assert.match(app.screen()[0], /\[all\(1\)\]/)
   assert.match(app.screen()[2], /working\s+Foreman/)
 })
 
@@ -981,12 +984,12 @@ test("search keeps Kitty keys split between terminal reads and accepts a standal
     stream.write(`[${code};1;${code}u`)
   }
   assert.equal(app.screen().at(-1), "/foreman")
-  assert.match(app.screen()[0], /\[all\(a\) 1\]/)
+  assert.match(app.screen()[0], /\[all\(1\)\]/)
   assert.match(app.screen()[2], /foreman/)
   stream.write("\x1b")
   t.mock.timers.runAll()
   assert.match(app.screen().at(-1), /^Search \/\s+/)
-  assert.match(app.screen()[0], /\[all\(a\) 2\]/)
+  assert.match(app.screen()[0], /\[all\(2\)\]/)
 })
 
 test("uses base-layout status keys while preserving typed characters during search", () => {
@@ -1012,7 +1015,7 @@ test("uses base-layout status keys while preserving typed characters during sear
     const event = `\x1b[${unicode.codePointAt(0)}::${key.charCodeAt(0)};1;${unicode.codePointAt(0)}u`
     app.input(decode(Buffer.from(event.slice(0, 8))))
     app.input(decode(Buffer.from(event.slice(8))))
-    assert.ok(app.screen().join("\n").includes(`[${status}(${key}) `))
+    assert.ok(app.screen().join("\n").includes(`[${status}(`))
   }
   const alternate = "\x1b[1092::97;1;1092u"
   const pasted = `\x1b[200~${alternate}\x1b[201~`
@@ -1107,17 +1110,15 @@ test("loads user settings and applies margins, spacing, style, case and status i
   dashboard.update({ state: "live", snapshot: snapshot("working", "idle"), changes: [] })
   const screen = app.screen()
   assert.equal(screen[0], "")
-  assert.match(
-    screen[1],
-    /^ {2}\[ALL\(a\) 2\].*IDLE\(i\) 1.*WORKING\(w\) 1.*BLOCKED\(b\) 0.*DONE\(d\) 0.*ERROR\(e\) 0\s+2 tasks$/,
-  )
+  assert.match(screen[1], /^ {2}\[ALL\(2\)\].*IDLE\(1\).*WORKING\(1\).*BLOCKED\(0\).*DONE\(0\).*ERROR\(0\)\s+2 tasks$/)
   assert.match(screen[3], /^ {2}› first {8}⚙️ WORKING\s+codex {2}local$/)
   assert.equal(screen[4], "")
   assert.match(screen[5], /second\s+◌ IDLE\s+codex {2}local/)
   assert.equal(app.frame.animating, false)
   app.advance(500)
   assert.match(app.screen()[3], /⚙️ WORKING/)
-  assert.ok(app.cell(4, 1).underline)
+  assert.ok(app.cell(3, 1).underline && app.cell(3, 1).bold)
+  assert.ok(app.cell(4, 1).underline && !app.cell(4, 1).bold)
   assert.ok(app.cell(4, 3).bold && app.cell(4, 3).italic)
   assert.equal(app.cell(4, 3).fg, "#ff0000")
   assert.equal(app.cell(4, 3).bg, 4)
