@@ -2,6 +2,7 @@ import { homedir } from "node:os"
 import { dirname, join, resolve } from "node:path"
 import { readBoardSettings } from "@agent-board/sdk/config"
 import { widthOf, type Color } from "tui"
+import { hostAliasWidth, plain } from "./host-aliases.js"
 
 const fontStyles = ["normal", "bold", "italic", "bold-italic", "underline", "dim"] as const
 const labelCases = ["preserve", "upper", "lower"] as const
@@ -38,6 +39,7 @@ export interface DashboardConfig {
   showIcons: boolean
   statusIcons: Readonly<Record<string, string>>
   agentIcons: Readonly<Record<string, string>>
+  hostAliases: Readonly<Record<string, string>>
   columns: readonly Readonly<ColumnConfig>[]
 }
 
@@ -53,6 +55,7 @@ export const defaultConfig: Readonly<DashboardConfig> = Object.freeze({
   showIcons: true,
   statusIcons: defaultStatusIcons,
   agentIcons: Object.freeze({}),
+  hostAliases: Object.freeze({}),
   columns: defaultColumns,
 })
 
@@ -159,6 +162,32 @@ function parseAgentIcons(value: unknown, directory: string): DashboardConfig["ag
   )
 }
 
+function parseHostAliases(value: unknown): DashboardConfig["hostAliases"] {
+  if (value === undefined) return defaultConfig.hostAliases
+  if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("hostAliases must be an object")
+  const names = new Set<string>()
+  return Object.fromEntries(
+    Object.entries(value).map(([host, label]) => {
+      const alias = typeof label === "string" ? label.trim() : ""
+      const size = widthOf(alias)
+      if (
+        !host ||
+        host.trim() !== host ||
+        plain(host) !== host ||
+        size < 1 ||
+        plain(alias) !== alias ||
+        size > hostAliasWidth
+      ) {
+        throw new Error(`hostAliases.${host} must be a valid alias up to ${hostAliasWidth} terminal cells`)
+      }
+      const key = alias.normalize("NFKC").toLowerCase()
+      if (names.has(key)) throw new Error(`Duplicate host alias ${alias}`)
+      names.add(key)
+      return [host, alias]
+    }),
+  )
+}
+
 function parseConfig(value: unknown, directory: string): DashboardConfig {
   if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("Expected a JSON object")
   const settings = value as Record<string, unknown>
@@ -181,6 +210,7 @@ function parseConfig(value: unknown, directory: string): DashboardConfig {
     showIcons,
     statusIcons: parseStatusIcons(settings.statusIcons),
     agentIcons: parseAgentIcons(settings.agentIcons, directory),
+    hostAliases: parseHostAliases(settings.hostAliases),
     columns: parseColumns(settings.columns),
   }
 }

@@ -8,6 +8,7 @@ import { createTestApp, widthOf } from "tui"
 import { defaultConfig, loadConfig } from "../apps/tui/dist/config.js"
 import { createBoardProjection } from "../apps/server/dist/projection.js"
 import { createDashboard as createView } from "../apps/tui/dist/dashboard.js"
+import { generateHostAliases } from "../apps/tui/dist/host-aliases.js"
 import { createLayoutKeyDecoder } from "../apps/tui/dist/terminal-keys.js"
 
 function createDashboard(options) {
@@ -124,11 +125,11 @@ test("keeps dimmed Source and Age in fixed columns and freezes completed duratio
   assert.equal(buildRow.indexOf("local"), agentX + 7)
   assert.equal(reviewRow.indexOf("build-host"), agentX + 7)
   assert.equal(archiveRow.indexOf("100d"), 166)
-  assert.match(archiveRow, /isla-hkm-dev-01 100d$/)
+  assert.match(archiveRow, /isla-hkm-de… 100d$/)
   for (const [row, y, title, host, age] of [
     [buildRow, 2, "Build", "local", "2m"],
     [reviewRow, 3, "Review", "build-host", "9s"],
-    [archiveRow, 4, "Archive", "isla-hkm-dev-01", "100d"],
+    [archiveRow, 4, "Archive", "isla-hkm-de…", "100d"],
   ]) {
     assert.equal(widthOf(row), 170)
     assert.ok(row.endsWith(age))
@@ -161,6 +162,73 @@ test("keeps dimmed Source and Age in fixed columns and freezes completed duratio
   app.settle()
   assert.match(app.screen().join("\n"), /Updated: 4m ago/)
   assert.match(app.screen().join("\n"), /Elapsed: 2m 30s/)
+})
+
+test("host aliases distinguish mixed families and stay unique within the display width", () => {
+  const labels = [
+    "isla-hkm-dev-001",
+    "isla-hkm-dev-002",
+    "harbor-sfo-dev-001",
+    "harbor-sfo-dev-002",
+    "corp-east-gpu-01",
+    "corp-east-gpu-02",
+    "rack_prod_eu_01",
+    "rack_prod_eu_02",
+    "gpu-training-west",
+    "長いホストの名前東",
+    "長いホストの名前西",
+    "studio",
+  ]
+  const overrides = { "gpu-training-west": "train-west", "corp-east-gpu-01": "studio" }
+  const aliases = generateHostAliases(labels, overrides)
+  assert.deepEqual(aliases, generateHostAliases(labels.toReversed(), overrides))
+  assert.equal(aliases.get("isla-hkm-dev-001"), "hkm-dev-001")
+  assert.equal(aliases.get("harbor-sfo-dev-001"), "sfo-dev-001")
+  assert.equal(aliases.get("corp-east-gpu-01"), "gpu-01")
+  assert.equal(aliases.get("rack_prod_eu_01"), "eu_01")
+  assert.equal(aliases.get("gpu-training-west"), "train-west")
+  assert.equal(aliases.get("studio"), "studio")
+  for (const width of [12, 10, 4]) {
+    const values = [...generateHostAliases(labels, overrides, width).values()]
+    assert.equal(values.length, labels.length)
+    assert.equal(new Set(values.map(value => value.toLowerCase())).size, labels.length)
+    assert.ok(values.every(value => widthOf(value) <= width))
+  }
+})
+
+test("the board uses the full host inventory for aliases and keeps original names searchable", () => {
+  const dashboard = createView({
+    async open() {},
+    redraw: () => app.frame.redraw(),
+    quit() {},
+  })
+  const app = createTestApp({ view: dashboard.view, keys: dashboard.keys, columns: 170, rows: 16 })
+  const original = "isla-hkm-dev-001"
+  dashboard.update({
+    state: "live",
+    snapshot: {
+      hosts: [
+        { label: original, state: "live" },
+        { label: "isla-hkm-dev-002", state: "live" },
+        { label: "harbor-sfo-dev-001", state: "reconnecting" },
+      ],
+      tasks: [
+        { id: "host-task", title: "Build", state: "working", host: original },
+        { id: "second-task", title: "Review", state: "idle", host: "isla-hkm-dev-002" },
+      ],
+    },
+    ownerChangedIds: [],
+  })
+  app.settle()
+  assert.match(app.screen()[2], /Build\s+hkm-dev-001$/)
+  assert.match(app.screen()[3], /Review\s+dev-002$/)
+  app.press("w")
+  app.press("/")
+  app.input(original)
+  app.press("enter")
+  assert.match(app.screen()[2], /Build\s+hkm-dev-001$/)
+  app.press("m")
+  assert.match(app.screen().join("\n"), /Source: isla-hkm-dev-001/)
 })
 
 test("an unfocused update stays colored until the row is selected, without moving focus or opening a tab", async () => {
@@ -397,8 +465,8 @@ test("opens the selected task's More pane on the right and closes it with m or E
   dashboard.update({ state: "live", snapshot: data, changes: [] })
   let screen = app.screen().join("\n")
   assert.doesNotMatch(screen, /test-builder-longname-remote|Agent:|Owner:/)
-  assert.match(screen, /first\s+codex {2}test-builder-l…$/m)
-  assert.match(screen, /second\s+claude test-builder-l…$/m)
+  assert.match(screen, /first\s+codex {2}test-builde…$/m)
+  assert.match(screen, /second\s+claude test-builde…$/m)
 
   app.press("m")
   screen = app.screen().join("\n")
@@ -626,7 +694,7 @@ test("keeps every column in view and truncates long task names without moving an
   const sourceColumn = screen[2].indexOf("claude ")
   assert.equal(taskColumn, 16)
   assert.equal(messageColumn - taskColumn, 25)
-  assert.equal(sourceColumn - messageColumn, 78)
+  assert.equal(sourceColumn - messageColumn, 88)
   assert.match(screen[2], /› ○ working\s+Root plan\s+Root message\s+claude local$/)
   assert.match(screen[3], /◌ idle\s+Root plan\s+Verify build · Child message\s+codex {2}local$/)
   assert.equal(screen[4], "")
@@ -663,7 +731,7 @@ test("keeps every column in view and truncates long task names without moving an
   assert.doesNotMatch(app.screen().join("\n"), /Root message/)
   app.resize(65, 14)
   screen = app.screen()
-  assert.match(screen.join("\n"), /› ◕ blocked\s+東京 \/tmp\/…\s+Verify build · Chil…\s+codex {2}local/)
+  assert.match(screen.join("\n"), /› ◕ blocked\s+東京 \/tmp\/b…\s+Verify build · Chil…\s+codex {2}local/)
   dashboard.update({ state: "live", snapshot: data, changes: [] })
   assert.match(app.screen().join("\n"), /\[blocked\(b\) 0\]/)
   assert.match(app.screen().join("\n"), /No tasks in this filter/)
@@ -944,11 +1012,13 @@ test("loads user settings and applies margins, spacing, style, case and status i
       selectedStyle: { font: "bold-italic", foreground: "#ff0000", background: 4 },
       columns: [{ id: "task", width: 8 }, { id: "message", hidden: true }, { id: "status" }],
       agentIcons: { codex: "icons/codex.png" },
+      hostAliases: { "test-builder": "builder" },
       statusIcons: { working: "⚙️" },
     }),
   )
   const config = loadConfig(env)
   assert.equal(config.agentIcons.codex, join(target, "icons/codex.png"))
+  assert.equal(config.hostAliases["test-builder"], "builder")
   const dashboard = createDashboard({
     config,
     async open() {},
@@ -1004,6 +1074,8 @@ test("rejects invalid settings and keeps omitted settings at defaults", t => {
     ['{"statusIcons":{"idle":"abc"}}', /statusIcons.idle must be empty or occupy/],
     ['{"statusIcons":{"idle":"\\n"}}', /statusIcons.idle must be empty or occupy/],
     ['{"agentIcons":{"codex":48}}', /agentIcons.codex must be a PNG path/],
+    ['{"hostAliases":{"server":"1234567890123"}}', /up to 12 terminal cells/],
+    ['{"hostAliases":{"first":"build","second":"Build"}}', /Duplicate host alias/],
     ['{"margin":2}', /Unknown setting margin/],
   ]) {
     writeFileSync(path, input)

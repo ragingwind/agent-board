@@ -64,6 +64,7 @@ Age는 Rex가 마지막으로 상태를 보고한 시각 또는 Agent Board가 H
   "labelCase": "preserve",
   "showIcons": true,
   "agentIcons": {},
+  "hostAliases": {},
   "statusIcons": { "done": "⬤", "idle": "◌", "blocked": "◕", "error": "⊘" },
   "columns": [
     { "id": "status", "hidden": false },
@@ -82,7 +83,8 @@ Age는 Rex가 마지막으로 상태를 보고한 시각 또는 Agent Board가 H
 - `labelCase`는 필터, 상태, More의 항목 이름에 적용합니다. `preserve`, `upper`, `lower`를 지원합니다. `showIcons`는 상태 아이콘과 Agent 이미지를 켭니다.
 - Kitty 그래픽을 지원하는 터미널에서 `codex`와 `chatgpt`는 OpenAI, `claude-code`는 Claude Code, `gemini`는 Gemini, `fx`는 Vercel, `grok`은 Grok Bot, `antigravity`는 Antigravity PNG를 표시합니다. `showIcons`가 켜져 있으면 매칭되지 않는 에이전트는 `⁕`로 표시합니다. 텍스트 이름은 최대 6터미널 셀로 표시하고, More에는 전체 이름을 표시합니다. `agentIcons`에 `{ "codex": "icons/codex.png" }`처럼 적어 PNG를 추가하거나 바꿀 수 있습니다. 상대 경로는 `config.json`이 있는 디렉터리를 기준으로 읽습니다. [번들 PNG 출처](apps/tui/assets/agents/SOURCES.md)
 - `working` 아이콘은 기본적으로 `○ → ◎ → ◉ → ●` 순서로 250ms마다 바뀝니다. `statusIcons.working`에 문자를 지정하면 고정 아이콘을 사용합니다. `statusIcons`에서는 한두 터미널 셀을 차지하는 문자를 쓸 수 있으며, 특정 상태의 아이콘은 `""`로 숨길 수 있습니다.
-- `columns` 배열 순서대로 열을 표시합니다. 기본 너비는 Status 11, Task 22, Message 75, Source 22, Age 4터미널 셀입니다. 항목에 `"width": 24`를 지정해 너비를 바꾸거나 `"hidden": true`로 숨길 수 있습니다. 좁은 화면에서는 폭에 맞게 열을 줄이고 긴 값을 `…`로 표시합니다. 기존 `location` 설정은 `source`로 읽습니다. 둘 다 지정하면 `source`가 적용됩니다. 기존 `{ "id": "agent", "hidden": true }` 설정은 Source에서 호스트만 표시합니다.
+- Host 표시는 최대 12터미널 셀입니다. `hostAliases`에 `{ "isla-hkm-dev-001": "dev-a" }`처럼 별칭을 지정할 수 있습니다. 전체 호스트 목록에서 반복되는 번호 패턴의 이름은 구분에 필요한 끝부분을 사용합니다. 긴 이름은 표시 폭에 맞추고, 이름이 겹치면 다른 조각을 남겨 구분합니다. 검색에서는 원래 이름과 별칭을 찾을 수 있고, More에서는 원래 이름을 표시합니다.
+- `columns` 배열 순서대로 열을 표시합니다. 기본 너비는 Status 11, Task 22, Message 75, Age 4터미널 셀입니다. Source는 아이콘과 호스트 표시에 필요한 너비만 사용하고, 22칸에서 아낀 만큼 기본 Message 폭을 늘립니다. 항목에 `"width": 24`를 지정해 너비를 바꾸거나 `"hidden": true`로 숨길 수 있습니다. 좁은 화면에서는 폭에 맞게 열을 줄이고 긴 값을 `…`로 표시합니다. 기존 `location` 설정은 `source`로 읽습니다. 둘 다 지정하면 `source`가 적용됩니다. 기존 `{ "id": "agent", "hidden": true }` 설정은 Source에서 호스트만 표시합니다.
 - `refreshIntervalMs`는 새 이벤트 없이도 서버가 상태와 메시지를 다시 읽는 간격입니다. 서버를 재실행하면 적용합니다. `AGENT_BOARD_REFRESH_INTERVAL_MS`로 우선 지정할 수 있으며 기본값은 10초입니다. Codex·Claude Code의 `working`과 `done` 작업은 같은 pane의 마지막 답변을 우선 사용합니다. 새 내용이 없으면 이전 메시지를 유지합니다.
 
 ## SDK와 템플릿

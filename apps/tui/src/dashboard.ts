@@ -18,6 +18,7 @@ import {
 } from "tui"
 import { agentIconLookup } from "./agent-icons.js"
 import { defaultConfig, type ColumnConfig, type ColumnId, type DashboardConfig, type FontStyle } from "./config.js"
+import { generateHostAliases, hostAliasWidth, plain } from "./host-aliases.js"
 
 interface DashboardOptions {
   config?: Readonly<DashboardConfig>
@@ -111,7 +112,7 @@ function pathOf(task: BoardTask): string {
   return [host, task.session, task.window, task.pane].filter(Boolean).join(" / ")
 }
 
-function sourceText({ host, source = "rex" }: BoardTask): string {
+function sourceText({ host, source = "rex" }: Pick<BoardTask, "host" | "source">): string {
   if (source === "rex" && (host === "This Mac" || host === "Local")) return "local"
   if (!host || (source === "herdr" && host === "Herdr")) return source
   return host
@@ -120,10 +121,6 @@ function sourceText({ host, source = "rex" }: BoardTask): string {
 function agentLabel(app: string | undefined): string {
   if (app?.toLowerCase() === "claude-code") return "claude"
   return truncate(plain(app ?? ""), 6)
-}
-
-function plain(value: string): string {
-  return value.replace(/[\p{Cc}\u202a-\u202e\u2066-\u2069]/gu, " ")
 }
 
 function searchText(value: string): string {
@@ -323,6 +320,10 @@ export function createDashboard(options: DashboardOptions) {
   const config = options.config ?? defaultConfig
   const agentIcon = agentIconLookup(config.agentIcons)
   const configuredColumns = config.columns.filter(column => !column.hidden)
+  const sourceColumn = configuredColumns.find(column => column.id === "source")
+  const hostAliases = new Map<number, Map<string, string>>()
+  let hostLabels = new Set<string>()
+  let preferredHostWidth = 1
   let rows: Row[] = []
   let matchingRows: Row[] = []
   const pinnedIds = new Set<string>()
@@ -338,6 +339,21 @@ export function createDashboard(options: DashboardOptions) {
   let query = ""
   let queryBeforeEditing: string | undefined
 
+  function aliasesFor(width: number) {
+    const limit = Math.min(width, hostAliasWidth)
+    let aliases = hostAliases.get(limit)
+    if (!aliases) {
+      aliases = generateHostAliases(hostLabels, config.hostAliases, limit)
+      hostAliases.set(limit, aliases)
+    }
+    return aliases
+  }
+
+  function preferredAgentWidth(frame: Frame): number {
+    if (sourceColumn?.agentHidden) return 0
+    return config.showIcons && frame.graphics ? 2 : 6
+  }
+
   function drawSource(
     frame: Frame,
     x: number,
@@ -347,18 +363,19 @@ export function createDashboard(options: DashboardOptions) {
     agentHidden: boolean | undefined,
     style: StyleInput,
   ): void {
-    const host = sourceText(task)
+    const host = plain(sourceText(task)).trim()
     if (agentHidden || width < 4) {
-      drawLine(frame, x, y, width, host, style)
+      drawLine(frame, x, y, width, aliasesFor(width).get(host) ?? "", style)
       return
     }
     const graphics = config.showIcons && frame.graphics
-    const agentWidth = Math.min(graphics ? 2 : 6, width - 2)
+    const agentWidth = Math.min(preferredAgentWidth(frame), width - 2)
+    const hostWidth = width - agentWidth - 1
     const app = task.agent?.trim()
     const icon = app && config.showIcons ? agentIcon(app, graphics) : undefined
     if (icon?.image) drawImage(frame, { x, y, columns: agentWidth, rows: 1 }, icon.image)
     else if (app) drawLine(frame, x, y, agentWidth, config.showIcons && !icon ? "⁕" : agentLabel(app), style)
-    drawLine(frame, x + agentWidth + 1, y, width - agentWidth - 1, host, style)
+    drawLine(frame, x + agentWidth + 1, y, hostWidth, aliasesFor(hostWidth).get(host) ?? "", style)
   }
 
   function sourceStates() {
@@ -395,13 +412,22 @@ export function createDashboard(options: DashboardOptions) {
     query = value
     if (!availableFilters().includes(filter)) filter = undefined
     const terms = searchText(value).trim().split(/\s+/).filter(Boolean)
+    const aliases = aliasesFor(hostAliasWidth)
     matchingRows =
       terms.length === 0
         ? rows
         : rows.filter(row => {
             const { task } = row
+            const host = sourceText(task)
             const data = searchText(
-              [task.title, task.state, task.agent, sourceText(task), messageText(row, config)].join(" "),
+              [
+                task.title,
+                task.state,
+                task.agent,
+                host,
+                aliases.get(plain(host).trim()),
+                messageText(row, config),
+              ].join(" "),
             )
             return terms.every(term => containsSubsequence(data, term))
           })
@@ -423,7 +449,17 @@ export function createDashboard(options: DashboardOptions) {
   const view: AppOptions["view"] = frame => {
     const now = Date.now()
     const hasAge = rows.some(row => row.task.updatedAt)
-    const visibleColumns = configuredColumns.filter(column => column.id !== "age" || hasAge)
+    const agentWidth = preferredAgentWidth(frame)
+    const sourceWidth = (agentWidth ? agentWidth + 1 : 0) + preferredHostWidth
+    const messageGain = sourceColumn && sourceColumn.width === undefined ? defaultWidths.source - sourceWidth : 0
+    const visibleColumns = configuredColumns
+      .filter(column => column.id !== "age" || hasAge)
+      .map(column => {
+        if (column.width !== undefined) return column
+        if (column.id === "source") return { ...column, width: sourceWidth }
+        if (column.id === "message") return { ...column, width: defaultWidths.message + messageGain }
+        return column
+      })
     const statusColumn = visibleColumns.findIndex(column => column.id === "status")
     const messageColumn = visibleColumns.findIndex(column => column.id === "message")
     const { columns, rows: screenRows } = frame.rect
@@ -722,6 +758,16 @@ export function createDashboard(options: DashboardOptions) {
             }
           })
           .sort((a, b) => priority(a.task.state) - priority(b.task.state))
+        const source = snapshot.source?.id ?? (snapshot.sources?.length === 1 ? snapshot.sources[0].id : undefined)
+        hostLabels = new Set([
+          ...(snapshot.hosts?.map(({ label }) => plain(sourceText({ host: label, source })).trim()) ?? []),
+          ...rows.map(row => plain(sourceText(row.task)).trim()),
+        ])
+        hostAliases.clear()
+        preferredHostWidth = 1
+        for (const alias of aliasesFor(hostAliasWidth).values()) {
+          preferredHostWidth = Math.max(preferredHostWidth, widthOf(alias))
+        }
         const liveIds = new Set(rows.map(row => row.task.id))
         for (const id of pinnedIds) {
           if (!liveIds.has(id)) pinnedIds.delete(id)

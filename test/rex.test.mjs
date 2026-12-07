@@ -407,7 +407,7 @@ test("the dashboard reads its config file and shows a saved host backed by a sec
           /ERROR\(e\) 0/.test(output) &&
           /Search \//.test(output) &&
           !/^ {4}TASK\s+STATUS/m.test(output) &&
-          /Remote tab\s+◎ WORKING\s+test-builder(?=.{15}$) +\d+s$/.test(
+          /Remote tab\s+◎ WORKING\s+test-builder(?=.{5}$) +\d+s$/.test(
             output.split("\n").find(line => line.includes("Remote tab")) ?? "",
           ) &&
           !/codex/.test(output)
