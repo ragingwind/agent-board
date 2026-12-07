@@ -25,8 +25,11 @@ function createDashboard(options) {
   }
 }
 
+function agentPane(id, state, title) {
+  return { id, label: title, programs: [{ id: "", state, title, app: "codex" }] }
+}
+
 function snapshot(alpha, beta) {
-  const program = (state, title) => ({ id: "", state, title, app: "codex" })
   return {
     sessions: [
       {
@@ -37,10 +40,7 @@ function snapshot(alpha, beta) {
           {
             id: "window:app",
             label: "Agent",
-            panes: [
-              { id: "block:alpha", label: "first", programs: [program(alpha, "first")] },
-              { id: "block:beta", label: "second", programs: [program(beta, "second")] },
-            ],
+            panes: [agentPane("block:alpha", alpha, "first"), agentPane("block:beta", beta, "second")],
           },
         ],
       },
@@ -385,7 +385,7 @@ test("remote panes show their host and pass it to tab navigation even if another
 })
 
 test("shows the agent icon or fallback before the host in the Source column", () => {
-  const dashboard = createDashboard({
+  const dashboard = createView({
     config: {
       ...defaultConfig,
       agentIcons: {
@@ -401,8 +401,6 @@ test("shows the agent icon or fallback before the host in the Source column", ()
     quit() {},
   })
   const app = createTestApp({ view: dashboard.view, keys: dashboard.keys, columns: 120, rows: 21, graphics: true })
-  const data = snapshot("working", "idle")
-  const pane = data.sessions[0].windows[0].panes[1]
   const matched = [
     "CHATGPT",
     "codex",
@@ -416,13 +414,14 @@ test("shows the agent icon or fallback before the host in the Source column", ()
     "bespoke",
   ]
   const unmatched = ["cursor", "unmapped-agent"]
-  pane.programs = [...matched, ...unmatched, undefined, "broken-icon"].map((app, index) => ({
-    ...pane.programs[0],
+  const tasks = [...matched, ...unmatched, undefined, "broken-icon"].map((agent, index) => ({
     id: String(index),
     title: `Row ${index}`,
-    app,
+    state: "idle",
+    host: "local",
+    agent,
   }))
-  dashboard.update({ state: "live", snapshot: data, changes: [] })
+  dashboard.update({ state: "live", snapshot: { tasks }, ownerChangedIds: [] })
   const screen = app.screen()
   const fallbackRow = screen.find(line => line.includes("Row 10 "))
   const sourceStart = fallbackRow.indexOf("⁕")
@@ -679,20 +678,14 @@ test("keeps every column in view and truncates long task names without moving an
   })
   const app = createTestApp({ view: dashboard.view, keys: dashboard.keys, columns: 240, rows: 16 })
   const data = snapshot("working", "idle")
-  const window = data.sessions[0].windows[0]
-  window.panes.pop()
-  const root = window.panes[0].programs[0]
+  const [first, second] = data.sessions[0].windows[0].panes
+  const [root] = first.programs
+  const [review] = second.programs
   root.title = "Root plan"
   root.app = "claude-code"
   root.message = "Root message"
-  window.panes[0].programs.push({
-    ...root,
-    id: "verify",
-    title: "Verify build",
-    state: "idle",
-    app: "codex",
-    message: "Child message",
-  })
+  review.title = "Verify build"
+  review.message = "Review waits for approval"
   dashboard.update({ state: "live", snapshot: data, changes: [] })
   let screen = app.screen()
   const taskColumn = screen[2].indexOf("Root plan")
@@ -702,33 +695,32 @@ test("keeps every column in view and truncates long task names without moving an
   assert.equal(messageColumn - taskColumn, 25)
   assert.equal(sourceColumn - messageColumn, 88)
   assert.match(screen[2], /› ○ working {2}Root plan\s+Root message\s+claude local$/)
-  assert.match(screen[3], /◌ idle\s+Root plan\s+Verify build · Child message\s+codex {2}local$/)
+  assert.match(screen[3], /◌ idle\s+Verify build\s+Review waits for approval\s+codex {2}local$/)
   assert.equal(screen[4], "")
   const longTitle = structuredClone(data)
   longTitle.sessions[0].windows[0].panes[0].programs[0].title = `東京 ${"/tmp/build/scratchpad ".repeat(30)}`
   dashboard.update({ state: "live", snapshot: longTitle, changes: [] })
   screen = app.screen()
   assert.match(screen[2], /○ working\s+東京 \/tmp\/build\/scrat…\s+Root message\s+claude local$/)
-  assert.equal(widthOf(screen[3].slice(0, screen[3].indexOf("Verify build"))), messageColumn)
+  assert.equal(widthOf(screen[3].slice(0, screen[3].indexOf("Review waits"))), messageColumn)
   assert.equal(widthOf(screen[3].slice(0, screen[3].indexOf("codex "))), sourceColumn)
 
   app.press("down")
-  assert.match(app.screen()[3], /› ◌ idle\s+東京 .*…\s+Verify build/)
+  assert.match(app.screen()[3], /› ◌ idle\s+Verify build\s+Review waits/)
   const blocked = structuredClone(longTitle)
-  blocked.sessions[0].windows[0].panes[0].programs[1].state = "blocked"
-  blocked.sessions[0].windows[0].panes[0].programs[1].kind = "permission"
-  blocked.sessions[0].windows[0].panes[0].programs[1].progress = 0
-  blocked.sessions[0].windows[0].panes[0].owner = "client:owner"
+  const blockedPane = blocked.sessions[0].windows[0].panes[1]
+  Object.assign(blockedPane.programs[0], { state: "blocked", kind: "permission", progress: 0 })
+  blockedPane.owner = "client:owner"
   dashboard.update({
     state: "live",
     snapshot: blocked,
-    changes: [{ blockId: "block:alpha", statusChanged: true, ownerChanged: false }],
+    changes: [{ blockId: blockedPane.id, statusChanged: true, ownerChanged: false }],
   })
   screen = app.screen()
-  assert.match(screen[2], /› ◕ blocked\s+東京 .*…\s+Verify build · Child message · permission · 0%\s+codex {2}local$/)
+  assert.match(screen[2], /› ◕ blocked\s+Verify build\s+Review waits for approval · permission · 0%\s+codex {2}local$/)
   assert.match(screen[3], /^\s+○ working\s+東京/)
   app.press("enter")
-  assert.deepEqual(opened, [JSON.stringify([undefined, "block:alpha", "verify"])])
+  assert.deepEqual(opened, [JSON.stringify([undefined, "block:beta", ""])])
   await new Promise(resolve => setImmediate(resolve))
 
   assert.match(app.screen()[0], /^\[all\(2\)\].*working\(1\).*blocked\(1\).*2 tasks$/)
@@ -737,7 +729,7 @@ test("keeps every column in view and truncates long task names without moving an
   assert.doesNotMatch(app.screen().join("\n"), /Root message/)
   app.resize(65, 14)
   screen = app.screen()
-  assert.match(screen.join("\n"), /› ◕ blocked {2}東京 \/tmp\/bui…\s+Verify build · Chil…\s+codex {2}local/)
+  assert.match(screen.join("\n"), /› ◕ blocked {2}Verify build\s+Review waits for ap…\s+codex {2}local/)
   dashboard.update({ state: "live", snapshot: data, changes: [] })
   assert.match(app.screen().join("\n"), /\[blocked\(0\)\]/)
   assert.match(app.screen().join("\n"), /No tasks in this filter/)
@@ -837,14 +829,12 @@ test("uses verbatim Rex states and matching counts in filters and rows, includin
   })
   const app = createTestApp({ view: dashboard.view, keys: dashboard.keys, columns: 130, rows: 14 })
   const data = snapshot("idle", "blocked")
-  const pane = data.sessions[0].windows[0].panes[0]
-  const root = pane.programs[0]
-  pane.programs.push(
-    { ...root, id: "work-a", state: "working", title: "Work A" },
-    { ...root, id: "work-b", state: "working", title: "Work B" },
-    { ...root, id: "completed", state: "done", title: "Completed task" },
-    { ...root, id: "failed", state: "error", title: "Failed task" },
-    { ...root, id: "future", state: "waiting-review", title: "Future task" },
+  data.sessions[0].windows[0].panes.push(
+    agentPane("block:work-a", "working", "Work A"),
+    agentPane("block:work-b", "working", "Work B"),
+    agentPane("block:completed", "done", "Completed task"),
+    agentPane("block:failed", "error", "Failed task"),
+    agentPane("block:future", "waiting-review", "Future task"),
   )
   dashboard.update({ state: "live", snapshot: data, changes: [] })
   assert.match(
@@ -863,15 +853,15 @@ test("uses verbatim Rex states and matching counts in filters and rows, includin
     assert.ok(app.screen()[0].includes(`[${label}(${titles.length})]`))
     const rowStatus = label === "waiting-review" ? "⚙️ waiting-review" : label
     titles.forEach((title, index) => {
-      assert.match(app.screen()[2 + index], new RegExp(`${rowStatus}\\s+(?:first\\s+)?${title}\\s`))
+      assert.match(app.screen()[2 + index], new RegExp(`${rowStatus}\\s+${title}\\s`))
       const taskX = 2 + widthOf("⚙️ waiting-review") + 2
-      assert.equal(app.cell(taskX, 2 + index).text, label === "blocked" ? "s" : "f")
+      assert.equal(app.cell(taskX, 2 + index).text, title[0])
     })
     assert.equal(app.screen()[2 + titles.length], "")
   }
   app.resize(46, 14)
   assert.match(app.screen().join("\n"), /\[waiting-review\(1\)\]/)
-  assert.match(app.screen().join("\n"), /› ⚙️ wai[a-z-]*…\s+first/)
+  assert.match(app.screen().join("\n"), /› ⚙️ wai[a-z-]*…\s+Future …/)
   app.press("a")
   assert.match(app.screen()[0], /^\[all\(7\)\]/)
 })
@@ -1043,9 +1033,9 @@ test("pinned tasks stay above the filtered and scrolling rows until unpinned", (
   assert.match(app.screen()[2], /^\* ◌ idle\s+second/)
   assert.equal(app.cell(0, 2).inverse, true)
 
-  const first = data.sessions[0].windows[0].panes[0]
+  const { panes } = data.sessions[0].windows[0]
   for (let index = 0; index < 6; index++) {
-    first.programs.push({ ...first.programs[0], id: `extra-${index}`, title: `extra ${index}` })
+    panes.push(agentPane(`block:extra-${index}`, "working", `extra ${index}`))
   }
   publish()
   app.press("w")
@@ -1053,7 +1043,7 @@ test("pinned tasks stay above the filtered and scrolling rows until unpinned", (
   for (let step = 0; step < 7; step++) app.press("down")
   assert.match(app.screen()[2], /^\* ◌ idle\s+second/)
   assert.equal(app.cell(0, 2).inverse, false)
-  assert.match(app.screen().join("\n"), /› ○ working\s+first\s+extra 5/)
+  assert.match(app.screen().join("\n"), /› ○ working\s+extra 5/)
 
   app.press("/")
   app.input("zzzz")

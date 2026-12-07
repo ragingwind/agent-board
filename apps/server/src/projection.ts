@@ -12,6 +12,33 @@ interface ProjectedTask {
   task: Task
 }
 
+const rexAgentApps = new Set([
+  "antigravity",
+  "chatgpt",
+  "claude",
+  "claude-code",
+  "claudecode",
+  "codex",
+  "copilot",
+  "copilot-cli",
+  "crush",
+  "cursor",
+  "cursor-agent",
+  "fx",
+  "gemini",
+  "gemini-cli",
+  "geminicli",
+  "github-copilot",
+  "githubcopilot",
+  "grok",
+  "grokbot",
+  "openai-codex",
+  "opencode",
+  "open-code",
+  "pi",
+  "pi-coding-agent",
+])
+
 function latestMessage(source: RexTask, previous?: ProjectedTask): string | undefined {
   const reply = source.recentReply?.trim()
   const reported = source.program.message?.trim()
@@ -33,8 +60,7 @@ function project(source: RexTask, previous?: ProjectedTask): ProjectedTask {
       session,
       window,
       pane,
-      title: source.rootTitle ?? source.title,
-      subtaskTitle: source.program.id ? source.title : undefined,
+      title: source.title,
       agent: source.program.app,
       message: latestMessage(source, previous),
       updatedAt: Number.isFinite(Date.parse(updatedAt)) ? updatedAt : undefined,
@@ -55,7 +81,10 @@ export function createBoardProjection() {
   function receive(next: RexUpdate): void {
     if (next.snapshot) {
       raw = next.snapshot
-      tasks = new Map(projectTasks(raw).map(source => [source.id, project(source, tasks.get(source.id))]))
+      const agents = projectTasks(raw).filter(
+        ({ program }) => program.id === "" && rexAgentApps.has(program.app?.trim().toLowerCase() ?? ""),
+      )
+      tasks = new Map(agents.map(source => [source.id, project(source, tasks.get(source.id))]))
     }
     const snapshot = raw && {
       tasks: [...tasks.values()].map(({ task }) => task),

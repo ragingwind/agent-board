@@ -42,7 +42,7 @@ rex.bind("board/[KeyQ]", "pane.send_key", { key = "q" })
 
 Age는 Rex가 마지막으로 상태를 보고한 시각 또는 Agent Board가 Herdr 작업의 변경을 관측한 시각부터의 경과 시간입니다. 시각이 알려진 작업이 있으면 열을 표시합니다. More의 Elapsed는 서버가 관측한 작업 시작부터의 시간입니다. `blocked` 대기 시간이 포함되고, `idle`, `done`, `error`로 전환되면 값이 고정됩니다. 서버 시작 전이나 연결이 끊긴 동안 작업이 시작되어 시각을 확인할 수 없으면 Elapsed를 생략합니다.
 
-하위 작업 행은 Rex가 보고한 상태를 표시합니다. Task에는 같은 pane의 상위 작업 제목을, Message에는 하위 작업 제목과 상태 메시지를 표시합니다. 상위 작업 제목이 없으면 Rex 탭 이름을 사용합니다.
+Rex에서는 Codex, Claude Code 등 서버가 인식하는 에이전트가 최상위 상태를 보고한 pane마다 한 행을 표시합니다. 셸과 일반 빌드 도구의 상태, 에이전트가 보고한 백그라운드 하위 작업은 목록에서 제외합니다. Task는 에이전트가 보고한 제목을 사용하고 제목이 비어 있으면 Rex 탭 이름을 사용합니다. Herdr에서는 Herdr가 제공하는 에이전트 목록을 표시합니다.
 
 서버가 사용할 Rex CLI 경로와 기본 Rex 서버는 서버 프로세스의 `REX_BIN`과 `REX_SERVER`로 지정합니다. 기본 Rex 서버와 `rex hosts`에 저장된 원격 서버를 함께 표시합니다. Mac 앱 화면에서 다른 탭을 열려면 Settings → General → Client Info에서 **Remote Control**을 켭니다.
 

@@ -67,7 +67,16 @@ test("the HTTP server shares a Rex watch and opens exact tasks with the caller's
   const origin = { blockId: "block:caller" }
   function snapshot(state) {
     const data = fixtureSnapshot(state)
-    data.sessions[0].windows[0].panes.push({ id: origin.blockId, label: "Caller", programs: [] })
+    const { panes } = data.sessions[0].windows[0]
+    const [agent] = panes
+    const [program] = agent.programs
+    agent.programs.push({ ...program, id: "watch", title: "Watch background job" })
+    panes.push(
+      { id: origin.blockId, label: "Caller", programs: [] },
+      { id: "block:shell", label: "Background shell", programs: [{ ...program, app: "bash" }] },
+      { id: "block:build", label: "Cargo build", programs: [{ ...program, app: "cargo" }] },
+      { id: "block:orphan", label: "Child only", programs: [{ ...program, id: "watch" }] },
+    )
     return data
   }
   fake.write("snapshot", snapshot("idle"))
@@ -80,6 +89,10 @@ test("the HTTP server shares a Rex watch and opens exact tasks with the caller's
   const watches = [first.watch(signal), second.watch(signal)]
   try {
     const updates = await Promise.all(watches.map(watch => watch.next()))
+    assert.deepEqual(
+      updates[0].value.snapshot.tasks.map(task => task.title),
+      ["Build tab"],
+    )
     const task = updates[0].value.snapshot.tasks[0]
     assert.equal(task.title, "Build tab")
     assert.equal(task.state, "idle")

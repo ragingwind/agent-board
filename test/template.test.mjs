@@ -10,11 +10,8 @@ test("the customized TUI example uses the packed HTTP SDK outside the workspace"
   const fake = fixture(t)
   const snapshot = fixtureSnapshot("blocked")
   const [pane] = snapshot.sessions[0].windows[0].panes
-  pane.programs.push({
-    ...pane.programs[0],
-    id: "review",
-    title: "Review changes",
-    message: "Waiting for\napproval",
+  Object.assign(pane.programs[0], {
+    message: "Review changes · Waiting for\napproval",
     updatedAt: new Date(Date.now() - 150_000).toISOString(),
   })
   fake.write("snapshot", snapshot)

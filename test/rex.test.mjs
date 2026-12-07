@@ -83,7 +83,7 @@ function findPane(snapshot, id) {
     .find(pane => pane.id === id)
 }
 
-test("isolated Rex shows two records in one pane, clears them independently and opens a real tab", {
+test("isolated Rex shows only the agent session while its child record exists and opens a real tab", {
   timeout: 30_000,
 }, async t => {
   const server = startServer(t)
@@ -201,17 +201,11 @@ test("isolated Rex shows two records in one pane, clears them independently and 
   )
   assert.doesNotMatch(capture(), /Root build|Verify bu/)
   writeFileSync(trigger, "reported")
-  await observed(
-    /◕ blocked\s+Root build\s+Verify build[^\n]*\n[^\n]*[○◎◉●] working\s+Root build/,
-    "two records with a shared Task title and the child title in Message",
-  )
+  await observed(/\[all\(2\)\][^\n]*blocked\(0\)/, "one board row for the reporting agent and one for the idle agent")
+  assert.doesNotMatch(capture(), /Verify bu/)
   await observed(
     /working\s+Root build[^\n]*\u{10eeee}[^ \n]* local(?:\s+\d+s)?$/mu,
     "the Claude Code PNG and its host displayed in the Rex PTY",
-  )
-  await observed(
-    /blocked\s+Root build\s+Verify build[^\n]*⁕ {2}local(?:\s+\d+s)?$/m,
-    "a Task without a matched agent marked with ⁕ in the Rex PTY",
   )
   await observed(
     /working\s+Root build\s+First reply/,
@@ -230,7 +224,7 @@ test("isolated Rex shows two records in one pane, clears them independently and 
       ["verify", "blocked"],
     ],
   )
-  t.diagnostic("Rex PTY rendered root and child Task rows from the same pane")
+  t.diagnostic("Rex PTY showed one agent row even though the pane reported a separate child record")
   const workingIcons = new Set()
   await until(() => {
     const icon = capture().match(/([○◎◉●]) working\s+Root build/)?.[1]
@@ -247,20 +241,17 @@ test("isolated Rex shows two records in one pane, clears them independently and 
     "block=" + workerBlock,
   )
   try {
-    await observed(
-      /◕ blocked\s+Root build\s+(?:Verify build · Owner|Owner changed)/,
-      "live Rex block owner change in the TUI",
-    )
+    await observed(/working\s+Root build[^\n]*Owner changed/, "live Rex block owner change in the TUI")
     assert.ok(findPane(await board.snapshot(), workerBlock).owner?.startsWith("client:"))
     t.diagnostic("Rex PTY rendered the live owner change")
   } finally {
     await stop(owner)
   }
   writeFileSync(trigger, "clear-child")
-  await observed(
-    /^(?![\s\S]*Verify bu)[\s\S]*working[^\n]*Root build/,
-    "the child to leave the Rex PTY list while the root remains",
-  )
+  await until(async () => {
+    const { programs } = findPane(await board.snapshot(), workerBlock)
+    return programs.length === 1 && programs[0].id === ""
+  }, "the raw child record to clear while the root remains")
   assert.deepEqual(
     findPane(await board.snapshot(), workerBlock).programs.map(program => program.id),
     [""],
@@ -268,7 +259,8 @@ test("isolated Rex shows two records in one pane, clears them independently and 
   const processInfo = json("block", "call", "-b", workerBlock, "process")
   assert.equal(processInfo.last_exit ?? null, null)
   assert.ok(processInfo.foreground?.pid > 0)
-  t.diagnostic("Rex PTY removed the child Task while the root and process remained")
+  assert.match(capture(), /working[^\n]*Root build/)
+  t.diagnostic("Rex PTY preserved the agent row when the child record cleared")
   writeFileSync(trigger, "finished")
   await observed(/⬤ done\s+Root build\s+Latest reply/, "done to show the latest assistant reply even with a status msg")
   writeFileSync(trigger, "final-reply")
