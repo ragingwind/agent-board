@@ -692,10 +692,10 @@ test("keeps every column in view and truncates long task names without moving an
   const taskColumn = screen[2].indexOf("Root plan")
   const messageColumn = screen[2].indexOf("Root message")
   const sourceColumn = screen[2].indexOf("claude ")
-  assert.equal(taskColumn, 12)
+  assert.equal(taskColumn, 13)
   assert.equal(messageColumn - taskColumn, 25)
-  assert.equal(sourceColumn - messageColumn, 89)
-  assert.match(screen[2], /› ○ working Root plan\s+Root message\s+claude local$/)
+  assert.equal(sourceColumn - messageColumn, 88)
+  assert.match(screen[2], /› ○ working {2}Root plan\s+Root message\s+claude local$/)
   assert.match(screen[3], /◌ idle\s+Root plan\s+Verify build · Child message\s+codex {2}local$/)
   assert.equal(screen[4], "")
   const longTitle = structuredClone(data)
@@ -731,7 +731,7 @@ test("keeps every column in view and truncates long task names without moving an
   assert.doesNotMatch(app.screen().join("\n"), /Root message/)
   app.resize(65, 14)
   screen = app.screen()
-  assert.match(screen.join("\n"), /› ◕ blocked 東京 \/tmp\/buil…\s+Verify build · Chil…\s+codex {2}local/)
+  assert.match(screen.join("\n"), /› ◕ blocked {2}東京 \/tmp\/bui…\s+Verify build · Chil…\s+codex {2}local/)
   dashboard.update({ state: "live", snapshot: data, changes: [] })
   assert.match(app.screen().join("\n"), /\[blocked\(b\) 0\]/)
   assert.match(app.screen().join("\n"), /No tasks in this filter/)
@@ -859,7 +859,7 @@ test("uses verbatim Rex states and matching counts in filters and rows, includin
     const rowStatus = label === "waiting-review" ? "⚙️ waiting-review" : label
     titles.forEach((title, index) => {
       assert.match(app.screen()[2 + index], new RegExp(`${rowStatus}\\s+(?:first\\s+)?${title}\\s`))
-      const taskX = 2 + widthOf("⚙️ waiting-review") + 1
+      const taskX = 2 + widthOf("⚙️ waiting-review") + 2
       assert.equal(app.cell(taskX, 2 + index).text, label === "blocked" ? "s" : "f")
     })
     assert.equal(app.screen()[2 + titles.length], "")

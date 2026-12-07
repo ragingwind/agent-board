@@ -54,6 +54,7 @@ const defaultWidths: Record<ColumnId, number> = {
 }
 const narrowWidths = { status: 10, task: 12, message: 20, source: 14 }
 const shrinkOrder = ["message", "task", "source", "status"] as const
+const statusGap = 2
 const workingIcons = ["○", "◎", "◉", "●"] as const
 const workingIconStepMs = 250
 const commandKeys = { m: "ᅳ", q: "ᄇ" } as const
@@ -220,10 +221,10 @@ function tableLayout(
     : 0
   const gaps = columns.slice(1).map(({ id }, index) => {
     const previous = columns[index]
-    const compact =
-      (previous.id === "status" && previous.width === undefined) ||
-      (previous.id === "source" && id === "age") ||
-      (previous.id === "age" && id === "source")
+    if (previous.id === "status" && previous.width === undefined) {
+      return Math.min(statusGap, Math.max(0, availableWidth - 1))
+    }
+    const compact = (previous.id === "source" && id === "age") || (previous.id === "age" && id === "source")
     return compact ? Number(availableWidth > 1) : gap
   })
   const cellSpace = availableWidth - gaps.reduce((sum, width) => sum + width, 0)
@@ -469,7 +470,7 @@ export function createDashboard(options: DashboardOptions) {
     const sourceGain = sourceColumn && sourceColumn.width === undefined ? defaultWidths.source - sourceWidth : 0
     const statusGain =
       statusColumnConfig && statusColumnConfig.width === undefined
-        ? Math.max(0, defaultWidths.status - statusWidth - 1)
+        ? Math.max(0, defaultWidths.status - statusWidth - statusGap)
         : 0
     const visibleColumns = configuredColumns
       .filter(column => column.id !== "age" || hasAge)
