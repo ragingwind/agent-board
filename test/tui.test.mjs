@@ -400,7 +400,7 @@ test("keeps every column in view and truncates long task names without moving an
   const taskColumn = screen[2].indexOf("Task")
   const messageColumn = screen[2].indexOf("Message")
   const agentColumn = screen[2].indexOf("Agent")
-  assert.equal(messageColumn - taskColumn - 3, 67)
+  assert.equal(messageColumn - taskColumn - 3, 57)
   assert.ok(messageColumn - taskColumn < agentColumn - messageColumn)
   assert.match(screen[3], /› ○ working\s+Root plan\s+Root message\s+claude\s+This Mac$/)
   assert.match(screen[4], /◌ idle\s+Root plan\s+Verify build · Child message\s+codex\s+This Mac$/)

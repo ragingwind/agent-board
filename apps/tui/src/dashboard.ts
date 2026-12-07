@@ -31,7 +31,7 @@ const columnLabels: Record<ColumnId, string> = {
 }
 const flexibleColumnWeights: Partial<Record<ColumnId, number>> = { task: 2, message: 3 }
 const maxHostWidth = 20
-const maxTaskReduction = 10
+const maxTaskReduction = 20
 const minTaskWidth = 10
 const workingIcons = ["○", "◎", "◉", "●"] as const
 const workingIconStepMs = 250
