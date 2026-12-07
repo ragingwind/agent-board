@@ -492,6 +492,41 @@ test("fuzzy search edits the bottom prompt and combines with status shortcuts", 
   assert.doesNotMatch(app.screen().join("\n"), /Write docs/)
 })
 
+test("pinned tasks stay above the filtered and scrolling rows until unpinned", () => {
+  const dashboard = createDashboard({
+    async open() {},
+    redraw: () => { app.frame.redraw(); app.settle() },
+    quit() {},
+  })
+  const app = createTestApp({ view: dashboard.view, keys: dashboard.keys, columns: 120, rows: 9 })
+  const data = snapshot("working", "idle")
+  const publish = () => dashboard.update({ state: "live", snapshot: data, changes: [] })
+  publish()
+  app.press("down")
+  app.press("p")
+  assert.match(app.screen()[3], /^\* ◌ idle\s+second/)
+  assert.equal(app.cell(0, 3).inverse, true)
+
+  const first = data.sessions[0].windows[0].panes[0]
+  for (let index = 0; index < 6; index++) {
+    first.programs.push({ ...first.programs[0], id: `extra-${index}`, title: `extra ${index}` })
+  }
+  publish()
+  app.press("w")
+  assert.match(app.screen()[3], /^\* ◌ idle\s+second/)
+  for (let step = 0; step < 7; step++) app.press("down")
+  assert.match(app.screen()[3], /^\* ◌ idle\s+second/)
+  assert.equal(app.cell(0, 3).inverse, false)
+  assert.match(app.screen().join("\n"), /› ○ working\s+extra 5/)
+
+  app.press("/")
+  app.input("zzzz")
+  app.press("enter")
+  assert.match(app.screen()[3], /^\* ◌ idle\s+second/)
+  app.press("p")
+  assert.match(app.screen()[3], /No matching tasks/)
+})
+
 test("loads user settings and applies margins, spacing, style, case and status icons", t => {
   const directory = mkdtempSync(join(tmpdir(), "rb-config-"))
   t.after(() => rmSync(directory, { recursive: true, force: true }))

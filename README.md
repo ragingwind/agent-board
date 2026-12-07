@@ -17,6 +17,8 @@ npm start
 
 위·아래 방향키로 행을 선택하고 Enter로 Rex 탭을 엽니다. `m`, `ㅡ`, F2로 오른쪽 More를 열고 닫습니다. Esc로도 닫을 수 있습니다. `q`, `ㅂ`, F10으로 종료합니다. F2와 F10은 문자 조합 없이 동작하므로 다른 언어로 입력할 때도 사용할 수 있습니다.
 
+`p`로 선택한 작업을 목록 상단에 고정하거나 해제합니다. 고정한 작업은 `*`로 표시하며 필터와 검색을 바꿔도 표시합니다. 고정은 대시보드를 실행하는 동안 유지됩니다.
+
 입력 언어와 상관없이 M과 Q의 물리 키를 쓰려면 Rex의 `init.lua`에 아래처럼 1회용 키 모드를 설정할 수 있습니다. 대시보드 pane에서 Cmd+Shift+B를 누른 뒤 물리 M 또는 Q를 누르면 Rex가 F2 또는 F10을 보냅니다. [Rex 물리 키](https://www.superlogical.com/rex/docs/customize/keyboard-shortcuts#writing-keys) · [Rex 키 모드](https://www.superlogical.com/rex/docs/customize/key-modes#entering-and-leaving-a-mode)
 
 ```lua

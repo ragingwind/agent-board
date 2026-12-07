@@ -222,6 +222,7 @@ export function createDashboard(options: DashboardOptions) {
   const defaultStatusWidth = Math.max(widthOf(columnLabels.status), ...filterOrder.map(state => widthOf(statusText(state, config))))
   let rows: Row[] = []
   let matchingRows: Row[] = []
+  const pinnedIds = new Set<string>()
   let counts = new Map<TaskState, number>()
   let selectedId: string | undefined
   let scroll = 0
@@ -238,7 +239,8 @@ export function createDashboard(options: DashboardOptions) {
   }
 
   function visibleRows(): Row[] {
-    return matchingRows.filter(row => filter === undefined || row.task.state === filter)
+    const matches = matchingRows.filter(row => !pinnedIds.has(row.task.id) && (filter === undefined || row.task.state === filter))
+    return pinnedIds.size ? [...rows.filter(row => pinnedIds.has(row.task.id)), ...matches] : matches
   }
 
   function selectRow(row: Row | undefined) {
@@ -325,15 +327,20 @@ export function createDashboard(options: DashboardOptions) {
     const rowGap = Math.min(config.rowGap, Math.max(0, bodyHeight - 1))
     const stride = rowGap + 1
     const listHeight = Math.floor((bodyHeight + rowGap) / stride)
+    const pinnedSlots = Math.min(pinnedIds.size, Math.max(0, listHeight - Number(visible.length > pinnedIds.size)))
+    const scrollHeight = listHeight - pinnedSlots
+    const scrollSelection = selected - pinnedSlots
     scroll = Math.min(scroll, Math.max(0, visible.length - listHeight))
-    if (selected >= 0 && selected < scroll) scroll = selected
-    if (listHeight > 0 && selected >= scroll + listHeight) scroll = selected - listHeight + 1
+    if (scrollSelection >= 0 && scrollSelection < scroll) scroll = scrollSelection
+    if (scrollHeight > 0 && scrollSelection >= scroll + scrollHeight) scroll = scrollSelection - scrollHeight + 1
+    const displayedRows = [...visible.slice(0, pinnedSlots), ...visible.slice(pinnedSlots + scroll, listHeight + scroll)]
 
     const detailsWidth = detailsOpen ? (width < 50 ? width : Math.min(48, Math.round(width * 0.4))) : 0
     const panelGap = detailsWidth > 0 && detailsWidth < width ? 2 : 0
     const tableWidth = width - detailsWidth - panelGap
     let statusWidth = defaultStatusWidth
-    for (const state of counts.keys()) {
+    const displayedStates = new Set([...counts.keys(), ...visible.slice(0, pinnedIds.size).map(row => row.task.state)])
+    for (const state of displayedStates) {
       statusWidth = Math.max(statusWidth, Math.min(Math.floor(tableWidth / 3), widthOf(statusText(state, config))))
     }
     const hostWidth = Math.min(maxHostWidth, Math.max(widthOf(columnLabels.location), Math.floor(tableWidth / 4)))
@@ -363,14 +370,15 @@ export function createDashboard(options: DashboardOptions) {
         const emptyText = query ? "No matching tasks" : filter === undefined ? "No tasks reported" : "No tasks in this filter"
         drawLine(frame, left, top + tableTop + 1, tableWidth, emptyText, frame.theme.muted)
       }
-      visible.slice(scroll, scroll + listHeight).forEach((item, index) => {
+      displayedRows.forEach((item, index) => {
         const isSelected = item.task.id === selectedId
+        const isPinned = pinnedIds.has(item.task.id)
         const style = isSelected ? selectedStyle : item.unread ? changedStyle : rowStyle
         const y = tableTop + 1 + index * stride
         if (isSelected) {
           paint(frame, { x: left, y: top + y, columns: tableWidth, rows: 1 }, style)
-          drawLine(frame, left, top + y, tableWidth, "›", style)
         }
+        if (isPinned || isSelected) drawLine(frame, left, top + y, tableWidth, isPinned ? "*" : "›", style)
         const cells = cellsFor(item, config, statusVisible && !item.reconnecting ? frame : undefined)
         drawTableLine(y, visibleColumns.map(column => cells[column.id]), style)
       })
@@ -402,7 +410,7 @@ export function createDashboard(options: DashboardOptions) {
     } else {
       const moreShortcut = detailsOpen ? "m/F2/Esc Close More" : "m/F2 More"
       const search = query ? `/${query}  ` : ""
-      draw(height - 1, `${search}Tab Filter  ↑↓ Select  Enter Open  ${moreShortcut}  q/F10 Quit`, frame.theme.muted)
+      draw(height - 1, `${search}Tab Filter  ↑↓ Select  p Pin  Enter Open  ${moreShortcut}  q/F10 Quit`, frame.theme.muted)
     }
   }
 
@@ -445,6 +453,13 @@ export function createDashboard(options: DashboardOptions) {
     }
     const visible = visibleRows()
     const index = visible.findIndex(row => row.task.id === selectedId)
+    if (key.event === "press" && key.alone && matchesShortcut(key, "p")) {
+      if (selectedId !== undefined) {
+        if (!pinnedIds.delete(selectedId)) pinnedIds.add(selectedId)
+        keepSelection(visibleRows())
+      }
+      return true
+    }
     if (matchesShortcut(key, "up") || matchesShortcut(key, "down")) {
       const step = key.name === "up" ? -1 : 1
       const next = Math.min(visible.length - 1, Math.max(0, index + step))
@@ -496,6 +511,10 @@ export function createDashboard(options: DashboardOptions) {
               lastMessage,
             }
           })
+        const liveIds = new Set(rows.map(row => row.task.id))
+        for (const id of pinnedIds) {
+          if (!liveIds.has(id)) pinnedIds.delete(id)
+        }
         if (!availableFilters().includes(filter)) filter = undefined
         applyQuery(query)
       }
