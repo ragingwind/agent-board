@@ -3,12 +3,33 @@ import { detectBoardSource } from "@agent-board/sdk/config"
 import { matchesShortcut, runApp, text, truncate } from "tui"
 
 const columns = [
-  { name: "Host", value: row => row.host ?? "—" },
-  { name: "Project", value: row => row.session },
-  { name: "Task", value: row => row.subtaskTitle ?? row.title },
-  { name: "Program", value: row => row.agent ?? "—" },
-  { name: "State", value: row => row.state + (row.reconnecting ? " (reconnecting)" : "") },
+  { name: "Status", value: row => row.state },
+  { name: "Task", value: row => row.title },
+  {
+    name: "Message",
+    value: row =>
+      [row.subtaskTitle === row.message ? undefined : row.subtaskTitle, row.message, row.reconnecting && "Reconnecting"]
+        .filter(Boolean)
+        .join(" · "),
+  },
+  {
+    name: "Source",
+    value: row => {
+      const host = row.host === "This Mac" || row.host === "Local" ? "local" : (row.host ?? row.source)
+      return [row.agent, host].filter(Boolean).join(" ")
+    },
+  },
+  { name: "Age", value: (row, now) => age(row.updatedAt, now) },
 ]
+
+function age(updatedAt, now) {
+  const seconds = Math.max(0, Math.floor((now - Date.parse(updatedAt)) / 1_000))
+  if (!Number.isFinite(seconds)) return ""
+  if (seconds >= 86_400) return `${Math.floor(seconds / 86_400)}d`
+  if (seconds >= 3_600) return `${Math.floor(seconds / 3_600)}h`
+  if (seconds >= 60) return `${Math.floor(seconds / 60)}m`
+  return `${seconds}s`
+}
 
 const board = new BoardClient({
   url: process.env.AGENT_BOARD_URL,
@@ -16,11 +37,14 @@ const board = new BoardClient({
   primaryOnly: process.argv.includes("--current-server"),
   origin: { blockId: process.env.REX_BLOCK, clientId: process.env.REX_CLIENT },
 })
-const format = row => columns.map(column => column.value(row)).join("  ")
+const format = (row, now) =>
+  columns.map(column => String(column.value(row, now) ?? "").replace(/\p{Cc}+/gu, " ")).join("  ")
 const header = columns.map(column => column.name).join("  ")
 
 if (process.argv.includes("--snapshot")) {
-  process.stdout.write([header, ...(await board.snapshot()).tasks.map(format)].join("\n") + "\n")
+  const { tasks } = await board.snapshot()
+  const now = Date.now()
+  process.stdout.write([header, ...tasks.map(row => format(row, now))].join("\n") + "\n")
 } else {
   const controller = new AbortController()
   let rows = []
@@ -32,12 +56,19 @@ if (process.argv.includes("--snapshot")) {
     view(frame) {
       const { columns: width, rows: height } = frame.rect
       const first = Math.max(0, rows.findIndex(row => row.id === selected) - Math.max(0, height - 4))
+      const now = Date.now()
       text(frame, 0, 0, truncate(header, width), frame.theme.heading)
       rows.slice(first, first + Math.max(0, height - 3)).forEach((row, index) => {
-        text(frame, 0, index + 1, truncate(format(row), width), row.id === selected ? frame.theme.highlight : undefined)
+        text(
+          frame,
+          0,
+          index + 1,
+          truncate(format(row, now), width),
+          row.id === selected ? frame.theme.highlight : undefined,
+        )
       })
       if (height > 1) text(frame, 0, height - 2, truncate(error || connection, width), frame.theme.muted)
-      text(frame, 0, height - 1, truncate("↑↓ Select   Enter Open   q Quit", width), frame.theme.muted)
+      text(frame, 0, height - 1, truncate("↑↓/jk Select   Enter Open   q Quit", width), frame.theme.muted)
     },
     keys(key) {
       if (matchesShortcut(key, "q") && key.alone) {
@@ -45,8 +76,10 @@ if (process.argv.includes("--snapshot")) {
         return true
       }
       const index = rows.findIndex(row => row.id === selected)
-      if (key.name === "up" || key.name === "down") {
-        const next = Math.min(rows.length - 1, Math.max(0, index + (key.name === "up" ? -1 : 1)))
+      const up = matchesShortcut(key, "up") || matchesShortcut(key, "k")
+      const down = matchesShortcut(key, "down") || matchesShortcut(key, "j")
+      if (up || down) {
+        const next = Math.min(rows.length - 1, Math.max(0, index + (up ? -1 : 1)))
         selected = rows[next]?.id
         return true
       }
@@ -69,7 +102,12 @@ if (process.argv.includes("--snapshot")) {
       app.redraw()
     }
   })()
-  process.exitCode = await app.done()
-  controller.abort()
-  await watching
+  const clock = setInterval(app.redraw, 1_000)
+  try {
+    process.exitCode = await app.done()
+  } finally {
+    clearInterval(clock)
+    controller.abort()
+    await watching
+  }
 }

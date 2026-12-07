@@ -114,18 +114,18 @@ console.log(snapshot.tasks.map(task => [task.title, task.state]))
 
 작업의 시간은 선택적 ISO 8601 필드 `updatedAt`, `startedAt`, `finishedAt`으로 전달됩니다. 현재 실행 중인 작업의 경과 시간은 현재 시각과 `startedAt`의 차이로, 끝난 작업은 `finishedAt`과 `startedAt`의 차이로 계산합니다.
 
-저장소 루트에서 아래 명령으로 편집 가능한 대시보드를 만듭니다. `mktemp`가 새 디렉터리를 만들고 마지막 명령이 그 위치를 출력합니다.
+Agent Board 서버를 실행한 상태에서, 저장소 루트에서 아래 명령으로 [독립 TUI 예제](examples/tui/README.md)를 설치하고 한 번 조회합니다.
 
 ```sh
 npm run build
-destination=$(mktemp -d)
-cp -R examples/tui/. "$destination"
-npm pack --workspace @agent-board/sdk --pack-destination "$destination"
-(cd "$destination" && npm install ./agent-board-sdk-0.1.0.tgz)
-printf '%s\n' "$destination"
+example_dir=$(mktemp -d)
+cp examples/tui/dashboard.mjs examples/tui/package.json "$example_dir/"
+sdk_archive=$(npm pack --silent --workspace @agent-board/sdk --pack-destination "$example_dir")
+(cd "$example_dir" && npm install "./$sdk_archive" && npm start -- --snapshot)
+printf '%s\n' "$example_dir"
 ```
 
-복사한 디렉터리에서 `npm start`로 TUI를 실행합니다. `npm start -- --snapshot`으로 한 번 조회합니다. `dashboard.mjs`에서 열, 필터, 키 바인딩을 변경할 수 있습니다.
+출력된 디렉터리에서 `npm start`로 실시간 TUI를 엽니다. 예제는 Status, Task, Message, Source, Age를 표시합니다. `dashboard.mjs`의 `columns`와 `keys()`를 수정해 표시 항목과 탐색 키를 바꿀 수 있습니다.
 
 ## 검증
 
