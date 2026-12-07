@@ -226,19 +226,40 @@ test("opens the selected task's More pane on the right and closes it with m or E
   assert.equal(quits, 0)
 })
 
-test("q quits the main board and Escape leaves it open", () => {
+test("q opens a quit dialog with Cancel selected and requires explicit confirmation", () => {
   let quits = 0
+  const opened = []
   const dashboard = createDashboard({
-    async open() {},
+    async open(target) { opened.push(target) },
     redraw: () => { app.frame.redraw(); app.settle() },
     quit() { quits++ },
   })
   const app = createTestApp({ view: dashboard.view, keys: dashboard.keys })
+  dashboard.update({ state: "live", snapshot: snapshot("working", "idle"), changes: [] })
   assert.match(app.screen().at(-1), /q Quit/)
-  app.press("escape")
   app.press("escape")
   assert.equal(quits, 0)
   app.press("q")
+  assert.match(app.screen().join("\n"), /╭ Quit Rex Board\? ─+╮/)
+  assert.match(app.screen().join("\n"), /\[Cancel\]\s+Quit/)
+  app.press("q")
+  app.press("down")
+  app.press("enter")
+  assert.equal(quits, 0)
+  assert.deepEqual(opened, [])
+  assert.doesNotMatch(app.screen().join("\n"), /Quit Rex Board\?/)
+  assert.match(app.screen().join("\n"), /› ○ working\s+first/)
+
+  app.press("q")
+  app.press("right")
+  assert.match(app.screen().join("\n"), /Cancel\s+\[Quit\]/)
+  assert.equal(quits, 0)
+  app.press("escape")
+  assert.doesNotMatch(app.screen().join("\n"), /Quit Rex Board\?/)
+  app.press("q")
+  assert.match(app.screen().join("\n"), /\[Cancel\]\s+Quit/)
+  app.press("tab")
+  app.press("enter")
   assert.equal(quits, 1)
 })
 
@@ -265,6 +286,13 @@ test("accepts Korean jamo for More and quit without binding function keys", () =
   app.press("f10")
   assert.equal(quits, 0)
   app.input("ㅂ")
+  assert.match(app.screen().join("\n"), /Quit Rex Board\?/)
+  assert.equal(quits, 0)
+  app.press("escape")
+  assert.match(app.screen().join("\n"), /│ More/)
+  app.input("ㅂ")
+  app.press("right")
+  app.press("enter")
   assert.equal(quits, 1)
 })
 

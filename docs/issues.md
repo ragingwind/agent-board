@@ -136,6 +136,11 @@ SDK 단독 실행 중 Rex fixture 프로세스보다 임시 디렉터리를 먼�
 - `npm run test:tui`에서 번들 PNG와 설정으로 지정한 PNG를 Kitty 그래픽으로 출력하고, 매칭되지 않는 에이전트는 `⁕`로 표시하는지 확인한다.
 - `npm run test:rex`에서 격리된 Rex PTY에 물리 키 이벤트를 보내고 `codex`와 `claude-code`에 PNG, 매칭되지 않는 에이전트에 `⁕`가 출력되는지 확인한다.
 
+### RB-23 · 종료 확인창
+
+- `npm run test:tui`에서 `q`와 `ㅂ`으로 확인창을 열고 기본 Cancel, Esc 취소, Quit 확인을 검사한다. 확인창이 열린 동안 보드의 행 이동과 탭 열기 키는 동작하지 않는다.
+- `npm run test:rex`에서 Esc로 확인창만 닫고, Quit을 선택하고 Enter를 눌렀을 때 대시보드 탭이 닫히는지 확인한다.
+
 ## 실행과 검증
 
 저장소 루트에서 Node 24와 npm으로 `npm ci`를 실행한다.

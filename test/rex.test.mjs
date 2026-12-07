@@ -207,11 +207,17 @@ test("isolated Rex shows two records in one pane, clears them independently and 
     return view.active_window_id === firstTab.window_id && selected?.focused_block_id === firstBlock(consoleSession)
   }, "opening the selected tab with Enter")
   cli("send-key", "-b", dashboardBlock, "q")
+  await observed(/Quit Rex Board\?[^\n]*\n[^\n]*\[Cancel\]/, "q to open the quit dialog with Cancel selected")
+  cli("send-key", "-b", dashboardBlock, "escape")
+  await observed(/q Quit/, "Escape to cancel quitting and return to the board")
+  cli("send-key", "-b", dashboardBlock, "q")
+  await observed(/Quit Rex Board\?/, "q to reopen the quit dialog")
+  cli("send-key", "-b", dashboardBlock, "right", "enter")
   await until(() => {
     const view = json("session", "inspect", consoleSession.session_id, "--json")
     return !view.windows.some(window => window.window_id === boardTab.window_id)
-  }, "closing the TUI with q")
-  t.diagnostic("Rex PTY accepted Enter to open the selected tab and q to close the dashboard")
+  }, "closing the TUI after confirming Quit")
+  t.diagnostic("Rex PTY opened the selected tab and closed the dashboard after confirming Quit")
 })
 
 test("the dashboard reads its config file and shows a saved host backed by a second Rex server", { timeout: 30_000 }, async t => {
@@ -272,10 +278,12 @@ test("the dashboard reads its config file and shows a saved host backed by a sec
   local.cli("send", "-b", pane, "ㅡ")
   await until(() => /│ MORE/.test(capture()), "Korean ㅡ to open More")
   local.cli("send", "-b", pane, "ㅂ")
+  await until(() => /Quit Rex Board\?/.test(capture()), "Korean ㅂ to show the quit dialog")
+  local.cli("send-key", "-b", pane, "right", "enter")
   await until(() => {
     const view = local.json("session", "inspect", created.session_id, "--json")
     return !view.windows?.some(window => window.window_id === created.initial_windows[0].window_id) ||
-      !/q Quit/.test(capture())
-  }, "Korean ㅂ to leave the TUI screen")
+      !/Quit Rex Board\?|q Quit/.test(capture())
+  }, "the confirmed quit dialog to leave the TUI screen")
   t.diagnostic("Rex PTY rendered configured columns and icon and opened and closed the remote Task details")
 })

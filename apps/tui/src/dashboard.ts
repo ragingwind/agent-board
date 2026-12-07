@@ -1,5 +1,5 @@
 import { projectTasks, type BoardUpdate, type RexTarget, type Task, type TaskState } from "@rex-board/sdk"
-import { Input, drawImage, matchesShortcut, paint, text, truncate, widthOf, wrap, type AppOptions, type Frame, type Key, type StyleInput } from "tui"
+import { Input, center, drawBox, drawImage, matchesShortcut, paint, text, truncate, widthOf, wrap, type AppOptions, type Frame, type Key, type StyleInput } from "tui"
 import { agentIconLookup } from "./agent-icons.js"
 import { defaultConfig, type ColumnId, type DashboardConfig, type FontStyle } from "./config.js"
 
@@ -220,6 +220,21 @@ function drawDetails(
   }
 }
 
+function drawQuitDialog(frame: Frame, choice: "cancel" | "quit"): void {
+  const bounds = center(frame.rect, 28, 3)
+  paint(frame, bounds)
+  const content = bounds.rows >= 3 && bounds.columns >= 18
+    ? drawBox(frame.cells, bounds, {
+      title: "Quit Rex Board?",
+      style: frame.styles.style(frame.theme.border),
+      titleStyle: frame.styles.style(frame.theme.heading),
+    })
+    : bounds
+  const choices = choice === "cancel" ? "[Cancel]   Quit " : " Cancel   [Quit]"
+  const padding = Math.max(0, Math.floor((content.columns - widthOf(choices)) / 2))
+  drawLine(frame, content.x + padding, content.y, content.columns - padding, choices, frame.theme.heading)
+}
+
 export function createDashboard(options: DashboardOptions) {
   const config = options.config ?? defaultConfig
   const agentIcon = agentIconLookup(config.agentIcons)
@@ -240,6 +255,7 @@ export function createDashboard(options: DashboardOptions) {
   let error = ""
   let opening = false
   let detailsOpen = false
+  let quitChoice: "cancel" | "quit" | undefined
   let query = ""
   let queryBeforeEditing: string | undefined
 
@@ -423,6 +439,9 @@ export function createDashboard(options: DashboardOptions) {
         onValueChange: value => applyQuery(plain(value)),
         onSubmit: () => { queryBeforeEditing = undefined },
       }, root => Input.Field(root, { x: left + 1, y, columns: width - 1, rows: 1 }))
+    } else if (quitChoice) {
+      draw(height - 1, "←→/Tab Select  Enter Confirm  Esc Cancel", frame.theme.muted)
+      drawQuitDialog(frame, quitChoice)
     } else {
       const moreShortcut = detailsOpen ? "m/Esc Close More" : "m More"
       draw(height - 1, `Search /${query}  Tab Filter  ↑↓ Select  p Pin  Enter Open  ${moreShortcut}  q Quit`, frame.theme.muted)
@@ -430,6 +449,20 @@ export function createDashboard(options: DashboardOptions) {
   }
 
   const keys: NonNullable<AppOptions["keys"]> = key => {
+    if (quitChoice) {
+      if (key.event !== "press") return true
+      if (matchesShortcut(key, "escape")) quitChoice = undefined
+      else if (matchesShortcut(key, "enter")) {
+        const confirmed = quitChoice === "quit"
+        quitChoice = undefined
+        if (confirmed) options.quit()
+      } else if (matchesShortcut(key, "left")) quitChoice = "cancel"
+      else if (matchesShortcut(key, "right")) quitChoice = "quit"
+      else if (matchesShortcut(key, "tab") || matchesShortcut(key, "shift+tab")) {
+        quitChoice = quitChoice === "cancel" ? "quit" : "cancel"
+      }
+      return !matchesShortcut(key, "ctrl+c") && !matchesShortcut(key, "ctrl+z")
+    }
     if (queryBeforeEditing !== undefined) {
       if (matchesShortcut(key, "escape")) {
         applyQuery(queryBeforeEditing)
@@ -444,7 +477,7 @@ export function createDashboard(options: DashboardOptions) {
       return true
     }
     if (matchesCommandKey(key, "q")) {
-      options.quit()
+      quitChoice = "cancel"
       return true
     }
     if (matchesCommandKey(key, "m") || (key.event === "press" && detailsOpen && matchesShortcut(key, "escape"))) {
