@@ -4,16 +4,16 @@ import { matchesShortcut, runApp, text, truncate } from "tui"
 const columns = [
   { name: "Host", value: row => row.host ?? "Current" },
   { name: "Project", value: row => row.session },
-  { name: "Program", value: row => row.program?.app ?? "unreported" },
-  { name: "State", value: row => row.program?.state ?? "unreported" },
+  { name: "Program", value: row => row.program.app ?? "—" },
+  { name: "State", value: row => row.program.state },
 ]
 
 function list(snapshot) {
   const ownServer = snapshot.hosts ? process.env.REX_SERVER || undefined : undefined
   return snapshot.sessions.flatMap(session => session.windows.flatMap(window => window.panes
     .filter(pane => pane.id !== process.env.REX_BLOCK || session.server !== ownServer)
-    .flatMap(pane => (pane.programs.length ? pane.programs : [undefined]).map(program => ({
-      id: JSON.stringify([session.server, pane.id, program?.id]),
+    .flatMap(pane => pane.programs.map(program => ({
+      id: JSON.stringify([session.server, pane.id, program.id]),
       host: session.host,
       session: session.label,
       program,

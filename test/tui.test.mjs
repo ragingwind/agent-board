@@ -58,7 +58,7 @@ test("shows empty, disconnected and open-failure states", async () => {
   const app = createTestApp({ view: dashboard.view, keys: dashboard.keys, columns: 80, rows: 12 })
   dashboard.update({ state: "live", snapshot: { sessions: [] }, changes: [] })
   app.settle()
-  assert.match(app.screen().join("\n"), /No Rex panes/)
+  assert.match(app.screen().join("\n"), /No agent panes reported/)
   dashboard.update({ state: "reconnecting", snapshot: snapshot("working", "idle"), error: "fixture offline" })
   app.settle()
   assert.match(app.screen().join("\n"), /Reconnecting.*fixture offline/)
@@ -111,4 +111,27 @@ test("remote panes show their host and pass it to tab navigation even if another
   assert.match(screen, /Offline host reconnecting/)
   app.press("enter")
   assert.deepEqual(opened, [{ server: "builder", sessionId: "session:work", windowId: "window:app", blockId: "block:alpha" }])
+})
+
+test("shows reported agent sessions and hides plain shell panes", () => {
+  const dashboard = createDashboard({
+    async open() {},
+    redraw: () => { app.frame.redraw(); app.settle() },
+    quit() {},
+  })
+  const app = createTestApp({ view: dashboard.view, keys: dashboard.keys, columns: 80, rows: 12 })
+  const data = snapshot("working", "idle")
+  data.sessions[0].windows[0].panes[1].programs = []
+  const shell = { id: "session:shells", label: "Shells", windows: [{
+    id: "window:shell", label: "Plain tab", panes: [{ id: "block:shell", label: "shell", programs: [] }],
+  }] }
+  data.sessions.push(shell)
+  dashboard.update({ state: "live", snapshot: data, changes: [] })
+  const screen = app.screen().join("\n")
+  assert.match(screen, /1 agent session/)
+  assert.match(screen, /working.*first/)
+  assert.doesNotMatch(screen, /unreported|Plain tab|second/)
+  data.sessions[0].windows[0].panes[0].programs = []
+  dashboard.update({ state: "live", snapshot: data, changes: [] })
+  assert.match(app.screen().join("\n"), /No agent panes reported/)
 })

@@ -98,7 +98,8 @@ test("isolated Rex discovers two sessions, focuses a real tab and updates its TU
   `)
   writeFileSync(trigger, "idle")
   const worker = json("new", "Project", "--window", "Agent tab", "--json", "--shell=none", "--", node, agent, trigger)
-  const consoleSession = json("new", "Board", "--json", "--shell=none", "--", "/bin/sleep", "80")
+  const consoleSession = json("new", "Board", "--window", "Local tab", "--json", "--shell=none", "--", "sh", "-c",
+    String.raw`printf '\033]7501;state=idle:app=local-agent\033\\'; sleep 80`)
   const workerBlock = firstBlock(worker)
   const boardTab = json("window", "new", "Dashboard", "-s", consoleSession.session_id, "--focus=false", "--json",
     "--cwd", project, "--env", "REX_BIN=" + rex, "--env", "REX_SERVER=" + endpoint, "--shell=none", "--",
@@ -126,7 +127,8 @@ test("isolated Rex discovers two sessions, focuses a real tab and updates its TU
       throw new Error(`${cause.message}\n${capture()}`, { cause })
     }
   }
-  await observed(/unreported\s+Project \/ Agent tab/, "initial TUI row before any OSC status")
+  await observed(/idle\s+Board \/ Local tab.*local-agent/, "initial reported TUI row")
+  assert.doesNotMatch(capture(), /Project \/ Agent tab/)
   writeFileSync(trigger, "blocked")
   await observed(/blocked\s+Project \/ Agent tab.*rex-board-agent/, "live blocked state in the Rex PTY")
   const blocked = await board.snapshot()
@@ -144,15 +146,14 @@ test("isolated Rex discovers two sessions, focuses a real tab and updates its TU
     await stop(owner)
   }
   writeFileSync(trigger, "clear")
-  await observed(/unreported\s+Project \/ Agent tab/, "live status removal in the Rex PTY")
+  await until(() => !/Project \/ Agent tab/.test(capture()), "cleared program to leave the Rex PTY list")
   assert.deepEqual(findPane(await board.snapshot(), workerBlock).programs, [])
   const processInfo = json("block", "call", "-b", workerBlock, "process")
   assert.equal(processInfo.last_exit ?? null, null)
   assert.ok(processInfo.foreground?.pid > 0)
   t.diagnostic("Rex PTY cleared the status while the agent process remained running")
 
-  cli("send-key", "-b", dashboardBlock, "down")
-  await observed(/›\s+unreported\s+Board/, "same-session pane selected with the Down key")
+  await observed(/›\s+idle\s+Board \/ Local tab/, "same-session agent tab selected")
   cli("send-key", "-b", dashboardBlock, "enter")
   const firstTab = consoleSession.initial_windows[0]
   await until(() => {

@@ -11,9 +11,9 @@ npm ci
 npm start
 ```
 
-방향키로 선택하고 Enter로 엽니다. S는 프로그램 상태 변경, C는 Rex pane owner 변경입니다. q로 종료합니다. 상태 보고가 없는 pane은 `unreported`로 표시됩니다.
+방향키로 선택하고 Enter로 엽니다. S는 프로그램 상태 변경, C는 Rex pane owner 변경입니다. q로 종료합니다. Rex에 프로그램 상태를 보고한 pane만 목록에 표시합니다.
 
-Rex 터미널은 보통 `rex`를 PATH에 추가합니다. 다른 경로의 바이너리를 쓰려면 `REX_BIN`을 지정합니다. 현재 Rex 터미널의 서버와 `rex hosts`에 저장된 원격 서버를 함께 표시합니다. 각 행의 첫 부분에는 호스트 이름을 표시합니다. 같은 세션의 탭은 서버에서 포커스를 바꿉니다. 다른 세션이나 다른 호스트의 탭을 앱에서 열려면 Mac의 Settings → General → Client Info에서 **Remote Control**을 켭니다.
+Rex 터미널은 보통 `rex`를 PATH에 추가합니다. 다른 경로의 바이너리를 쓰려면 `REX_BIN`을 지정합니다. 현재 Rex 터미널의 서버와 `rex hosts`에 저장된 원격 서버를 함께 표시합니다. 각 행의 첫 부분에는 호스트 이름을 표시합니다. Mac 앱 화면에서 다른 탭을 열려면 Settings → General → Client Info에서 **Remote Control**을 켭니다.
 
 대상 호스트에 Rex 앱이 여러 개 연결돼 있으면 `rex -S HOST client ls --short=false`에서 대상 앱을 확인하고 `REX_CLIENT`로 지정합니다. 여러 호스트에 공통으로 지정할 때는 앱의 라벨을 사용합니다. 현재 서버만 표시하려면 `npm start -- --current-server`를 실행합니다. [Rex 호스트와 CLI](https://www.superlogical.com/rex/docs/reference/cli#rex-hosts) · [Mac Remote Control 설정](https://www.superlogical.com/rex/docs/reference/mac-settings#client-info)
 

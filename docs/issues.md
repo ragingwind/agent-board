@@ -19,7 +19,7 @@
 
 ### RB-02 · 선택한 Rex 탭 열기
 
-- 같은 세션의 pane은 `rex api call`의 `session.focus_block`으로 연다. 다른 세션은 선택된 앱 클라이언트에 세션과 탭의 전체 ID를 보낸다. 앱 클라이언트를 결정하거나 서버 요청을 수행할 수 없으면 원인과 대상을 화면에 남긴다.
+- 같은 탭의 pane이나 앱에 연결되지 않은 세션에서는 `session.focus_block`을 사용한다. 앱에서 다른 탭을 열 때는 선택된 앱 클라이언트에 세션과 탭의 전체 ID를 보낸다. 앱 클라이언트를 결정하거나 서버 요청을 수행할 수 없으면 원인과 대상을 화면에 남긴다.
 - 통과 조건은 `npm run test:sdk`와 `npm run test:rex`다. 인자와 대상을 검사하고, 연결된 앱이 여러 개일 때 임의로 고르지 않는지 확인한다. 격리 서버에서는 실제 TUI에 Enter를 보내 활성 탭과 pane을 확인한다. 이동 실패가 늦게 돌아와 다른 행을 보고 있어도 오류에 원래 대상 경로를 표시한다. Mac GUI는 아래 사람 검증에서 확인한다.
 
 ### RB-03 · Rex pane에서 대시보드 실행
@@ -53,6 +53,16 @@
 - 터미널이 방향키와 Enter를 한 번에 전달할 때 방향키로 바뀐 행을 연다. 붙여넣기나 Enter 키 반복은 탭 열기로 해석하지 않는다.
 - `npm run test:tui`에서 수정 전 해당 키 입력의 열린 탭 수가 0인 것을 재현했다. 수정 후 새로 선택된 행의 ID로 1회 열고, `npm run test:rex`에서 Enter 입력으로 실제 같은 세션의 탭과 pane이 바뀌는 것을 확인한다.
 
+### RB-09 · Current 탭의 Mac 앱 선택 반영
+
+- 실제 Mac 앱에서 Enter 뒤 서버의 활성 탭이 바뀌어도 화면의 선택이 그대로인 것을 재현했다. 이제 붙어 있는 앱에 `session.select`로 탭 선택을 요청한다. 앱이 여러 개면 대시보드 pane의 앱 owner를 우선한다.
+- `npm run test:sdk`에서 같은 세션 내 다른 탭이 올바른 앱에 전달되는지, 앱 거절 시 서버 포커스로 성공을 보고하지 않는지 확인한다.
+
+### RB-10 · 에이전트 상태가 없는 pane 숨기기
+
+- 기본 화면과 템플릿에서 프로그램 상태를 보고한 pane만 표시한다. 상태가 지워지면 pane이 목록에서 사라진다.
+- `npm run test:tui`에서 빈 셸과 상태 레코드 제거를 확인한다. `npm run test:rex`에서 실제 OSC 7501 보고가 목록에 행을 추가하고, clear가 그 행을 지우는지 확인한다.
+
 ## 실행과 검증
 
 저장소 루트에서 Node 24와 npm으로 `npm ci`를 실행한다.
@@ -60,8 +70,8 @@
 | 시나리오 | 명령 | 기대 결과 | 에이전트 | 사람 |
 |---|---|---|---|---|
 | 초기 실행 | `npm run build` | SDK 타입 선언과 실행할 TUI를 생성하고 종료 코드 0을 반환한다. | `tsc -b packages/sdk apps/tui` 종료 0 | |
-| SDK와 연결 실패 | `npm run test:sdk` | snapshot, 이벤트 후 갱신과 재연결, 닫힌 대상·모호한 클라이언트 테스트가 통과한다. | `tests 7`, `pass 7`, `fail 0` | |
-| 화면과 키 입력 | `npm run test:tui` | 상태가 화면에 나타나고, 재정렬 뒤 Enter가 선택된 pane ID를 넘긴다. | `tests 4`, `pass 4`, `fail 0` | |
+| SDK와 연결 실패 | `npm run test:sdk` | snapshot, 이벤트 후 갱신과 재연결, 닫힌 대상·모호한 클라이언트 테스트가 통과한다. | `tests 8`, `pass 8`, `fail 0` | |
+| 화면과 키 입력 | `npm run test:tui` | 상태가 화면에 나타나고, 재정렬 뒤 Enter가 선택된 pane ID를 넘긴다. | `tests 5`, `pass 5`, `fail 0` | |
 | 실제 격리 Rex | `npm run test:rex` | 실제 서버의 snapshot, focus와 실제 PTY의 상태 변경·제거를 확인한다. 번들 경로 또는 PATH에서 Rex를 찾지 못하면 실패한다. | `session.focus_block selected the requested window and block`, `Rex PTY rendered the live blocked event`, `Rex PTY rendered the live owner change`, `Rex PTY cleared the status while the agent process remained running`, `Rex PTY accepted Enter to open the selected tab and q to close the dashboard`, `default Rex PTY rendered program state from a second server discovered through the saved-host list` | |
 | 패키지 사용 | `npm run test:template` | 복사한 템플릿이 pack한 SDK를 설치해 자신의 열로 snapshot을 출력한다. | `a customized template runs with the packed SDK outside the workspace`, `pass 1` | |
 
@@ -79,9 +89,9 @@ rex window new rex-board-check -- sh -c 'printf "\033]7501;state=blocked:app=rex
 
 ```text
 npm test
-ℹ tests 12
-ℹ pass 12
+ℹ tests 14
+ℹ pass 14
 ℹ fail 0
 ```
 
-독립 검증에서 열기 실패 후 오류에 대상 경로가 빠진 사례를 재현했다. 요청 당시의 경로를 표시하도록 고쳐 화면 테스트에 추가했다. 격리 서버에서 TUI의 Enter와 q도 확인했다. 수정 후 독립 검증에서 위 시나리오와 `npm test`를 다시 실행해 모두 통과했다. 실제 Mac 앱에서 다른 세션으로 전환하는 사람 검증은 남아 있다.
+독립 검증에서 열기 실패 후 오류에 대상 경로가 빠진 사례를 재현했다. 요청 당시의 경로를 표시하도록 고쳐 화면 테스트에 추가했다. 격리 서버에서 TUI의 Enter와 q도 확인했다. 수정 후 독립 검증에서 위 시나리오와 `npm test`를 다시 실행해 모두 통과했다. 실제 Mac 앱의 대시보드에서 Return을 눌렀고 접근성 트리에서 같은 세션의 `builder-plan`이 선택됐음을 확인했다. 원격 세션 전환은 이 확인의 범위에 포함하지 않았다.

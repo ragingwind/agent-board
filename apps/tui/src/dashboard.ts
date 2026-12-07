@@ -51,8 +51,9 @@ export function createDashboard(options: DashboardOptions) {
     draw(0, 0, "Rex Board", frame.theme.heading)
     const hosts = update?.snapshot?.hosts
     const count = hosts ? `   ${hosts.filter(host => host.state === "live").length}/${hosts.length} hosts` : ""
+    const sessions = new Set(rows.map(row => JSON.stringify([row.target.server, row.target.sessionId]))).size
     const connection = update?.state === "live"
-      ? `${update.snapshot.sessions.length} sessions   ${rows.length} panes${count}`
+      ? `${sessions} agent session${sessions === 1 ? "" : "s"}   ${rows.length} panes${count}`
       : update?.state === "reconnecting" ? `Reconnecting · ${update.error}` : "Connecting…"
     draw(0, 1, connection, update?.state === "reconnecting" ? frame.theme.destructive : frame.theme.muted)
     const visible = Math.max(0, height - 5)
@@ -62,7 +63,7 @@ export function createDashboard(options: DashboardOptions) {
     if (visible > 0 && selected >= scroll + visible) scroll = selected - visible + 1
 
     if (rows.length === 0 && update?.state === "live" && visible > 0) {
-      draw(0, 3, "No Rex panes", frame.theme.muted)
+      draw(0, 3, "No agent panes reported", frame.theme.muted)
     }
 
     rows.slice(scroll, scroll + visible).forEach((row, index) => {
@@ -72,8 +73,8 @@ export function createDashboard(options: DashboardOptions) {
       const selectedMark = row.id === selectedId ? "›" : " "
       const marks = `${change?.statusChanged ? "S" : " "}${change?.ownerChanged ? "C" : " "}`
       const program = row.programs[0]
-      const status = program?.state ?? "unreported"
-      const agent = program?.app ? `  ${program.app}` : ""
+      const status = program.state
+      const agent = program.app ? `  ${program.app}` : ""
       const extra = row.programs.length > 1 ? ` +${row.programs.length - 1}` : ""
       const style = row.id === selectedId ? frame.theme.highlight : change ? frame.theme.primary : undefined
       draw(0, 2 + index, `${selectedMark}${marks} ${status.padEnd(10)}  ${pathOf(row)}${agent}${extra}`, style)
@@ -131,7 +132,8 @@ export function createDashboard(options: DashboardOptions) {
       if (snapshot) {
         const ownServer = snapshot.hosts ? options.ownServer : undefined
         rows = snapshot.sessions.flatMap(session => session.windows.flatMap(window => window.panes
-          .filter(pane => pane.id !== options.ownBlock || session.server !== ownServer)
+          .filter(pane => pane.programs.length > 0 &&
+            (pane.id !== options.ownBlock || session.server !== ownServer))
           .map(pane => ({
             id: JSON.stringify([session.server, pane.id]),
             target: { server: session.server, sessionId: session.id, windowId: window.id, blockId: pane.id },
