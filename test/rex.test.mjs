@@ -245,7 +245,10 @@ test("isolated Rex shows two records in one pane, clears them independently and 
     "block=" + workerBlock,
   )
   try {
-    await observed(/◕ blocked\s+Root build\s+Verify build · Owner/, "live Rex block owner change in the TUI")
+    await observed(
+      /◕ blocked\s+Root build\s+(?:Verify build · Owner|Owner changed)/,
+      "live Rex block owner change in the TUI",
+    )
     assert.ok(findPane(await board.snapshot(), workerBlock).owner?.startsWith("client:"))
     t.diagnostic("Rex PTY rendered the live owner change")
   } finally {
@@ -401,8 +404,8 @@ test("the dashboard reads its config file and shows a saved host backed by a sec
           /^ {2}\[ALL\(a\) 1\] +IDLE\(i\) 0 +WORKING\(w\) 1.*1 task · 2\/2 hosts/m.test(output) &&
           /ERROR\(e\) 0/.test(output) &&
           /Search \//.test(output) &&
-          /^ {4}TASK\s+STATUS\s+HOST$/m.test(output) &&
-          /Remote tab\s+◎ WORKING\s+test-builder$/.test(
+          !/^ {4}TASK\s+STATUS/m.test(output) &&
+          /Remote tab\s+◎ WORKING\s+test-builder \(rex\)$/.test(
             output.split("\n").find(line => line.includes("Remote tab")) ?? "",
           ) &&
           !/codex/.test(output)
@@ -423,7 +426,7 @@ test("the dashboard reads its config file and shows a saved host backed by a sec
     const output = capture()
     return (
       /╭ MORE ─+╮/.test(output) &&
-      /HOST: test-builder/.test(output) &&
+      /SOURCE: test-builder \(rex\)/.test(output) &&
       /AGENT: codex/.test(output) &&
       /OWNER: —/.test(output) &&
       /MESSAGE: Remote reply/.test(output)

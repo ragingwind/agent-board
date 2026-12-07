@@ -5,7 +5,7 @@ import { widthOf, type Color } from "tui"
 
 const fontStyles = ["normal", "bold", "italic", "bold-italic", "underline", "dim"] as const
 const labelCases = ["preserve", "upper", "lower"] as const
-const columnIds = ["status", "task", "message", "agent", "source", "location"] as const
+const columnIds = ["status", "task", "message", "agent", "source"] as const
 export type FontStyle = (typeof fontStyles)[number]
 export type ColumnId = (typeof columnIds)[number]
 
@@ -99,12 +99,12 @@ function parseSelectedStyle(value: unknown): DashboardConfig["selectedStyle"] {
 function parseColumns(value: unknown): DashboardConfig["columns"] {
   if (value === undefined) return defaultColumns
   if (!Array.isArray(value)) throw new Error("columns must be an array")
-  const seen = new Set<ColumnId>()
-  const columns = value.map((entry: unknown, index): ColumnConfig => {
+  const seen = new Set<ColumnId | "location">()
+  const configured = value.map((entry: unknown, index): Omit<ColumnConfig, "id"> & { id: ColumnId | "location" } => {
     const field = `columns[${index}]`
     if (!entry || typeof entry !== "object" || Array.isArray(entry)) throw new Error(`${field} must be an object`)
     const { id, width, hidden, ...extra } = entry as Record<string, unknown>
-    const column = columnIds.find(option => option === id)
+    const column = id === "location" ? id : columnIds.find(option => option === id)
     if (column === undefined) throw new Error(`${field}.id must be one of ${columnIds.join(", ")}`)
     if (seen.has(column)) throw new Error(`Duplicate column ${column}`)
     seen.add(column)
@@ -115,13 +115,16 @@ function parseColumns(value: unknown): DashboardConfig["columns"] {
     if (hidden !== undefined && typeof hidden !== "boolean") throw new Error(`${field}.hidden must be true or false`)
     return { id: column, width, hidden }
   })
-  const hostIndex = columns.findIndex(column => column.id === "location")
-  if (hostIndex >= 0) {
-    const additions = (["agent", "source"] as const).filter(id => !seen.has(id))
-    columns.splice(hostIndex, 0, ...additions.map(id => ({ id })))
-    for (const id of additions) seen.add(id)
+  const columns = configured.flatMap<ColumnConfig>(({ id, ...settings }) => {
+    if (id !== "location") return [{ ...settings, id }]
+    return seen.has("source") ? [] : [{ ...settings, id: "source" }]
+  })
+  const sourceIndex = columns.findIndex(column => column.id === "source")
+  if (sourceIndex >= 0 && !seen.has("agent")) {
+    columns.splice(sourceIndex, 0, { id: "agent" })
   }
-  return [...columns, ...defaultColumns.filter(column => !seen.has(column.id))]
+  const ids = new Set(columns.map(column => column.id))
+  return [...columns, ...defaultColumns.filter(column => !ids.has(column.id))]
 }
 
 function isStatusIcon(value: unknown): value is string {

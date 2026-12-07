@@ -17,7 +17,7 @@ import {
   type StyleInput,
 } from "tui"
 import { agentIconLookup } from "./agent-icons.js"
-import { defaultConfig, type ColumnId, type DashboardConfig, type FontStyle } from "./config.js"
+import { defaultConfig, type ColumnConfig, type ColumnId, type DashboardConfig, type FontStyle } from "./config.js"
 
 interface DashboardOptions {
   config?: Readonly<DashboardConfig>
@@ -59,18 +59,15 @@ const sourceLabels: Record<BoardSourceId, string> = { rex: "Rex", herdr: "Herdr"
 type TaskState = BoardTask["state"]
 type Filter = TaskState | undefined
 
-const columnLabels: Record<ColumnId, string> = {
-  status: "Status",
-  task: "Task",
-  message: "Message",
-  agent: "Agent",
-  source: "Source",
-  location: "Host",
+const defaultWidths: Record<ColumnId, number> = {
+  status: 11,
+  task: 32,
+  message: 56,
+  agent: 8,
+  source: 25,
 }
-const flexibleColumnWeights: Partial<Record<ColumnId, number>> = { task: 2, message: 3 }
-const maxHostWidth = 20
-const maxTaskReduction = 20
-const minTaskWidth = 10
+const narrowWidths: Record<ColumnId, number> = { status: 10, task: 16, message: 14, agent: 6, source: 16 }
+const shrinkOrder: readonly ColumnId[] = ["message", "task", "source", "agent", "status"]
 const workingIcons = ["○", "◎", "◉", "●"] as const
 const workingIconStepMs = 250
 const commandKeys = { m: "ᅳ", q: "ᄇ" } as const
@@ -128,8 +125,17 @@ function pathOf(task: BoardTask): string {
   return [task.host, task.session, task.window, task.pane].filter(Boolean).join(" / ")
 }
 
-function hostOf(task: BoardTask): string {
-  return task.host ?? "—"
+function sourceText(task: BoardTask, width = Number.POSITIVE_INFINITY): string {
+  const source = task.source ?? "rex"
+  if (source === "vercel") {
+    const mode = task.host?.match(/^Vercel (team|local|remote)$/)?.[1]
+    return mode ? `vercel (${mode})` : "vercel"
+  }
+  const host = task.host
+  if (!host || (source === "herdr" && host === "Herdr")) return source
+  const suffix = ` (${source})`
+  const space = width - widthOf(suffix)
+  return space > 0 ? `${truncate(plain(host), space)}${suffix}` : `${host}${suffix}`
 }
 
 function agentLabel(app: string | undefined, source?: BoardSourceId): string {
@@ -197,63 +203,45 @@ function statusText(state: TaskState, config: Readonly<DashboardConfig>, frame?:
   return icon ? `${icon} ${label}` : label
 }
 
-function messageText(row: Row, config: Readonly<DashboardConfig>): string {
+function messageText(row: Row, config: Readonly<DashboardConfig>, width?: number): string {
   const task = row.task
-  return [
-    task.subtaskTitle !== task.message ? task.subtaskTitle : undefined,
-    task.message,
+  const activity = [task.subtaskTitle !== task.message ? task.subtaskTitle : undefined, task.message]
+  const notices = [
     row.reconnecting ? applyCase("Reconnecting", config.labelCase) : undefined,
     row.ownerChanged ? applyCase("Owner changed", config.labelCase) : undefined,
-    task.kind,
-    task.progress === undefined ? undefined : `${task.progress}%`,
   ]
-    .filter(Boolean)
-    .join(" · ")
+  const progress = [task.kind, task.progress === undefined ? undefined : `${task.progress}%`]
+  const message = [...activity, ...notices, ...progress].filter(Boolean).join(" · ")
+  if (width === undefined || !notices.some(Boolean) || widthOf(plain(message)) <= width) return message
+  return [...notices, ...activity, ...progress].filter(Boolean).join(" · ")
 }
 
-function cellsFor(row: Row, config: Readonly<DashboardConfig>, frame?: Frame): Record<ColumnId, string> {
-  const { task } = row
-  return {
-    status: statusText(row.state, config, frame),
-    task: task.title,
-    message: messageText(row, config),
-    agent: agentLabel(task.agent, task.source),
-    source: task.source ? sourceLabels[task.source] : "",
-    location: truncate(plain(hostOf(task)), maxHostWidth),
-  }
-}
-
-function tableLayout(
-  columns: readonly { width?: number; weight: number }[],
-  availableWidth: number,
-  gapPreference: number,
-) {
+function tableLayout(columns: readonly ColumnConfig[], availableWidth: number, gapPreference: number) {
   const gaps = Math.max(0, columns.length - 1)
   const minCellSpace = 36
   const gap = gaps ? Math.min(gapPreference, Math.max(0, Math.floor((availableWidth - minCellSpace) / gaps))) : 0
   const cellSpace = availableWidth - gap * gaps
-  const minimumWidths = columns.map(column => Math.min(cellSpace, column.width ?? 1))
-  const minimumTotal = minimumWidths.reduce((sum, width) => sum + width, 0)
-  if (minimumTotal > cellSpace) {
-    let minimumWidthSoFar = 0
-    const widths = minimumWidths.map(width => {
-      const start = Math.round((minimumWidthSoFar * cellSpace) / minimumTotal)
-      minimumWidthSoFar += width
-      return Math.round((minimumWidthSoFar * cellSpace) / minimumTotal) - start
-    })
-    return { widths, gap }
+  const widths = columns.map(column => Math.min(cellSpace, column.width ?? defaultWidths[column.id]))
+  let overflow = widths.reduce((sum, width) => sum + width, 0) - cellSpace
+  for (const id of shrinkOrder) {
+    if (overflow <= 0) break
+    const index = columns.findIndex(column => column.id === id)
+    if (index < 0) continue
+    const reduction = Math.min(overflow, Math.max(0, widths[index] - narrowWidths[id]))
+    widths[index] -= reduction
+    overflow -= reduction
   }
-  let remainingWidth = cellSpace - minimumTotal
-  let remainingWeight = columns.reduce((sum, column) => sum + column.weight, 0)
-  const widths = minimumWidths.map((width, index) => {
-    const { weight } = columns[index]
-    if (weight === 0) return width
-    const extra = Math.round((remainingWidth * weight) / remainingWeight)
-    remainingWidth -= extra
-    remainingWeight -= weight
-    return width + extra
-  })
-  return { widths, gap }
+  if (overflow <= 0) return { widths, gap }
+  const total = cellSpace + overflow
+  let used = 0
+  return {
+    gap,
+    widths: widths.map(width => {
+      const start = Math.round((used * cellSpace) / total)
+      used += width
+      return Math.round((used * cellSpace) / total) - start
+    }),
+  }
 }
 
 function drawDetails(
@@ -282,8 +270,7 @@ function drawDetails(
     { name: "Task", value: task.title },
     { name: "Status", value: statusText(row.state, config, rows > 1 && !row.reconnecting ? frame : undefined) },
     ...(row.state !== task.state ? [{ name: "Source status", value: task.state }] : []),
-    ...(task.source ? [{ name: "Source", value: sourceLabels[task.source] }] : []),
-    { name: "Host", value: hostOf(task), multiline: true },
+    { name: "Source", value: sourceText(task), multiline: true },
     { name: "Agent", value: task.agent ?? (task.source === "vercel" ? "미지정" : undefined), multiline: true },
     { name: "Owner", value: task.owner, multiline: true },
     {
@@ -324,6 +311,9 @@ function drawQuitDialog(frame: Frame, choice: "cancel" | "quit"): void {
 export function createDashboard(options: DashboardOptions) {
   const config = options.config ?? defaultConfig
   const agentIcon = agentIconLookup(config.agentIcons)
+  const visibleColumns = config.columns.filter(column => !column.hidden)
+  const statusColumn = visibleColumns.findIndex(column => column.id === "status")
+  const messageColumn = visibleColumns.findIndex(column => column.id === "message")
   let rows: Row[] = []
   let sourceRows: Row[] = []
   let matchingRows: Row[] = []
@@ -404,15 +394,7 @@ export function createDashboard(options: DashboardOptions) {
         : sourceRows.filter(row => {
             const { task } = row
             const data = searchText(
-              [
-                task.title,
-                row.state,
-                task.state,
-                task.agent,
-                task.source ? sourceLabels[task.source] : "",
-                hostOf(task),
-                messageText(row, config),
-              ].join(" "),
+              [task.title, row.state, task.state, task.agent, sourceText(task), messageText(row, config)].join(" "),
             )
             return terms.every(term => containsSubsequence(data, term))
           })
@@ -497,11 +479,11 @@ export function createDashboard(options: DashboardOptions) {
       update?.state === "reconnecting" ? frame.theme.destructive : frame.theme.muted,
     )
     const tableTop = tabRow + 2
-    if (height >= tableTop + 3) draw(tabRow + 1, "─".repeat(width), frame.theme.muted)
+    if (height >= tableTop + 2) draw(tabRow + 1, "─".repeat(width), frame.theme.muted)
 
     const visible = visibleRows()
     const selected = visible.findIndex(row => row.task.id === selectedId)
-    const bodyHeight = Math.max(0, height - tableTop - 3)
+    const bodyHeight = Math.max(0, height - tableTop - 2)
     const rowGap = Math.min(config.rowGap, Math.max(0, bodyHeight - 1))
     const stride = rowGap + 1
     const listHeight = Math.floor((bodyHeight + rowGap) / stride)
@@ -520,82 +502,55 @@ export function createDashboard(options: DashboardOptions) {
     const detailsWidth = detailsOpen ? (width < 50 ? width : Math.min(48, Math.round(width * 0.4))) : 0
     const panelGap = detailsWidth > 0 && detailsWidth < width ? 2 : 0
     const tableWidth = width - detailsWidth - panelGap
-    let statusWidth = Math.max(
-      widthOf(columnLabels.status),
-      ...sourceStates().map(state => widthOf(statusText(state.id, config))),
-    )
-    const displayedStates = new Set(sourceRows.map(row => row.state))
-    for (const state of displayedStates) {
-      statusWidth = Math.max(statusWidth, Math.min(Math.floor(tableWidth / 3), widthOf(statusText(state, config))))
-    }
-    const hostWidth = Math.min(maxHostWidth, Math.max(widthOf(columnLabels.location), Math.floor(tableWidth / 4)))
-    const agentWidth = Math.min(6, Math.max(widthOf(columnLabels.agent), Math.floor(tableWidth / 7)))
-    const defaultWidths: Partial<Record<ColumnId, number>> = {
-      status: statusWidth,
-      agent: agentWidth,
-      source: widthOf("Vercel"),
-      location: hostWidth,
-    }
-    const mixed = (connections()?.length ?? 0) > 1 && !sourceFilter
-    const visibleColumns = config.columns.filter(column => !column.hidden && (column.id !== "source" || mixed))
-    const statusColumn = visibleColumns.findIndex(column => column.id === "status")
-    const autoTaskColumn = visibleColumns.findIndex(column => column.id === "task" && column.width === undefined)
-    const autoMessageColumn = visibleColumns.findIndex(column => column.id === "message" && column.width === undefined)
-    const header = visibleColumns.map(column => applyCase(columnLabels[column.id], config.labelCase))
-    const columnSizes = visibleColumns.map(column => {
-      const width = column.width ?? defaultWidths[column.id]
-      const weight = width === undefined ? (flexibleColumnWeights[column.id] ?? 0) : 0
-      return { width, weight }
-    })
-    const { widths, gap } = tableLayout(columnSizes, Math.max(0, tableWidth - 2), config.columnGap)
-    if (autoTaskColumn >= 0 && autoMessageColumn >= 0) {
-      const reduction = Math.min(maxTaskReduction, Math.max(0, widths[autoTaskColumn] - minTaskWidth))
-      widths[autoTaskColumn] -= reduction
-      widths[autoMessageColumn] += reduction
-    }
+    const { widths, gap } = tableLayout(visibleColumns, Math.max(0, tableWidth - 2), config.columnGap)
     const statusVisible = statusColumn >= 0 && widths[statusColumn] > 1
-    const drawTableLine = (y: number, values: string[], style: StyleInput, task?: BoardTask) => {
-      let x = left + 2
-      values.forEach((value, index) => {
-        const width = widths[index]
-        const column = visibleColumns[index].id
-        const showAgentIcon = column === "agent" && config.showIcons && task !== undefined
-        const agent = showAgentIcon ? agentIcon(task.agent, width >= 2 && frame.graphics) : undefined
-        const cell = truncate(plain(showAgentIcon && !agent && task.source !== "vercel" ? "⁕" : value), width)
-        const space = width - (agent?.image ? 2 : widthOf(cell))
-        const padding = column === "agent" ? Math.floor(space / 2) : column === "location" ? space : 0
-        if (agent?.image) drawImage(frame, { x: x + padding, y: top + y, columns: 2, rows: 1 }, agent.image)
-        else text(frame, x + padding, top + y, cell, style)
-        x += width + gap
-      })
-    }
 
     if (tableWidth > 0) {
-      if (height >= tableTop + 3) drawTableLine(tableTop, header, heading)
       if (visible.length === 0 && update?.state === "live" && listHeight > 0) {
         const emptyText = query
           ? "No matching tasks"
           : filter === undefined
             ? "No tasks reported"
             : "No tasks in this filter"
-        drawLine(frame, left, top + tableTop + 1, tableWidth, emptyText, frame.theme.muted)
+        drawLine(frame, left, top + tableTop, tableWidth, emptyText, frame.theme.muted)
       }
       displayedRows.forEach((item, index) => {
         const isSelected = item.task.id === selectedId
         const isPinned = pinnedIds.has(item.task.id)
         const style = isSelected ? selectedStyle : item.unread ? changedStyle : rowStyle
-        const y = tableTop + 1 + index * stride
+        const y = tableTop + index * stride
         if (isSelected) {
           paint(frame, { x: left, y: top + y, columns: tableWidth, rows: 1 }, style)
         }
         if (isPinned || isSelected) drawLine(frame, left, top + y, tableWidth, isPinned ? "*" : "›", style)
-        const cells = cellsFor(item, config, statusVisible && !item.reconnecting ? frame : undefined)
-        drawTableLine(
-          y,
-          visibleColumns.map(column => cells[column.id]),
-          style,
-          item.task,
-        )
+        const { task } = item
+        const cells: Record<Exclude<ColumnId, "source">, string> = {
+          status: statusText(item.state, config, statusVisible && !item.reconnecting ? frame : undefined),
+          task: task.title,
+          message: messageText(item, config, widths[messageColumn]),
+          agent: agentLabel(task.agent, task.source),
+        }
+        let x = left + 2
+        visibleColumns.forEach(({ id }, column) => {
+          const width = widths[column]
+          if (width > 0) {
+            const showAgentIcon = id === "agent" && config.showIcons
+            const agent = showAgentIcon ? agentIcon(task.agent, width >= 2 && frame.graphics) : undefined
+            if (agent?.image) drawImage(frame, { x, y: top + y, columns: 2, rows: 1 }, agent.image)
+            else {
+              const value = id === "source" ? sourceText(task, width) : cells[id]
+              drawLine(
+                frame,
+                x,
+                top + y,
+                width,
+                showAgentIcon && !agent && task.source !== "vercel" ? "⁕" : value,
+                style,
+              )
+            }
+          }
+          x += width + gap
+        })
       })
     }
 
