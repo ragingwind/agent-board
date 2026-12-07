@@ -23,7 +23,7 @@ function createDashboard(options) {
 }
 
 function snapshot(alpha, beta) {
-  const program = (state, title) => ({ id: "", state, title, app: "codex", updatedAt: "2026-12-07T00:00:00Z" })
+  const program = (state, title) => ({ id: "", state, title, app: "codex" })
   return {
     sessions: [
       {
@@ -78,6 +78,43 @@ test("Herdr uses the adapter's states and shows the pane as its open target", ()
   assert.match(details, /Status: ○ working/)
   assert.match(details, /Source: herdr/)
   assert.match(details, /Pane: pane-1/)
+})
+
+test("Age advances with the clock and More keeps completed elapsed time fixed", t => {
+  const start = Date.parse("2026-12-08T00:00:00Z")
+  t.mock.timers.enable({ apis: ["Date"], now: start + 125_000 })
+  const dashboard = createView({
+    async open() {},
+    redraw: () => app.frame.redraw(),
+    quit() {},
+  })
+  const app = createTestApp({ view: dashboard.view, keys: dashboard.keys, columns: 170, rows: 16 })
+  const task = {
+    id: "timed",
+    title: "Build",
+    state: "working",
+    updatedAt: new Date(start + 5_000).toISOString(),
+    startedAt: new Date(start).toISOString(),
+    host: "This Mac",
+  }
+  const update = task => dashboard.update({ state: "live", snapshot: { tasks: [task] }, ownerChangedIds: [] })
+  update(task)
+  app.settle()
+  assert.match(app.screen()[2], /Build\s+2m\s+local$/)
+  app.press("m")
+  assert.match(app.screen().join("\n"), /Updated: 2m ago/)
+  assert.match(app.screen().join("\n"), /Elapsed: 2m 5s/)
+
+  t.mock.timers.setTime(start + 150_000)
+  app.frame.redraw()
+  app.settle()
+  assert.match(app.screen().join("\n"), /Elapsed: 2m 30s/)
+  update({ ...task, state: "done", finishedAt: new Date(start + 150_000).toISOString() })
+  t.mock.timers.setTime(start + 245_000)
+  app.frame.redraw()
+  app.settle()
+  assert.match(app.screen().join("\n"), /Updated: 4m ago/)
+  assert.match(app.screen().join("\n"), /Elapsed: 2m 30s/)
 })
 
 test("an unfocused update stays colored until the row is selected, without moving focus or opening a tab", async () => {

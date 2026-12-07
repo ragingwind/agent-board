@@ -10,10 +10,12 @@ import {
   defaultBoardPort,
 } from "@agent-board/sdk"
 import type { BoardSource, SourceScope } from "./source.js"
+import { trackTaskTiming } from "./task-timing.js"
 
 interface SourceState {
   source: BoardSource
   update?: BoardUpdate<BoardTask>
+  timedTasks: ReadonlyMap<string, BoardTask>
   subscribers: Map<ServerResponse, SourceScope>
 }
 
@@ -55,7 +57,7 @@ async function openRequest(request: IncomingMessage): Promise<{ taskId: string; 
 export async function startBoardServer(sources: readonly BoardSource[], port = defaultBoardPort) {
   const controller = new AbortController()
   const states = new Map<string, SourceState>(
-    sources.map(source => [source.info.id, { source, subscribers: new Map() }]),
+    sources.map(source => [source.info.id, { source, timedTasks: new Map(), subscribers: new Map() }]),
   )
   const allSubscribers = new Map<ServerResponse, SourceScope>()
 
@@ -66,7 +68,13 @@ export async function startBoardServer(sources: readonly BoardSource[], port = d
         ? { ...state.update, snapshot: scoped.snapshot }
         : (scoped ?? state.update)
     if (!update?.snapshot) return update
-    return { ...update, snapshot: { ...update.snapshot, source: state.source.info } }
+    const tasks = update.snapshot.tasks.map(task => {
+      const timing = state.timedTasks.get(task.id)
+      if (!timing) return task
+      const { updatedAt, startedAt, finishedAt } = timing
+      return { ...task, updatedAt, startedAt, finishedAt }
+    })
+    return { ...update, snapshot: { ...update.snapshot, tasks, source: state.source.info } }
   }
 
   function combined(scope: SourceScope, changed?: SourceState): BoardUpdate<SourcedBoardTask> {
@@ -198,6 +206,9 @@ export async function startBoardServer(sources: readonly BoardSource[], port = d
   const updates = [...states.values()].map(async state => {
     try {
       for await (const update of state.source.watch(controller.signal)) {
+        if (update.state === "live") {
+          state.timedTasks = trackTaskTiming(update.snapshot.tasks, state.timedTasks, state.update)
+        }
         state.update =
           update.state === "reconnecting" && !update.snapshot ? { ...update, snapshot: state.update?.snapshot } : update
         publish(state)

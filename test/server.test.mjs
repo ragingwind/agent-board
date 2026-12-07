@@ -1,6 +1,7 @@
 import assert from "node:assert/strict"
 import { mkdirSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
+import { PassThrough } from "node:stream"
 import test from "node:test"
 import { BoardClient } from "@agent-board/sdk"
 import { RexBoard } from "../apps/server/dist/rex/index.js"
@@ -82,6 +83,8 @@ test("the HTTP server shares a Rex watch and opens exact tasks with the caller's
     const task = updates[0].value.snapshot.tasks[0]
     assert.equal(task.title, "Build tab")
     assert.equal(task.state, "idle")
+    assert.equal(task.updatedAt, "2026-12-07T00:00:00Z")
+    assert.equal(task.startedAt, undefined)
     assert.equal(task.target, undefined)
     assert.deepEqual(updates[1].value.snapshot, await first.snapshot())
     assert.equal(fake.calls().filter(call => call.kind === "subscribed").length, 1)
@@ -89,7 +92,10 @@ test("the HTTP server shares a Rex watch and opens exact tasks with the caller's
     fake.write("snapshot", snapshot("working"))
     fake.event(statusEvent())
     for (const { value } of await Promise.all(watches.map(watch => watch.next()))) {
-      assert.equal(value.snapshot.tasks[0].state, "working")
+      const running = value.snapshot.tasks[0]
+      assert.equal(running.state, "working")
+      assert.equal(running.updatedAt, task.updatedAt)
+      assert.ok(Number.isFinite(Date.parse(running.startedAt)))
     }
 
     await first.open(task.id)
@@ -114,6 +120,62 @@ test("the HTTP server shares a Rex watch and opens exact tasks with the caller's
   } finally {
     controller.abort()
     await Promise.all(watches.map(watch => watch.return()))
+  }
+})
+
+test("the HTTP stream measures observed runs and preserves completed durations", { timeout: 10_000 }, async t => {
+  const base = Date.parse("2026-12-08T00:00:00Z")
+  t.mock.timers.enable({ apis: ["Date"], now: base })
+  const events = new PassThrough({ objectMode: true })
+  const source = {
+    info: { id: "herdr", label: "Herdr", states: [] },
+    watch() {
+      return events
+    },
+  }
+  const service = await startBoardServer([source], 0)
+  const board = new BoardClient({ url: service.url, source: "herdr" })
+  const watch = board.watch(t.signal)
+  const at = seconds => new Date(base + seconds * 1_000).toISOString()
+  async function report(seconds, state, message) {
+    t.mock.timers.setTime(base + seconds * 1_000)
+    events.write({
+      state: "live",
+      snapshot: { tasks: [{ id: "task", title: "Build", state, message, reconnecting: false }] },
+      ownerChangedIds: [],
+    })
+    return (await watch.next()).value.snapshot.tasks[0]
+  }
+  try {
+    const initial = await report(0, "working")
+    assert.equal(initial.updatedAt, undefined)
+    assert.equal(initial.startedAt, undefined)
+    assert.equal((await report(5, "idle")).finishedAt, undefined)
+
+    const running = await report(10, "working")
+    assert.equal(running.updatedAt, at(10))
+    assert.equal(running.startedAt, at(10))
+    assert.deepEqual(await report(12, "working"), running)
+    assert.equal((await report(20, "blocked")).startedAt, at(10))
+    const done = await report(35, "done")
+    assert.equal(done.finishedAt, at(35))
+    assert.equal(done.startedAt, at(10))
+    const updated = await report(50, "done", "Final answer")
+    assert.equal(updated.updatedAt, at(50))
+    assert.equal(updated.finishedAt, at(35))
+    assert.equal((await board.snapshot()).tasks[0].finishedAt, at(35))
+
+    assert.equal((await report(60, "working")).startedAt, at(60))
+    events.write({ state: "reconnecting", error: "Offline" })
+    assert.equal((await watch.next()).value.state, "reconnecting")
+    const afterGap = await report(90, "done")
+    assert.equal(afterGap.startedAt, undefined)
+    assert.equal(afterGap.finishedAt, undefined)
+    assert.equal(afterGap.updatedAt, undefined)
+  } finally {
+    events.end()
+    await watch.return()
+    await service.close()
   }
 })
 

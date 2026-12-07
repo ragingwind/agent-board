@@ -22,6 +22,9 @@ export interface BoardTask {
   state: string
   agent?: string
   message?: string
+  updatedAt?: string
+  startedAt?: string
+  finishedAt?: string
   kind?: string
   progress?: number
   host?: string

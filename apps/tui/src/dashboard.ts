@@ -48,10 +48,11 @@ const defaultWidths: Record<ColumnId, number> = {
   status: 11,
   task: 22,
   message: 66,
+  age: 5,
   source: 31,
 }
-const narrowWidths: Record<ColumnId, number> = { status: 10, task: 12, message: 18, source: 16 }
-const shrinkOrder: readonly ColumnId[] = ["message", "task", "source", "status"]
+const narrowWidths: Record<ColumnId, number> = { status: 10, task: 12, message: 18, age: 3, source: 16 }
+const shrinkOrder: readonly ColumnId[] = ["message", "task", "source", "age", "status"]
 const workingIcons = ["○", "◎", "◉", "●"] as const
 const workingIconStepMs = 250
 const commandKeys = { m: "ᅳ", q: "ᄇ" } as const
@@ -181,6 +182,21 @@ function statusText(state: TaskState, config: Readonly<DashboardConfig>, frame?:
   return icon ? `${icon} ${label}` : label
 }
 
+function elapsedText(start: string | undefined, end: number, precise = false): string | undefined {
+  if (!start) return undefined
+  const milliseconds = end - Date.parse(start)
+  if (!Number.isFinite(milliseconds)) return undefined
+  const seconds = Math.max(0, Math.floor(milliseconds / 1000))
+  const day = 86_400
+  const hour = 3_600
+  const minute = 60
+  if (seconds >= day) return `${Math.floor(seconds / day)}d${precise ? ` ${Math.floor((seconds % day) / hour)}h` : ""}`
+  if (seconds >= hour)
+    return `${Math.floor(seconds / hour)}h${precise ? ` ${Math.floor((seconds % hour) / minute)}m` : ""}`
+  if (seconds >= minute) return `${Math.floor(seconds / minute)}m${precise ? ` ${seconds % minute}s` : ""}`
+  return `${seconds}s`
+}
+
 function messageText(row: Row, config: Readonly<DashboardConfig>, width?: number): string {
   const task = row.task
   const activity = [task.subtaskTitle !== task.message ? task.subtaskTitle : undefined, task.message]
@@ -227,6 +243,7 @@ function drawDetails(
   bounds: { x: number; y: number; columns: number; rows: number },
   row: Row | undefined,
   config: Readonly<DashboardConfig>,
+  now: number,
 ): void {
   const label = (name: string) => applyCase(name, config.labelCase)
   const { x, y, columns, rows } = inset(
@@ -244,6 +261,9 @@ function drawDetails(
   }
   const { task } = row
   const message = messageText(row, config)
+  const age = elapsedText(task.updatedAt, now)
+  const end = task.finishedAt ? Date.parse(task.finishedAt) : row.reconnecting ? Number.NaN : now
+  const duration = elapsedText(task.startedAt, end, true)
   const fields = [
     { name: "Task", value: task.title },
     { name: "Status", value: statusText(task.state, config, rows > 1 && !row.reconnecting ? frame : undefined) },
@@ -255,6 +275,8 @@ function drawDetails(
       value: [task.session, task.window, task.pane].filter(Boolean).join(" / "),
       multiline: true,
     },
+    ...(age ? [{ name: "Updated", value: `${age} ago` }] : []),
+    ...(duration ? [{ name: "Elapsed", value: duration }] : []),
     ...(message ? [{ name: "Message", value: message, multiline: true }] : []),
   ]
   let offset = 0
@@ -288,9 +310,7 @@ function drawQuitDialog(frame: Frame, choice: "cancel" | "quit"): void {
 export function createDashboard(options: DashboardOptions) {
   const config = options.config ?? defaultConfig
   const agentIcon = agentIconLookup(config.agentIcons)
-  const visibleColumns = config.columns.filter(column => !column.hidden)
-  const statusColumn = visibleColumns.findIndex(column => column.id === "status")
-  const messageColumn = visibleColumns.findIndex(column => column.id === "message")
+  const configuredColumns = config.columns.filter(column => !column.hidden)
   let rows: Row[] = []
   let matchingRows: Row[] = []
   const pinnedIds = new Set<string>()
@@ -389,6 +409,11 @@ export function createDashboard(options: DashboardOptions) {
   }
 
   const view: AppOptions["view"] = frame => {
+    const now = Date.now()
+    const hasAge = rows.some(row => row.task.updatedAt)
+    const visibleColumns = configuredColumns.filter(column => column.id !== "age" || hasAge)
+    const statusColumn = visibleColumns.findIndex(column => column.id === "status")
+    const messageColumn = visibleColumns.findIndex(column => column.id === "message")
     const { columns, rows: screenRows } = frame.rect
     const left = Math.min(config.marginX, Math.max(0, Math.floor((columns - 12) / 2)))
     const top = Math.min(config.marginY, Math.max(0, Math.floor((screenRows - 7) / 2)))
@@ -498,6 +523,7 @@ export function createDashboard(options: DashboardOptions) {
           status: statusText(task.state, config, statusVisible && !item.reconnecting ? frame : undefined),
           task: task.title,
           message: messageText(item, config, widths[messageColumn]),
+          age: elapsedText(task.updatedAt, now) ?? "",
         }
         let x = left + 2
         visibleColumns.forEach(({ id, agentHidden }, column) => {
@@ -518,6 +544,7 @@ export function createDashboard(options: DashboardOptions) {
         { x: left + width - detailsWidth, y: top + tableTop, columns: detailsWidth, rows: panelHeight },
         visible[selected],
         config,
+        now,
       )
     }
 

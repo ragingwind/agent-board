@@ -80,6 +80,7 @@ async function main() {
     output: layoutKeyOutput(process.stdout),
   })
   if (probeGraphics && !app.frame.graphics) process.stdout.write(graphicsQuery)
+  const clock = setInterval(app.redraw, 1_000)
   process.once("SIGTERM", onSignal)
   process.once("SIGHUP", onSignal)
   const watching = (async () => {
@@ -91,6 +92,7 @@ async function main() {
   try {
     process.exitCode = await app.done()
   } finally {
+    clearInterval(clock)
     controller.abort()
     await watching
     process.off("SIGTERM", onSignal)

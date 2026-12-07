@@ -24,6 +24,7 @@ function latestMessage(source: RexTask, previous?: ProjectedTask): string | unde
 
 function project(source: RexTask, previous?: ProjectedTask): ProjectedTask {
   const { id, state, session, window, pane } = source
+  const { updatedAt } = source.program
   return {
     source,
     task: {
@@ -36,6 +37,7 @@ function project(source: RexTask, previous?: ProjectedTask): ProjectedTask {
       subtaskTitle: source.program.id ? source.title : undefined,
       agent: source.program.app,
       message: latestMessage(source, previous),
+      updatedAt: Number.isFinite(Date.parse(updatedAt)) ? updatedAt : undefined,
       kind: source.program.kind,
       progress: source.program.progress,
       host: source.host || source.target.server || "—",
