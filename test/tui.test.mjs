@@ -152,17 +152,24 @@ test("remote panes show their host and pass it to tab navigation even if another
   assert.deepEqual(opened, [{ server: "builder", sessionId: "session:work", windowId: "window:app", blockId: "block:alpha" }])
 })
 
-test("draws the agent icon set and marks unmatched agents with ⁕", () => {
+test("centers the Agent heading, icons and fallback text", () => {
+  const columns = 120
+  const agentWidth = 12
+  const hostWidth = 20
   const dashboard = createDashboard({
-    config: { ...defaultConfig, agentIcons: {
-      bespoke: fileURLToPath(new URL("../apps/tui/assets/agents/chatgpt.png", import.meta.url)),
-      "broken-icon": fileURLToPath(new URL("../apps/tui/assets/agents/", import.meta.url)),
-    } },
+    config: {
+      ...defaultConfig,
+      columns: defaultConfig.columns.map(column => column.id === "agent" ? { ...column, width: agentWidth } : column),
+      agentIcons: {
+        bespoke: fileURLToPath(new URL("../apps/tui/assets/agents/chatgpt.png", import.meta.url)),
+        "broken-icon": fileURLToPath(new URL("../apps/tui/assets/agents/", import.meta.url)),
+      },
+    },
     async open() {},
     redraw: () => { app.frame.redraw(); app.settle() },
     quit() {},
   })
-  const app = createTestApp({ view: dashboard.view, keys: dashboard.keys, columns: 120, rows: 21, graphics: true })
+  const app = createTestApp({ view: dashboard.view, keys: dashboard.keys, columns, rows: 21, graphics: true })
   const data = snapshot("working", "idle")
   const pane = data.sessions[0].windows[0].panes[1]
   const matched = ["CHATGPT", "codex", "openai-codex", "claude-code", "gemini", "fx", "grok", "antigravity", "gemini-cli", "bespoke"]
@@ -172,12 +179,14 @@ test("draws the agent icon set and marks unmatched agents with ⁕", () => {
   }))
   dashboard.update({ state: "live", snapshot: data, changes: [] })
   const screen = app.screen()
-  assert.match(screen[2], /Agent\s+Host$/)
+  const agentStart = columns - hostWidth - defaultConfig.columnGap - agentWidth
+  assert.equal(screen[2].indexOf("Agent"), agentStart + 3)
   for (let index = 0; index < matched.length + unmatched.length; index++) {
     const row = screen.find(line => line.includes(`Row ${index} `))
-    assert.match(row ?? "", index < matched.length ? /\u{10eeee}/u : /⁕\s+This Mac$/, `Row ${index}`)
+    const marker = index < matched.length ? "\u{10eeee}" : "⁕"
+    assert.equal(row?.indexOf(marker), agentStart + 5, `Row ${index}`)
   }
-  assert.match(screen.join("\n"), /Row 13\s+broke…\s+This Mac$/m)
+  assert.equal(screen.find(line => line.includes("Row 13 "))?.indexOf("broke…"), agentStart + 3)
   assert.equal(app.graphics().match(/\x1b_Ga=t,f=32,/g)?.length, 7)
   app.press("down")
   assert.doesNotMatch(app.graphics(), /\x1b_Ga=t/)

@@ -392,8 +392,9 @@ export function createDashboard(options: DashboardOptions) {
         const showAgentIcon = column === "agent" && config.showIcons && task !== undefined
         const agent = showAgentIcon ? agentIcon(task.program.app, width >= 2 && frame.graphics) : undefined
         const cell = truncate(plain(showAgentIcon && !agent ? "⁕" : value), width)
-        const padding = column === "location" ? width - widthOf(cell) : 0
-        if (agent?.image) drawImage(frame, { x, y: top + y, columns: 2, rows: 1 }, agent.image)
+        const space = width - (agent?.image ? 2 : widthOf(cell))
+        const padding = column === "agent" ? Math.floor(space / 2) : column === "location" ? space : 0
+        if (agent?.image) drawImage(frame, { x: x + padding, y: top + y, columns: 2, rows: 1 }, agent.image)
         else text(frame, x + padding, top + y, cell, style)
         x += width + gap
       })
