@@ -4,7 +4,44 @@ import { BoardClient } from "@agent-board/sdk"
 import { RexBoard } from "../apps/server/dist/rex/index.js"
 import { startBoardServer } from "../apps/server/dist/server.js"
 import { createRexSource } from "../apps/server/dist/sources/rex.js"
-import { fixture, fixtureSnapshot, paneTarget, statusEvent } from "./fixture.mjs"
+import { fixture, fixtureSnapshot, paneTarget, startAgentBoard, statusEvent } from "./fixture.mjs"
+
+test("server startup enables optional sources from server configuration", { timeout: 10_000 }, async t => {
+  const fake = fixture(t)
+  fake.write("snapshot", fixtureSnapshot("idle"))
+  const env = {
+    ...fake.env,
+    XDG_CONFIG_HOME: fake.env.REX_BOARD_FIXTURE,
+    BOARD_URL: "",
+    BOARD_TOKEN: "",
+    AGENT_BOARD_VERCEL: "",
+    AGENT_BOARD_HERDR_SOCKET: "",
+    HERDR_ENV: "",
+    HERDR_SOCKET_PATH: `${fake.env.REX_BOARD_FIXTURE}/missing.sock`,
+  }
+  const plain = await startAgentBoard(t, env)
+  const defaultBoard = new BoardClient({ url: plain })
+  assert.deepEqual(
+    (await defaultBoard.sources()).map(source => source.id),
+    ["rex"],
+  )
+  await assert.rejects(new BoardClient({ url: plain, source: "herdr" }).snapshot(), /not configured/)
+
+  const configured = await startAgentBoard(t, { ...env, BOARD_URL: "http://127.0.0.1:1", HERDR_ENV: "1" })
+  const board = new BoardClient({ url: configured })
+  assert.deepEqual(
+    (await board.sources()).map(source => source.id),
+    ["rex", "vercel", "herdr"],
+  )
+  const watch = board.watch(t.signal)
+  try {
+    const { value } = await watch.next()
+    assert.equal(value.snapshot.source.id, "rex")
+    assert.equal(value.snapshot.tasks[0].state, "idle")
+  } finally {
+    await watch.return()
+  }
+})
 
 test("the HTTP server shares a Rex watch and opens exact tasks with the caller's pane", {
   timeout: 10_000,

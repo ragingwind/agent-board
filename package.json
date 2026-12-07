@@ -24,7 +24,7 @@
     "test:tui": "npm run build && node --test test/tui.test.mjs test/source-cli.test.mjs",
     "test:template": "npm run build && node --test test/template.test.mjs",
     "test:rex": "npm run build && node --test test/rex.test.mjs",
-    "test:sources": "npm run build && node --test test/vercel-source.test.mjs"
+    "test:sources": "npm run build && node --test test/vercel-source.test.mjs test/herdr-source.test.mjs"
   },
   "overrides": {
     "@vercel/cli-config": "0.3.6"
