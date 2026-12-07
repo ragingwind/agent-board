@@ -1,0 +1,118 @@
+import type { BoardUpdate, Task } from "@agent-board/sdk"
+import {
+  projectTasks,
+  type BoardSnapshot as RexSnapshot,
+  type BoardUpdate as RexUpdate,
+  type Task as RexTask,
+} from "./rex/index.js"
+
+interface ProjectedTask {
+  source: RexTask
+  task: Task
+}
+
+export interface ViewScope {
+  primaryOnly?: boolean
+  originBlock?: string
+}
+
+function latestMessage(source: RexTask, previous?: ProjectedTask): string | undefined {
+  const reply = source.recentReply?.trim()
+  const reported = source.program.message?.trim()
+  if (source.state === "working" || source.state === "done") {
+    if (reply) return reply
+    if (reported === previous?.source.program.message?.trim()) return previous?.task.message
+  }
+  return reported || reply || previous?.task.message
+}
+
+function project(source: RexTask, previous?: ProjectedTask): ProjectedTask {
+  const { id, state, session, window, pane } = source
+  return {
+    source,
+    task: {
+      id,
+      state,
+      session,
+      window,
+      pane,
+      title: source.rootTitle ?? source.title,
+      subtaskTitle: source.program.id ? source.title : undefined,
+      agent: source.program.app,
+      message: latestMessage(source, previous),
+      kind: source.program.kind,
+      progress: source.program.progress,
+      host: source.host || source.target.server || "—",
+      owner: source.paneOwner,
+      reconnecting: source.reconnecting,
+    },
+  }
+}
+
+export function createBoardProjection() {
+  let raw: RexSnapshot | undefined
+  let update: BoardUpdate | undefined
+  let tasks = new Map<string, ProjectedTask>()
+
+  function receive(next: RexUpdate): void {
+    if (next.snapshot) {
+      raw = next.snapshot
+      tasks = new Map(projectTasks(raw).map(source => [source.id, project(source, tasks.get(source.id))]))
+    }
+    const snapshot = raw && {
+      tasks: [...tasks.values()].map(({ task }) => task),
+      hosts: raw.hosts?.map(({ label, state, error }) => ({ label, state, error })),
+      hostDiscoveryError: raw.hostDiscoveryError,
+    }
+    if (next.state === "live" && snapshot) {
+      const changedPanes = new Set(
+        next.changes
+          .filter(change => change.ownerChanged)
+          .map(change => JSON.stringify([change.server, change.blockId])),
+      )
+      const ownerChangedIds = [...tasks.values()]
+        .filter(({ source }) => changedPanes.has(JSON.stringify([source.target.server, source.target.blockId])))
+        .map(({ task }) => task.id)
+      update = { state: "live", snapshot, ownerChangedIds }
+    } else if (next.state === "reconnecting") {
+      update = { state: "reconnecting", snapshot, error: next.error }
+    }
+  }
+
+  function view(scope: ViewScope = {}): BoardUpdate | undefined {
+    if (!update?.snapshot || (!scope.primaryOnly && !scope.originBlock)) return update
+    const primary = raw?.hosts?.[0]
+    const visible = [...tasks.values()].filter(
+      ({ source }) =>
+        (!scope.primaryOnly || source.target.server === primary?.server) && source.target.blockId !== scope.originBlock,
+    )
+    const snapshot = {
+      ...update.snapshot,
+      tasks: visible.map(({ task }) => task),
+      hosts: scope.primaryOnly ? update.snapshot.hosts?.slice(0, 1) : update.snapshot.hosts,
+    }
+    if (scope.primaryOnly && primary?.state === "reconnecting") {
+      return { state: "reconnecting", snapshot, error: primary.error ?? "Primary Rex host disconnected" }
+    }
+    if (update.state === "reconnecting") return { ...update, snapshot }
+    const visibleIds = new Set(visible.map(({ task }) => task.id))
+    return { ...update, snapshot, ownerChangedIds: update.ownerChangedIds.filter(id => visibleIds.has(id)) }
+  }
+
+  function target(id: string, scope: ViewScope) {
+    const source = tasks.get(id)?.source
+    if (!source || (scope.primaryOnly && source.target.server !== raw?.hosts?.[0]?.server)) return undefined
+    return source.target
+  }
+
+  function originBlock(server: string | undefined, blockId?: string): string | undefined {
+    if (!blockId) return undefined
+    const known = raw?.sessions.some(
+      session =>
+        session.server === server && session.windows.some(window => window.panes.some(pane => pane.id === blockId)),
+    )
+    return known ? blockId : undefined
+  }
+
+  return { receive, view, target, originBlock }
+}

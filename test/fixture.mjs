@@ -95,6 +95,30 @@ export function statusEvent(name = "program_status_changed") {
   return { type: "session_event", payload: { event: { type: "block_event", payload: { name } } } }
 }
 
+export async function startAgentBoard(t, env, args = []) {
+  const entry = fileURLToPath(new URL("../apps/server/dist/index.js", import.meta.url))
+  const child = spawn(process.execPath, [entry, ...args], {
+    env: { ...process.env, ...env, AGENT_BOARD_PORT: "0" },
+    stdio: ["ignore", "pipe", "pipe"],
+  })
+  let stderr = ""
+  child.stderr.on("data", chunk => {
+    stderr += chunk
+  })
+  t.after(async () => {
+    if (child.exitCode !== null || child.signalCode !== null) return
+    const exited = once(child, "exit")
+    child.kill()
+    await exited
+  })
+  return Promise.race([
+    once(child.stdout, "data").then(([chunk]) => new URL(chunk.toString().trim()).href),
+    once(child, "exit").then(() => {
+      throw new Error(`Agent Board server exited: ${stderr}`)
+    }),
+  ])
+}
+
 export async function until(predicate, description, wait = 4_000) {
   const end = Date.now() + wait
   while (Date.now() < end) {
@@ -104,3 +128,5 @@ export async function until(predicate, description, wait = 4_000) {
   }
   throw new Error("Timed out waiting for " + description)
 }
+import { spawn } from "node:child_process"
+import { once } from "node:events"

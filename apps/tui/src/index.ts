@@ -1,4 +1,4 @@
-import { RexBoard } from "@agent-board/sdk"
+import { BoardClient, defaultBoardPort } from "@agent-board/sdk"
 import { colorDepthOf, runApp } from "tui"
 import { acceptsGraphicsQuery, graphicsQuery } from "./agent-icons.js"
 import { type DashboardConfig, loadConfig } from "./config.js"
@@ -6,6 +6,12 @@ import { createDashboard } from "./dashboard.js"
 import { layoutKeyInput, layoutKeyOutput } from "./terminal-keys.js"
 
 async function main() {
+  if (process.argv.includes("--help")) {
+    process.stdout.write(
+      `Usage: agent-board [--current-server]\nConnects to AGENT_BOARD_URL (default http://127.0.0.1:${defaultBoardPort}).\n`,
+    )
+    return
+  }
   if (!process.stdin.isTTY || !process.stdout.isTTY) {
     process.stderr.write("Open Agent Board inside an interactive terminal.\n")
     process.exitCode = 1
@@ -21,16 +27,14 @@ async function main() {
   }
   const controller = new AbortController()
   const onSignal = () => app.stop()
-  const board = new RexBoard({
-    hosts: process.argv.includes("--current-server") ? undefined : "saved",
-    refreshIntervalMs: config.refreshIntervalMs,
-    includeConversation: true,
+  const board = new BoardClient({
+    url: process.env.AGENT_BOARD_URL,
+    primaryOnly: process.argv.includes("--current-server"),
+    origin: { blockId: process.env.REX_BLOCK, clientId: process.env.REX_CLIENT },
   })
   const dashboard = createDashboard({
     config,
-    ownBlock: process.env.REX_BLOCK,
-    ownServer: process.env.REX_SERVER || undefined,
-    open: target => board.open(target, controller.signal),
+    open: taskId => board.open(taskId, controller.signal),
     redraw: () => app.redraw(),
     quit: onSignal,
   })

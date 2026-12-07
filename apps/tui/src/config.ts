@@ -38,7 +38,6 @@ export interface DashboardConfig {
   statusIcons: Readonly<Record<string, string>>
   agentIcons: Readonly<Record<string, string>>
   columns: readonly Readonly<ColumnConfig>[]
-  refreshIntervalMs: number
 }
 
 export const defaultConfig: Readonly<DashboardConfig> = Object.freeze({
@@ -54,7 +53,6 @@ export const defaultConfig: Readonly<DashboardConfig> = Object.freeze({
   statusIcons: defaultStatusIcons,
   agentIcons: Object.freeze({}),
   columns: defaultColumns,
-  refreshIntervalMs: 10_000,
 })
 
 function integer(
@@ -159,7 +157,7 @@ function parseConfig(value: unknown, directory: string): DashboardConfig {
   if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("Expected a JSON object")
   const settings = value as Record<string, unknown>
   for (const key of Object.keys(settings)) {
-    if (!Object.hasOwn(defaultConfig, key)) throw new Error(`Unknown setting ${key}`)
+    if (key !== "refreshIntervalMs" && !Object.hasOwn(defaultConfig, key)) throw new Error(`Unknown setting ${key}`)
   }
   const showIcons = Object.hasOwn(settings, "showIcons") ? settings.showIcons : defaultConfig.showIcons
   if (typeof showIcons !== "boolean") throw new Error("showIcons must be true or false")
@@ -176,7 +174,6 @@ function parseConfig(value: unknown, directory: string): DashboardConfig {
     statusIcons: parseStatusIcons(settings.statusIcons),
     agentIcons: parseAgentIcons(settings.agentIcons, directory),
     columns: parseColumns(settings.columns),
-    refreshIntervalMs: integer(settings, "refreshIntervalMs", 1, 2_147_483_647),
   }
 }
 

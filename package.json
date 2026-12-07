@@ -7,17 +7,20 @@
   },
   "workspaces": [
     "packages/sdk",
-    "apps/tui"
+    "apps/tui",
+    "apps/server"
   ],
   "scripts": {
-    "build": "tsc -b packages/sdk apps/tui",
+    "build": "tsc -b packages/sdk apps/server apps/tui",
     "check": "biome check --error-on-warnings --diagnostic-level=warn . && npm run build",
     "lint": "biome lint --error-on-warnings --diagnostic-level=warn .",
     "format": "biome format --write .",
     "format:check": "biome format .",
-    "start": "npm run build --silent && agent-board",
-    "test": "npm run build && node --test test/sdk.test.mjs test/tui.test.mjs test/template.test.mjs",
-    "test:sdk": "npm run build && node --test test/sdk.test.mjs",
+    "start": "tsc -b apps/tui && agent-board",
+    "start:server": "tsc -b apps/server && node apps/server/dist/index.js",
+    "test": "npm run build && node --test test/sdk.test.mjs test/server.test.mjs test/tui.test.mjs test/template.test.mjs",
+    "test:sdk": "npm run build && node --test test/sdk.test.mjs test/server.test.mjs",
+    "test:server": "npm run build && node --test test/server.test.mjs",
     "test:tui": "npm run build && node --test test/tui.test.mjs",
     "test:template": "npm run build && node --test test/template.test.mjs",
     "test:rex": "npm run build && node --test test/rex.test.mjs"

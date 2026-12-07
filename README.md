@@ -1,15 +1,17 @@
 # Agent Board
 
-Rex의 프로그램 상태 레코드를 실시간 Task 목록으로 보여주고, 선택한 작업의 탭으로 이동하는 TypeScript SDK와 TUI입니다.
+Agent Board 서버가 Rex의 작업 상태와 메시지를 수집합니다. TUI와 TypeScript SDK는 서버의 HTTP API에 연결해 작업을 표시하고 선택한 Rex 탭을 엽니다.
 
 ## 실행
 
-Node.js 24 이상과 Rex가 필요합니다. Rex 1.0.1(API revision 31)에서 검증했습니다. Rex 터미널에서 프로젝트 디렉터리를 열고 실행합니다.
+Node.js 24 이상이 필요합니다. Rex CLI를 사용할 수 있는 터미널에서 서버를 시작합니다.
 
 ```sh
 npm ci
-npm start
+npm run start:server
 ```
+
+다른 터미널에서 `npm exec -- agent-board`를 실행합니다. `npm start`로도 같은 클라이언트를 실행할 수 있습니다. 기본 주소는 `http://127.0.0.1:4177`입니다. 서버 포트는 `AGENT_BOARD_PORT`, 클라이언트가 접속할 주소는 `AGENT_BOARD_URL`로 지정합니다.
 
 필터와 행은 Rex가 보고한 상태 값을 그대로 사용합니다. 상단에는 `all(a)`, `idle(i)`, `working(w)`, `blocked(b)`, `done(d)`, `error(e)`가 나타납니다. 각 필터 옆 숫자는 해당 상태의 작업 수입니다. 검색 중에는 검색에 일치하는 작업을 집계합니다. 오른쪽에는 전체 Task 수와 호스트 연결 상태가 표시됩니다.
 
@@ -31,13 +33,13 @@ rex.bind("board/[KeyQ]", "pane.send_key", { key = "q" })
 
 하위 작업 행은 Rex가 보고한 상태를 표시합니다. Task에는 같은 pane의 상위 작업 제목을, Message에는 하위 작업 제목과 상태 메시지를 표시합니다. 상위 작업 제목이 없으면 Rex 탭 이름을 사용합니다.
 
-Rex 터미널은 보통 `rex`를 PATH에 추가합니다. 다른 경로의 바이너리를 쓰려면 `REX_BIN`을 지정합니다. 현재 Rex 터미널의 서버와 `rex hosts`에 저장된 원격 서버를 함께 표시합니다. Mac 앱 화면에서 다른 탭을 열려면 Settings → General → Client Info에서 **Remote Control**을 켭니다.
+서버가 사용할 Rex CLI 경로와 기본 Rex 서버는 서버 프로세스의 `REX_BIN`과 `REX_SERVER`로 지정합니다. 기본 Rex 서버와 `rex hosts`에 저장된 원격 서버를 함께 표시합니다. Mac 앱 화면에서 다른 탭을 열려면 Settings → General → Client Info에서 **Remote Control**을 켭니다.
 
-대상 호스트에 Rex 앱이 여러 개 연결돼 있으면 `rex -S HOST client ls --short=false`에서 대상 앱을 확인하고 `REX_CLIENT`로 지정합니다. 여러 호스트에 공통으로 지정할 때는 앱의 라벨을 사용합니다. 현재 서버만 표시하려면 `npm start -- --current-server`를 실행합니다. [Rex 호스트와 CLI](https://www.superlogical.com/rex/docs/reference/cli#rex-hosts) · [Mac Remote Control 설정](https://www.superlogical.com/rex/docs/reference/mac-settings#client-info)
+대상 호스트에 Rex 앱이 여러 개 연결돼 있으면 `rex -S HOST client ls --short=false`에서 대상 앱을 확인하고 `REX_CLIENT`로 지정합니다. 여러 호스트에 공통으로 지정할 때는 앱의 라벨을 사용합니다. 클라이언트에 `--current-server`를 지정하면 기본 Rex 서버만 표시합니다. `npm run start:server -- --current-server`로 실행하면 서버가 기본 Rex 서버만 수집합니다. [Rex 호스트와 CLI](https://www.superlogical.com/rex/docs/reference/cli#rex-hosts) · [Mac Remote Control 설정](https://www.superlogical.com/rex/docs/reference/mac-settings#client-info)
 
 ## 화면 설정
 
-`~/.config/agent-board/config.json`에 바꿀 항목을 적습니다. 절대 경로의 `XDG_CONFIG_HOME`을 쓰면 그 아래의 `agent-board/config.json`을 읽습니다. `npm start`로 다시 실행하면 변경을 적용합니다. 생략한 항목은 아래 기본값을 사용합니다.
+`~/.config/agent-board/config.json`에 바꿀 항목을 적습니다. 절대 경로의 `XDG_CONFIG_HOME`을 쓰면 그 아래의 `agent-board/config.json`을 읽습니다. 새 파일이 없으면 기존 `rex-board/config.json`을 읽습니다. 화면 설정은 클라이언트를 다시 실행하면 적용됩니다. 생략한 항목은 아래 기본값을 사용합니다.
 
 ```json
 {
@@ -69,20 +71,20 @@ Rex 터미널은 보통 `rex`를 PATH에 추가합니다. 다른 경로의 바�
 - `labelCase`는 헤더, 필터, 상태 라벨에 적용합니다. `preserve`, `upper`, `lower`를 지원합니다. `showIcons`는 상태 아이콘과 Agent 이미지를 켭니다.
 - Kitty 그래픽을 지원하는 터미널에서 `codex`와 `chatgpt`는 OpenAI, `claude-code`는 Claude Code, `gemini`는 Gemini, `fx`는 Vercel, `grok`은 Grok Bot, `antigravity`는 Antigravity PNG를 표시합니다. `showIcons`가 켜져 있으면 매칭되지 않는 에이전트는 `⁕`로 표시합니다. 텍스트 이름은 최대 6터미널 셀로 표시하고, More에는 전체 이름을 표시합니다. `agentIcons`에 `{ "codex": "icons/codex.png" }`처럼 적어 PNG를 추가하거나 바꿀 수 있습니다. 상대 경로는 `config.json`이 있는 디렉터리를 기준으로 읽습니다. [번들 PNG 출처](apps/tui/assets/agents/SOURCES.md)
 - `working` 아이콘은 기본적으로 `○ → ◎ → ◉ → ●` 순서로 250ms마다 바뀝니다. `statusIcons.working`에 문자를 지정하면 고정 아이콘을 사용합니다. `statusIcons`에서는 한두 터미널 셀을 차지하는 문자를 쓸 수 있으며, 특정 상태의 아이콘은 `""`로 숨길 수 있습니다.
-- `columns` 배열 순서대로 열을 표시합니다. 항목에 `"width": 24`처럼 터미널 셀 수를 지정하거나 `"hidden": true`로 열을 숨깁니다. Host 열의 설정 ID는 `location`입니다. 기존 배열에 `location`만 지정했다면 생략된 `agent`는 그 앞에 들어갑니다. 그 외 생략된 열은 기본 순서대로 뒤에 표시합니다. 너비를 생략하면 Status는 아이콘과 상태에 맞추고 Host는 최대 20셀을 사용합니다. Task와 Message는 남은 폭을 약 2:3으로 나눈 뒤 Task에서 최대 10셀을 Message로 옮깁니다. 긴 값은 `…`로 줄입니다.
-- `refreshIntervalMs`는 이벤트가 없어도 상태와 메시지를 다시 읽는 간격입니다. 기본값은 10초입니다. Rex 이벤트가 오면 바로 반영합니다. Codex·Claude Code의 `working`과 `done` 작업은 같은 pane에 표시된 마지막 답변 줄을 우선 사용합니다. 새 답변이나 새 상태 메시지가 없으면 이전 표시를 유지합니다. 다른 상태에서는 Rex의 `msg`를 우선 사용합니다.
+- `columns` 배열 순서대로 열을 표시합니다. 항목에 `"width": 24`처럼 터미널 셀 수를 지정하거나 `"hidden": true`로 열을 숨깁니다. Host 열의 설정 ID는 `location`입니다. 기존 배열에 `location`만 지정했다면 생략된 `agent`는 그 앞에 들어갑니다. 그 외 생략된 열은 기본 순서대로 뒤에 표시합니다. 너비를 생략하면 Status는 아이콘과 상태에 맞추고 Host는 최대 20셀을 사용합니다. Task와 Message는 남은 폭을 약 2:3으로 나눈 뒤 Task에서 최대 20셀을 Message로 옮깁니다. 긴 값은 `…`로 줄입니다.
+- `refreshIntervalMs`는 새 이벤트 없이도 서버가 상태와 메시지를 다시 읽는 간격입니다. 서버를 재실행하면 적용합니다. `AGENT_BOARD_REFRESH_INTERVAL_MS`로 우선 지정할 수 있으며 기본값은 10초입니다. Codex·Claude Code의 `working`과 `done` 작업은 같은 pane의 마지막 답변을 우선 사용합니다. 새 내용이 없으면 이전 메시지를 유지합니다.
 
 ## SDK와 템플릿
 
 ```ts
-import { RexBoard, projectTasks } from "@agent-board/sdk"
+import { BoardClient } from "@agent-board/sdk"
 
-const board = new RexBoard({ hosts: "saved" })
+const board = new BoardClient({ url: process.env.AGENT_BOARD_URL })
 const snapshot = await board.snapshot()
-console.log(projectTasks(snapshot).map(task => [task.title, task.state]))
+console.log(snapshot.tasks.map(task => [task.title, task.state]))
 ```
 
-`watch(signal)`은 snapshot과 변경 행을 스트리밍합니다. 구독을 끝내려면 `AbortSignal`을 중단합니다. `open(target)`은 전체 세션·탭·pane ID와 원격에서 조회한 경우 그 세션의 `server`를 받습니다. SDK에서 `hosts`를 생략하면 현재 서버만 조회합니다.
+`snapshot()`은 `GET /v1/tasks`를 사용합니다. `watch(signal)`은 `GET /v1/events`에서 SSE로 갱신을 받습니다. `open(taskId)`는 `POST /v1/open`으로 탭 이동을 요청합니다. Rex 안에서 이동을 요청하려면 클라이언트 생성 시 `origin: { blockId: process.env.REX_BLOCK, clientId: process.env.REX_CLIENT }`를 넘길 수 있습니다.
 
 저장소 루트에서 아래 명령으로 편집 가능한 대시보드를 만듭니다. `mktemp`가 새 디렉터리를 만들고 마지막 명령이 그 위치를 출력합니다.
 
@@ -107,4 +109,4 @@ npm run test:rex
 
 `npm run check`는 Biome으로 lint와 포맷을 검사하고 TypeScript를 빌드합니다. `npm run lint`로 lint만 검사하거나 `npm run format`으로 포맷을 적용할 수 있습니다. `npm run format:check`는 파일을 수정하지 않고 포맷을 검사합니다.
 
-`npm test`는 SDK, TUI, 패키지 설치를 검사합니다. Rex 통합 테스트는 임시 소켓과 상태 디렉터리에 별도 서버를 시작합니다.
+`npm test`는 SDK, Agent Board API, TUI, 패키지 설치를 검사합니다. Rex 통합 테스트는 격리된 Rex 서버와 별도 Agent Board 서버를 시작합니다.

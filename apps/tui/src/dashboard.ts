@@ -1,4 +1,4 @@
-import { projectTasks, type BoardUpdate, type RexTarget, type Task, type TaskState } from "@agent-board/sdk"
+import type { BoardUpdate, Task } from "@agent-board/sdk"
 import {
   Input,
   center,
@@ -21,9 +21,7 @@ import { defaultConfig, type ColumnId, type DashboardConfig, type FontStyle } fr
 
 interface DashboardOptions {
   config?: Readonly<DashboardConfig>
-  ownBlock?: string
-  ownServer?: string
-  open: (target: RexTarget) => Promise<void>
+  open: (taskId: string) => Promise<void>
   redraw: () => void
   quit: () => void
 }
@@ -33,10 +31,10 @@ interface Row {
   unread: boolean
   ownerChanged: boolean
   reconnecting: boolean
-  lastMessage?: string
 }
 
 const filterOrder = ["idle", "working", "blocked", "done", "error"]
+type TaskState = Task["state"]
 type Filter = TaskState | undefined
 const filterShortcuts = new Map<Filter, string>([
   [undefined, "a"],
@@ -116,7 +114,7 @@ function pathOf(task: Task): string {
 }
 
 function hostOf(task: Task): string {
-  return task.host || task.target.server || "—"
+  return task.host
 }
 
 function agentLabel(app: string | undefined): string {
@@ -142,28 +140,17 @@ function containsSubsequence(text: string, term: string): boolean {
   return true
 }
 
-function latestMessage(task: Task, previous: Row | undefined): string | undefined {
-  const reply = task.recentReply?.trim()
-  const reported = task.program.message?.trim()
-  if (task.state === "working" || task.state === "done") {
-    if (reply) return reply
-    if (reported === previous?.task.program.message?.trim()) return previous?.lastMessage
-  }
-  return reported || reply || previous?.lastMessage
-}
-
-function statusChanged(before: Row | undefined, task: Task, lastMessage: string | undefined): boolean {
-  const old = before?.task.program
-  const current = task.program
+function statusChanged(before: Row | undefined, task: Task): boolean {
+  const old = before?.task
   return (
     !old ||
-    old.state !== current.state ||
-    old.title !== current.title ||
-    old.app !== current.app ||
-    before?.task.rootTitle !== task.rootTitle ||
-    before?.lastMessage !== lastMessage ||
-    old.kind !== current.kind ||
-    old.progress !== current.progress
+    old.state !== task.state ||
+    old.title !== task.title ||
+    old.agent !== task.agent ||
+    old.subtaskTitle !== task.subtaskTitle ||
+    old.message !== task.message ||
+    old.kind !== task.kind ||
+    old.progress !== task.progress
   )
 }
 
@@ -196,14 +183,14 @@ function statusText(state: TaskState, config: Readonly<DashboardConfig>, frame?:
 }
 
 function messageText(row: Row, config: Readonly<DashboardConfig>): string {
-  const { program, title } = row.task
+  const task = row.task
   return [
-    program.id && title !== row.lastMessage ? title : undefined,
-    row.lastMessage,
+    task.subtaskTitle !== task.message ? task.subtaskTitle : undefined,
+    task.message,
     row.reconnecting ? applyCase("Reconnecting", config.labelCase) : undefined,
     row.ownerChanged ? applyCase("Owner changed", config.labelCase) : undefined,
-    program.kind,
-    program.progress === undefined ? undefined : `${program.progress}%`,
+    task.kind,
+    task.progress === undefined ? undefined : `${task.progress}%`,
   ]
     .filter(Boolean)
     .join(" · ")
@@ -213,9 +200,9 @@ function cellsFor(row: Row, config: Readonly<DashboardConfig>, frame?: Frame): R
   const { task } = row
   return {
     status: statusText(task.state, config, frame),
-    task: task.rootTitle ?? task.title,
+    task: task.title,
     message: messageText(row, config),
-    agent: agentLabel(task.program.app),
+    agent: agentLabel(task.agent),
     location: truncate(plain(hostOf(task)), maxHostWidth),
   }
 }
@@ -276,11 +263,11 @@ function drawDetails(
   const { task } = row
   const message = messageText(row, config)
   const fields = [
-    { name: "Task", value: task.rootTitle ?? task.title },
+    { name: "Task", value: task.title },
     { name: "Status", value: statusText(task.state, config, rows > 1 && !row.reconnecting ? frame : undefined) },
     { name: "Host", value: hostOf(task), multiline: true },
-    { name: "Agent", value: task.program.app, multiline: true },
-    { name: "Owner", value: task.paneOwner, multiline: true },
+    { name: "Agent", value: task.agent, multiline: true },
+    { name: "Owner", value: task.owner, multiline: true },
     { name: "Rex", value: [task.session, task.window, task.pane].filter(Boolean).join(" / "), multiline: true },
     ...(message ? [{ name: "Message", value: message, multiline: true }] : []),
   ]
@@ -368,9 +355,7 @@ export function createDashboard(options: DashboardOptions) {
         : rows.filter(row => {
             const { task } = row
             const data = searchText(
-              [task.rootTitle ?? task.title, task.state, task.program.app, hostOf(task), messageText(row, config)].join(
-                " ",
-              ),
+              [task.title, task.state, task.agent, hostOf(task), messageText(row, config)].join(" "),
             )
             return terms.every(term => containsSubsequence(data, term))
           })
@@ -498,7 +483,7 @@ export function createDashboard(options: DashboardOptions) {
         const width = widths[index]
         const column = visibleColumns[index].id
         const showAgentIcon = column === "agent" && config.showIcons && task !== undefined
-        const agent = showAgentIcon ? agentIcon(task.program.app, width >= 2 && frame.graphics) : undefined
+        const agent = showAgentIcon ? agentIcon(task.agent, width >= 2 && frame.graphics) : undefined
         const cell = truncate(plain(showAgentIcon && !agent ? "⁕" : value), width)
         const space = width - (agent?.image ? 2 : widthOf(cell))
         const padding = column === "agent" ? Math.floor(space / 2) : column === "location" ? space : 0
@@ -656,7 +641,7 @@ export function createDashboard(options: DashboardOptions) {
         error = ""
         opening = true
         void options
-          .open(row.task.target)
+          .open(row.task.id)
           .catch((cause: Error) => {
             error = `${cause.message} · ${pathOf(row.task)}`
           })
@@ -679,27 +664,17 @@ export function createDashboard(options: DashboardOptions) {
       update = next
       const snapshot = next.snapshot
       if (snapshot) {
-        const ownServer = snapshot.hosts ? options.ownServer : undefined
-        const changedOwners = new Set(
-          next.state === "live"
-            ? next.changes
-                .filter(change => change.ownerChanged)
-                .map(change => JSON.stringify([change.server, change.blockId]))
-            : [],
-        )
-        rows = projectTasks(snapshot)
-          .filter(task => task.target.blockId !== options.ownBlock || task.target.server !== ownServer)
+        const changedOwners = new Set(next.state === "live" ? next.ownerChangedIds : [])
+        rows = [...snapshot.tasks]
           .sort((a, b) => priority(a.state) - priority(b.state))
           .map(task => {
             const old = previous.get(task.id)
-            const ownerChanged = changedOwners.has(JSON.stringify([task.target.server, task.target.blockId]))
-            const lastMessage = latestMessage(task, old)
+            const ownerChanged = changedOwners.has(task.id)
             return {
               task,
-              unread: Boolean(old?.unread) || ownerChanged || (hadSnapshot && statusChanged(old, task, lastMessage)),
+              unread: Boolean(old?.unread) || ownerChanged || (hadSnapshot && statusChanged(old, task)),
               ownerChanged,
               reconnecting: task.reconnecting || next.state === "reconnecting",
-              lastMessage,
             }
           })
         const liveIds = new Set(rows.map(row => row.task.id))

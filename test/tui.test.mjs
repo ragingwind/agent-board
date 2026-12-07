@@ -6,8 +6,21 @@ import { fileURLToPath } from "node:url"
 import test from "node:test"
 import { createTestApp, widthOf } from "tui"
 import { defaultConfig, loadConfig } from "../apps/tui/dist/config.js"
-import { createDashboard } from "../apps/tui/dist/dashboard.js"
+import { createBoardProjection } from "../apps/server/dist/projection.js"
+import { createDashboard as createView } from "../apps/tui/dist/dashboard.js"
 import { createLayoutKeyDecoder } from "../apps/tui/dist/terminal-keys.js"
+
+function createDashboard(options) {
+  const projection = createBoardProjection()
+  const view = createView(options)
+  return {
+    ...view,
+    update(update) {
+      projection.receive(update)
+      view.update(projection.view())
+    },
+  }
+}
 
 function snapshot(alpha, beta) {
   const program = (state, title) => ({ id: "", state, title, app: "codex", updatedAt: "2026-12-07T00:00:00Z" })
@@ -65,9 +78,7 @@ test("an unfocused update stays colored until the row is selected, without movin
   assert.match(output[4], /› ○ working\s+first/)
   assert.deepEqual(opened, [])
   app.press("enter")
-  assert.deepEqual(opened, [
-    { server: undefined, sessionId: "session:work", windowId: "window:app", blockId: "block:alpha" },
-  ])
+  assert.deepEqual(opened, [JSON.stringify([undefined, "block:alpha", ""])])
   await new Promise(resolve => setImmediate(resolve))
 
   app.press("up")
@@ -148,9 +159,7 @@ test("Enter opens the newly selected tab when the terminal batches it with Down"
   app.input("\x1b[200~\x1b[B\r\x1b[201~")
   assert.deepEqual(opened, [])
   app.input("\x1b[B\r")
-  assert.deepEqual(opened, [
-    { server: undefined, sessionId: "session:work", windowId: "window:app", blockId: "block:beta" },
-  ])
+  assert.deepEqual(opened, [JSON.stringify([undefined, "block:beta", ""])])
 })
 
 test("remote panes show their host and pass it to tab navigation even if another host is offline", () => {
@@ -181,9 +190,7 @@ test("remote panes show their host and pass it to tab navigation even if another
   assert.match(screen, /codex\s+Build host$/m)
   assert.match(screen, /Offline host reconnecting/)
   app.press("enter")
-  assert.deepEqual(opened, [
-    { server: "builder", sessionId: "session:work", windowId: "window:app", blockId: "block:alpha" },
-  ])
+  assert.deepEqual(opened, [JSON.stringify(["builder", "block:alpha", ""])])
 })
 
 test("centers the Agent heading, icons and fallback text", () => {
@@ -530,9 +537,7 @@ test("keeps every column in view and truncates long task names without moving an
   assert.match(screen[3], /› ◕ blocked\s+東京 .*…\s+Verify build · Child message · permission · 0%\s+codex\s+This Mac$/)
   assert.match(screen[4], /^\s+○ working\s+東京/)
   app.press("enter")
-  assert.deepEqual(opened, [
-    { server: undefined, sessionId: "session:work", windowId: "window:app", blockId: "block:alpha" },
-  ])
+  assert.deepEqual(opened, [JSON.stringify([undefined, "block:alpha", "verify"])])
   await new Promise(resolve => setImmediate(resolve))
 
   assert.match(app.screen()[0], /^\[all\(a\) 2\].*working\(w\) 1.*blocked\(b\) 1.*2 tasks$/)
@@ -816,7 +821,6 @@ test("loads user settings and applies margins, spacing, style, case and status i
       showIcons: true,
       headingStyle: "underline",
       rowStyle: "italic",
-      refreshIntervalMs: 240,
       selectedStyle: { font: "bold-italic", foreground: "#ff0000", background: 4 },
       columns: [{ id: "task", width: 8 }, { id: "message", hidden: true }, { id: "status" }],
       agentIcons: { codex: "icons/codex.png" },
@@ -824,7 +828,6 @@ test("loads user settings and applies margins, spacing, style, case and status i
     }),
   )
   const config = loadConfig(env)
-  assert.equal(config.refreshIntervalMs, 240)
   assert.equal(config.agentIcons.codex, join(target, "icons/codex.png"))
   const dashboard = createDashboard({
     config,
@@ -870,8 +873,6 @@ test("rejects invalid settings and keeps omitted settings at defaults", t => {
     ["{", /config\.json:/],
     ["[]", /JSON object/],
     ['{"rowGap":-1}', /rowGap must be an integer/],
-    ['{"refreshIntervalMs":0}', /refreshIntervalMs must be an integer/],
-    ['{"refreshIntervalMs":2147483648}', /refreshIntervalMs must be an integer/],
     ['{"selectedStyle":"red"}', /selectedStyle must be one of/],
     ['{"selectedStyle":{"foreground":"red"}}', /selectedStyle.foreground must be/],
     ['{"selectedStyle":{"background":256}}', /selectedStyle.background must be/],

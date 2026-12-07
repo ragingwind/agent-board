@@ -1,27 +1,24 @@
-import { RexBoard, projectTasks } from "@agent-board/sdk"
+import { BoardClient } from "@agent-board/sdk"
 import { matchesShortcut, runApp, text, truncate } from "tui"
 
 const columns = [
   { name: "Host", value: row => row.host ?? "—" },
   { name: "Project", value: row => row.session },
-  { name: "Task", value: row => row.title },
-  { name: "Program", value: row => row.program.app ?? "—" },
+  { name: "Task", value: row => row.subtaskTitle ?? row.title },
+  { name: "Program", value: row => row.agent ?? "—" },
   { name: "State", value: row => row.state + (row.reconnecting ? " (reconnecting)" : "") },
 ]
 
-function list(snapshot) {
-  const ownServer = snapshot.hosts ? process.env.REX_SERVER || undefined : undefined
-  return projectTasks(snapshot).filter(
-    task => task.target.blockId !== process.env.REX_BLOCK || task.target.server !== ownServer,
-  )
-}
-
-const board = new RexBoard({ hosts: process.argv.includes("--current-server") ? undefined : "saved" })
+const board = new BoardClient({
+  url: process.env.AGENT_BOARD_URL,
+  primaryOnly: process.argv.includes("--current-server"),
+  origin: { blockId: process.env.REX_BLOCK, clientId: process.env.REX_CLIENT },
+})
 const format = row => columns.map(column => column.value(row)).join("  ")
 const header = columns.map(column => column.name).join("  ")
 
 if (process.argv.includes("--snapshot")) {
-  process.stdout.write([header, ...list(await board.snapshot()).map(format)].join("\n") + "\n")
+  process.stdout.write([header, ...(await board.snapshot()).tasks.map(format)].join("\n") + "\n")
 } else {
   const controller = new AbortController()
   let rows = []
@@ -53,7 +50,7 @@ if (process.argv.includes("--snapshot")) {
       }
       if (matchesShortcut(key, "enter") && key.event === "press" && rows[index]) {
         error = ""
-        void board.open(rows[index].target, controller.signal).catch(cause => {
+        void board.open(rows[index].id, controller.signal).catch(cause => {
           error = cause.message
           app.redraw()
         })
@@ -65,7 +62,7 @@ if (process.argv.includes("--snapshot")) {
   const watching = (async () => {
     for await (const update of board.watch(controller.signal)) {
       connection = update.state === "live" ? "Connected" : `Reconnecting · ${update.error}`
-      if (update.snapshot) rows = list(update.snapshot)
+      if (update.snapshot) rows = update.snapshot.tasks
       if (!rows.some(row => row.id === selected)) selected = rows[0]?.id
       app.redraw()
     }

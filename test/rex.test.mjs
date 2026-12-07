@@ -6,11 +6,12 @@ import { join } from "node:path"
 import { once } from "node:events"
 import test from "node:test"
 import { fileURLToPath } from "node:url"
-import { RexBoard } from "@agent-board/sdk"
-import { until } from "./fixture.mjs"
+import { RexBoard } from "../apps/server/dist/rex/index.js"
+import { startAgentBoard, until } from "./fixture.mjs"
 
 const bundledRex = "/Applications/Rex.app/Contents/Helpers/Rex Server.rex/Contents/MacOS/rex"
 const project = fileURLToPath(new URL("../", import.meta.url))
+const boardBin = join(project, "node_modules", ".bin", "agent-board")
 const localHost = process.platform === "darwin" ? "This Mac" : "Local"
 
 function findRex() {
@@ -140,6 +141,9 @@ test("isolated Rex shows two records in one pane, clears them independently and 
   const config = join(dir, "config")
   mkdirSync(join(config, "agent-board"), { recursive: true })
   writeFileSync(join(config, "agent-board", "config.json"), '{"refreshIntervalMs":150}')
+  const boardUrl = await startAgentBoard(t, { REX_BIN: rex, REX_SERVER: endpoint, XDG_CONFIG_HOME: config }, [
+    "--current-server",
+  ])
   const boardTab = json(
     "window",
     "new",
@@ -151,18 +155,16 @@ test("isolated Rex shows two records in one pane, clears them independently and 
     "--cwd",
     project,
     "--env",
-    "REX_BIN=" + rex,
+    "REX_BIN=missing-rex-for-client-test",
     "--env",
-    "REX_SERVER=" + endpoint,
+    "AGENT_BOARD_URL=" + boardUrl,
     "--env",
     "NO_COLOR=",
     "--env",
     "XDG_CONFIG_HOME=" + config,
     "--shell=none",
     "--",
-    "npm",
-    "start",
-    "--",
+    boardBin,
     "--current-server",
   )
   const dashboardBlock = boardTab.block_ids[0]
@@ -366,6 +368,11 @@ test("the dashboard reads its config file and shows a saved host backed by a sec
     "-c",
     String.raw`printf '\033]7501;state=working:app=codex:msg=${remoteStatusMessage}\033\\'; printf '%s\n' '• Remote reply'; sleep 60`,
   )
+  const boardUrl = await startAgentBoard(t, {
+    REX_BIN: wrapper,
+    REX_SERVER: local.endpoint,
+    XDG_CONFIG_HOME: config,
+  })
   const created = local.json(
     "new",
     "Local project",
@@ -375,15 +382,14 @@ test("the dashboard reads its config file and shows a saved host backed by a sec
     "--cwd",
     project,
     "--env",
-    "REX_BIN=" + wrapper,
+    "REX_BIN=missing-rex-for-client-test",
     "--env",
-    "REX_SERVER=" + local.endpoint,
+    "AGENT_BOARD_URL=" + boardUrl,
     "--env",
     "XDG_CONFIG_HOME=" + config,
     "--shell=none",
     "--",
-    "npm",
-    "start",
+    boardBin,
   )
   const pane = firstBlock(created)
   const capture = () => local.cli("capture", "-b", pane, "--trim")

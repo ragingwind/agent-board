@@ -1,78 +1,43 @@
-export interface RexBoardOptions {
-  rexPath?: string
-  server?: string
-  client?: string
-  hosts?: "saved" | readonly RexHost[]
-  refreshIntervalMs?: number
-  includeConversation?: boolean
-  env?: NodeJS.ProcessEnv
-}
-
-export interface RexHost {
-  server: string
-  label?: string
+export interface Task {
+  id: string
+  title: string
+  subtaskTitle?: string
+  state: string
+  agent?: string
+  message?: string
+  kind?: string
+  progress?: number
+  host: string
+  session: string
+  window: string
+  pane: string
+  owner?: string
+  reconnecting: boolean
 }
 
 export interface HostConnection {
-  server?: string
   label: string
   state: "connecting" | "live" | "reconnecting"
   error?: string
 }
 
-export interface ProgramStatus {
-  id: string
-  state: string
-  app?: string
-  title?: string
-  message?: string
-  kind?: string
-  progress?: number
-  updatedAt: string
-}
-
-export interface Pane {
-  id: string
-  label: string
-  owner?: string
-  recentReply?: string
-  programs: readonly ProgramStatus[]
-}
-
-export interface Window {
-  id: string
-  label: string
-  panes: readonly Pane[]
-}
-
-export interface Session {
-  id: string
-  server?: string
-  host?: string
-  label: string
-  windows: readonly Window[]
-}
-
 export interface BoardSnapshot {
-  sessions: readonly Session[]
+  tasks: readonly Task[]
   hosts?: readonly HostConnection[]
   hostDiscoveryError?: string
 }
 
-export interface RexTarget {
-  server?: string
-  sessionId: string
-  windowId: string
-  blockId: string
-}
-
-export interface PaneChange {
-  server?: string
-  blockId: string
-  statusChanged: boolean
-  ownerChanged: boolean
-}
-
 export type BoardUpdate =
-  | { state: "live"; snapshot: BoardSnapshot; changes: readonly PaneChange[] }
+  | { state: "live"; snapshot: BoardSnapshot; ownerChangedIds: readonly string[] }
   | { state: "reconnecting"; snapshot?: BoardSnapshot; error: string }
+
+export interface BoardOrigin {
+  blockId?: string
+  clientId?: string
+}
+
+export interface BoardClientOptions {
+  url?: string
+  primaryOnly?: boolean
+  origin?: BoardOrigin
+}
