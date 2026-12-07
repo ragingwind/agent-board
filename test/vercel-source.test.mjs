@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import { spawn } from "node:child_process"
 import { once } from "node:events"
-import { mkdtemp, rm } from "node:fs/promises"
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises"
 import { createServer } from "node:http"
 import { createRequire } from "node:module"
 import { tmpdir } from "node:os"
@@ -11,7 +11,7 @@ import { setTimeout as delay } from "node:timers/promises"
 import { fileURLToPath, pathToFileURL } from "node:url"
 import { BoardClient } from "@agent-board/sdk"
 import { createVercelSource } from "../apps/server/dist/sources/vercel.js"
-import { fixture, fixtureSnapshot, until } from "./fixture.mjs"
+import { fixture, fixtureSnapshot, startAgentBoard, until } from "./fixture.mjs"
 
 const require = createRequire(new URL("../apps/server/package.json", import.meta.url))
 const vb = join(dirname(require.resolve("@vercel/board/package.json")), "dist", "cli.mjs")
@@ -141,7 +141,8 @@ test("Vercel lists all pages, replays the initial read race, and recovers after 
         "compatibility",
         Array.from({ length: 53 }, (_, index) => ({ text: `Synthetic task ${index + 1}` })),
       )
-      const terminal = await driver.tasks.claim(other[0].id)
+      const worker = driver.as("build")
+      const terminal = await worker.tasks.claim(other[0].id)
       await terminal.fail("Synthetic failure before the initial list")
 
       const calls = []
@@ -160,7 +161,7 @@ test("Vercel lists all pages, replays the initial read race, and recovers after 
               calls.push({ list: Object.fromEntries(query) })
               const page = await reader.request(path, options)
               if (!claim) {
-                claim = await driver.tasks.claim(target.id)
+                claim = await worker.tasks.claim(target.id)
                 await driver.reply(target.id, "Synthetic reply while reading the first page")
               }
               return page
@@ -181,7 +182,9 @@ test("Vercel lists all pages, replays the initial read race, and recovers after 
       assert.equal(initial.snapshot.tasks.find(task => task.id === target.id)?.state, "ready")
       assert.equal(initial.snapshot.tasks.find(task => task.id === other[0].id)?.state, "failed")
       assert.equal(initial.snapshot.tasks.find(task => task.id === other.at(-1).id)?.title, "Synthetic task 53")
-      assert.deepEqual(calls[0], { cursor: { all: true, last: 1 } })
+      assert.equal(initial.snapshot.tasks.find(task => task.id === other[0].id)?.agent, "build")
+      assert.equal(initial.snapshot.tasks[0].host, "Vercel local")
+      assert.deepEqual(calls[0], { cursor: { all: true, last: 100 } })
       assert.deepEqual(calls[1], { list: { state: "all", limit: "50" } })
       assert.ok(calls[2].list.after)
       assert.deepEqual(
@@ -195,9 +198,14 @@ test("Vercel lists all pages, replays the initial read race, and recovers after 
       const row = update => update.snapshot?.tasks.find(task => task.id === target.id)
       const claimed = await nextUpdate(updates, update => row(update)?.state === "claimed")
       assert.equal(row(claimed).message, "Synthetic reply while reading the first page")
+      assert.equal(row(claimed).agent, "build")
       await claim.complete("Synthetic completion result")
-      const completed = await nextUpdate(updates, update => row(update)?.state === "completed")
+      const completed = await nextUpdate(
+        updates,
+        update => row(update)?.state === "completed" && row(update)?.agent === "build",
+      )
       assert.equal(row(completed).message, "Synthetic completion result")
+      assert.equal(row(completed).agent, "build")
       assert.equal(completed.snapshot.tasks.length, 54)
 
       await server.close()
@@ -222,12 +230,28 @@ test("Vercel lists all pages, replays the initial read race, and recovers after 
       try {
         const defaultUpdate = await nextUpdate(defaultUpdates)
         assert.equal(defaultUpdate.state, "live")
+        assert.equal(row(defaultUpdate).agent, "build")
         assert.equal(row(defaultUpdate).openable, false)
         await assert.rejects(defaultSource.open(target.id, undefined, {}, signal.signal), /unavailable/)
       } finally {
         defaultAbort.abort()
         await defaultUpdates.return()
       }
+
+      const boardConfig = join(environment.XDG_CONFIG_HOME, "agent-board")
+      await mkdir(boardConfig, { recursive: true })
+      await writeFile(
+        join(boardConfig, "config.json"),
+        JSON.stringify({ boardSources: [{ id: "vercel", url: restarted.url }] }),
+      )
+      const url = await startAgentBoard(t, { ...environment, BOARD_URL: "http://127.0.0.1:1" })
+      const combined = new BoardClient({ url, source: "all" })
+      const task = await until(async () => {
+        const snapshot = await combined.snapshot(t.signal)
+        return snapshot.tasks.find(task => task.id === `vercel:${target.id}`)
+      }, "configured Vercel URL to override the environment")
+      assert.equal(task.host, "Vercel local")
+      assert.equal(task.agent, "build")
     })
     .finally(() => rm(directory, { recursive: true, force: true }))
 })

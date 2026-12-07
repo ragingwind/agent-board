@@ -1,13 +1,13 @@
 import { parentPort, workerData } from "node:worker_threads"
 import { board } from "@vercel/board"
-import { watchVercelConnection } from "./vercel.js"
+import { type VercelDisplay, watchVercelConnection } from "./vercel.js"
 
 const port = parentPort
 if (!port) throw new Error("Vercel connection requires a worker port")
 
 try {
-  const threadUrl = typeof workerData === "string" ? workerData : undefined
-  for await (const snapshot of watchVercelConnection(board(), threadUrl, new AbortController().signal)) {
+  const display = workerData as VercelDisplay
+  for await (const snapshot of watchVercelConnection(board({ ensure: false }), display, new AbortController().signal)) {
     port.postMessage(snapshot)
   }
 } catch {

@@ -1,4 +1,4 @@
-import { BoardClient, type BoardClientOptions, type BoardTask, type Task } from "@agent-board/sdk"
+import { BoardClient, type BoardClientOptions, type BoardSourceId, type BoardTask, type Task } from "@agent-board/sdk"
 
 function expectType<T>(_value: T) {}
 
@@ -23,3 +23,6 @@ const vercelTask = (await vercel.snapshot()).tasks[0]
 expectType<BoardTask>(vercelTask)
 // @ts-expect-error Vercel may omit a pane.
 expectType<Task>(vercelTask)
+
+const combined = new BoardClient({ source: "all" })
+expectType<BoardSourceId>((await combined.snapshot()).tasks[0].source)

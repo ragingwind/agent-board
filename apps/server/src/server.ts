@@ -1,6 +1,14 @@
 import { once } from "node:events"
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http"
-import { type BoardOrigin, type BoardTask, type BoardUpdate, defaultBoardPort } from "@agent-board/sdk"
+import {
+  type BoardOrigin,
+  type BoardSourceConnection,
+  type BoardTask,
+  type BoardUpdate,
+  type HostConnection,
+  type SourcedBoardTask,
+  defaultBoardPort,
+} from "@agent-board/sdk"
 import type { BoardSource, SourceScope } from "./source.js"
 
 interface SourceState {
@@ -49,6 +57,7 @@ export async function startBoardServer(sources: readonly BoardSource[], port = d
   const states = new Map<string, SourceState>(
     sources.map(source => [source.info.id, { source, subscribers: new Map() }]),
   )
+  const allSubscribers = new Map<ServerResponse, SourceScope>()
 
   function current(state: SourceState, scope: SourceScope): BoardUpdate<BoardTask> | undefined {
     const scoped = state.source.view?.(scope)
@@ -60,10 +69,41 @@ export async function startBoardServer(sources: readonly BoardSource[], port = d
     return { ...update, snapshot: { ...update.snapshot, source: state.source.info } }
   }
 
-  function send(state: SourceState, response: ServerResponse, scope: SourceScope): void {
-    const update = current(state, scope)
+  function combined(scope: SourceScope, changed?: SourceState): BoardUpdate<SourcedBoardTask> {
+    const tasks: SourcedBoardTask[] = []
+    const connections: BoardSourceConnection[] = []
+    const hosts: HostConnection[] = []
+    const ownerChangedIds: string[] = []
+    let hostDiscoveryError: string | undefined
+    for (const state of states.values()) {
+      const id = state.source.info.id
+      const update = current(state, id === "rex" ? scope : {})
+      const reconnecting = update?.state === "reconnecting"
+      connections.push({
+        ...state.source.info,
+        state: update?.state ?? "connecting",
+        error: reconnecting ? update.error : undefined,
+      })
+      hostDiscoveryError ??= update?.snapshot?.hostDiscoveryError
+      hosts.push(...(update?.snapshot?.hosts ?? []))
+      for (const task of update?.snapshot?.tasks ?? []) {
+        tasks.push({ ...task, id: `${id}:${task.id}`, source: id, reconnecting: reconnecting || task.reconnecting })
+      }
+      if (state === changed && update?.state === "live") {
+        ownerChangedIds.push(...update.ownerChangedIds.map(taskId => `${id}:${taskId}`))
+      }
+    }
+    return { state: "live", snapshot: { tasks, sources: connections, hosts, hostDiscoveryError }, ownerChangedIds }
+  }
+
+  function send(response: ServerResponse, update: BoardUpdate<BoardTask> | undefined): void {
     if (response.writableLength > 1024 * 1024) response.destroy()
     else if (update) response.write(`data: ${JSON.stringify(update)}\n\n`)
+  }
+
+  function publish(state: SourceState): void {
+    for (const [response, scope] of state.subscribers) send(response, current(state, scope))
+    for (const [response, scope] of allSubscribers) send(response, combined(scope, state))
   }
 
   const server = createServer(async (request, response) => {
@@ -75,24 +115,25 @@ export async function startBoardServer(sources: readonly BoardSource[], port = d
       }
       const id = url.searchParams.get("source") ?? "rex"
       const state = states.get(id)
-      if (!state) {
+      if (id !== "all" && !state) {
         json(response, 404, { error: `Board source ${JSON.stringify(id)} is not configured` })
         return
       }
-      const scope = id === "rex" ? scopeOf(url) : {}
+      const scope = id === "rex" || id === "all" ? scopeOf(url) : {}
       if (request.method === "GET" && url.pathname === "/v1/tasks") {
-        const view = current(state, scope)
+        const view = state ? current(state, scope) : combined(scope)
         if (view?.snapshot) json(response, 200, view.snapshot)
         else
           json(response, 503, {
-            error: view?.state === "reconnecting" ? view.error : `Waiting for ${state.source.info.label} data`,
+            error: view?.state === "reconnecting" ? view.error : `Waiting for ${state?.source.info.label} data`,
           })
       } else if (request.method === "GET" && url.pathname === "/v1/events") {
         response.writeHead(200, { "Content-Type": "text/event-stream", "Cache-Control": "no-store" })
         response.flushHeaders()
-        state.subscribers.set(response, scope)
-        response.once("close", () => state.subscribers.delete(response))
-        send(state, response, scope)
+        const subscribers = state?.subscribers ?? allSubscribers
+        subscribers.set(response, scope)
+        response.once("close", () => subscribers.delete(response))
+        send(response, state ? current(state, scope) : combined(scope))
       } else if (request.method === "POST" && url.pathname === "/v1/open") {
         if (request.headers["content-type"]?.split(";")[0] !== "application/json") {
           json(response, 415, { error: "Expected application/json" })
@@ -105,24 +146,28 @@ export async function startBoardServer(sources: readonly BoardSource[], port = d
           if (!response.destroyed) json(response, 400, { error: (error as Error).message })
           return
         }
-        const task = current(state, { primaryOnly: scope.primaryOnly })?.snapshot?.tasks.find(
-          task => task.id === payload.taskId,
-        )
-        if (!task) {
+        const separator = payload.taskId.indexOf(":")
+        const target = state ?? (separator > 0 ? states.get(payload.taskId.slice(0, separator)) : undefined)
+        const taskId = state ? payload.taskId : payload.taskId.slice(separator + 1)
+        const targetScope = target?.source.info.id === "rex" ? scope : {}
+        const task =
+          target &&
+          current(target, { primaryOnly: targetScope.primaryOnly })?.snapshot?.tasks.find(task => task.id === taskId)
+        if (!target || !task) {
           json(response, 404, { error: "Task is no longer available" })
           return
         }
-        if (task.openable === false || !state.source.open) {
+        if (task.openable === false || !target.source.open) {
           json(response, 409, { error: "This task has no open target" })
           return
         }
         const disconnected = new AbortController()
         response.once("close", () => disconnected.abort())
         try {
-          const action = await state.source.open(
-            payload.taskId,
-            id === "rex" ? payload.origin : undefined,
-            scope,
+          const action = await target.source.open(
+            taskId,
+            target.source.info.id === "rex" ? payload.origin : undefined,
+            targetScope,
             AbortSignal.any([controller.signal, disconnected.signal]),
           )
           if (action) json(response, 200, action)
@@ -145,6 +190,7 @@ export async function startBoardServer(sources: readonly BoardSource[], port = d
   if (!address || typeof address === "string") throw new Error("Agent Board server has no TCP address")
 
   const heartbeat = setInterval(() => {
+    for (const response of allSubscribers.keys()) response.write(": keepalive\n\n")
     for (const state of states.values()) {
       for (const response of state.subscribers.keys()) response.write(": keepalive\n\n")
     }
@@ -152,13 +198,14 @@ export async function startBoardServer(sources: readonly BoardSource[], port = d
   const updates = [...states.values()].map(async state => {
     try {
       for await (const update of state.source.watch(controller.signal)) {
-        state.update = update
-        for (const [response, scope] of state.subscribers) send(state, response, scope)
+        state.update =
+          update.state === "reconnecting" && !update.snapshot ? { ...update, snapshot: state.update?.snapshot } : update
+        publish(state)
       }
     } catch (error) {
       if (!controller.signal.aborted) {
         state.update = { state: "reconnecting", snapshot: state.update?.snapshot, error: (error as Error).message }
-        for (const [response, scope] of state.subscribers) send(state, response, scope)
+        publish(state)
       }
     }
   })

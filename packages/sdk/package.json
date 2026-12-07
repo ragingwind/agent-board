@@ -7,12 +7,18 @@
     "node": ">=24"
   },
   "files": [
+    "dist/config.js",
+    "dist/config.d.ts",
     "dist/index.js",
     "dist/index.d.ts",
     "dist/types.js",
     "dist/types.d.ts"
   ],
   "exports": {
+    "./config": {
+      "types": "./dist/config.d.ts",
+      "import": "./dist/config.js"
+    },
     ".": {
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"

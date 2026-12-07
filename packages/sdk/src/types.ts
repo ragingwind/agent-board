@@ -1,4 +1,5 @@
 export type BoardSourceId = "rex" | "vercel" | "herdr"
+export type BoardView = BoardSourceId | "all"
 
 export interface BoardState {
   id: string
@@ -15,6 +16,7 @@ export type BoardOpenAction = { kind: "url"; url: string }
 
 export interface BoardTask {
   id: string
+  source?: BoardSourceId
   title: string
   subtaskTitle?: string
   state: string
@@ -31,6 +33,10 @@ export interface BoardTask {
   reconnecting: boolean
 }
 
+export interface SourcedBoardTask extends BoardTask {
+  source: BoardSourceId
+}
+
 export interface Task extends BoardTask {
   host: string
   session: string
@@ -44,9 +50,15 @@ export interface HostConnection {
   error?: string
 }
 
+export interface BoardSourceConnection extends BoardSourceInfo {
+  state: HostConnection["state"]
+  error?: string
+}
+
 export interface BoardSnapshot<Row extends BoardTask = Task> {
   tasks: readonly Row[]
   source?: BoardSourceInfo
+  sources?: readonly BoardSourceConnection[]
   hosts?: readonly HostConnection[]
   hostDiscoveryError?: string
 }
@@ -60,7 +72,7 @@ export interface BoardOrigin {
   clientId?: string
 }
 
-export interface BoardClientOptions<Source extends BoardSourceId = "rex"> {
+export interface BoardClientOptions<Source extends BoardView = "rex"> {
   url?: string
   source?: Source
   primaryOnly?: boolean

@@ -3,10 +3,11 @@ import type {
   BoardClientOptions,
   BoardOpenAction,
   BoardSnapshot,
-  BoardSourceId,
   BoardSourceInfo,
   BoardTask,
   BoardUpdate,
+  BoardView,
+  SourcedBoardTask,
   Task,
 } from "./types.js"
 
@@ -15,12 +16,15 @@ export type {
   BoardOpenAction,
   BoardOrigin,
   BoardSnapshot,
+  BoardSourceConnection,
   BoardSourceId,
   BoardSourceInfo,
   BoardState,
   BoardTask,
   BoardUpdate,
+  BoardView,
   HostConnection,
+  SourcedBoardTask,
   Task,
 } from "./types.js"
 
@@ -32,7 +36,11 @@ async function checkResponse(response: Response): Promise<Response> {
   throw new Error(typeof body?.error === "string" ? body.error : `Agent Board server returned HTTP ${response.status}`)
 }
 
-type TaskFor<Source extends BoardSourceId> = Source extends "rex" ? Task : BoardTask
+type TaskFor<Source extends BoardView> = Source extends "rex"
+  ? Task
+  : Source extends "all"
+    ? SourcedBoardTask
+    : BoardTask
 
 async function* readEvents<Row extends BoardTask>(
   response: Response,
@@ -58,7 +66,7 @@ async function* readEvents<Row extends BoardTask>(
   }
 }
 
-export class BoardClient<Source extends BoardSourceId = "rex"> {
+export class BoardClient<Source extends BoardView = "rex"> {
   private readonly url: URL
 
   constructor(private readonly options: BoardClientOptions<Source> = {}) {
@@ -68,10 +76,14 @@ export class BoardClient<Source extends BoardSourceId = "rex"> {
     }
   }
 
+  private get supportsRexScope(): boolean {
+    return !this.options.source || this.options.source === "rex" || this.options.source === "all"
+  }
+
   private endpoint(path: string): URL {
     const url = new URL(path, this.url)
     if (this.options.source) url.searchParams.set("source", this.options.source)
-    if (!this.options.source || this.options.source === "rex") {
+    if (this.supportsRexScope) {
       if (this.options.primaryOnly) url.searchParams.set("scope", "primary")
       if (this.options.origin?.blockId) url.searchParams.set("originBlock", this.options.origin.blockId)
     }
@@ -122,7 +134,7 @@ export class BoardClient<Source extends BoardSourceId = "rex"> {
   }
 
   async openAction(taskId: string, signal?: AbortSignal): Promise<BoardOpenAction | undefined> {
-    const origin = !this.options.source || this.options.source === "rex" ? this.options.origin : undefined
+    const origin = this.supportsRexScope ? this.options.origin : undefined
     const response = await checkResponse(
       await fetch(this.endpoint("/v1/open"), {
         method: "POST",

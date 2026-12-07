@@ -2,12 +2,24 @@ import { on } from "node:events"
 import { setTimeout as delay } from "node:timers/promises"
 import { Worker } from "node:worker_threads"
 import type { BoardSnapshot, BoardTask } from "@agent-board/sdk"
-import type { Board, TasksPage, ThreadSummaryView } from "@vercel/board"
+import type { Board, BoardEventView, TasksPage, ThreadSummaryView } from "@vercel/board"
 import type { BoardSource } from "../source.js"
 
 type VercelClient = Pick<Board, "request" | "poll" | "events">
+export interface VercelDisplay {
+  threadUrl?: string
+  host: string
+}
+
+interface Settlement {
+  state: "completed" | "failed"
+  epoch: number
+  profile: string | null
+}
 
 const pageSize = 50
+const historySize = 100
+const settlementLimit = 1_000
 const readTimeoutMs = 10_000
 const retryDelayMs = 1_000
 const connectionError = "Unable to read Vercel Board. Check its server connection and credentials."
@@ -37,19 +49,45 @@ function threadLink(pattern: string | undefined, id: string): string | undefined
   if (sample && link?.origin === sample.origin) return link.href
 }
 
-function toTask({ message, last }: ThreadSummaryView, openable: boolean): BoardTask | undefined {
+function hostLabel(boardUrl: string | undefined): string {
+  if (!boardUrl?.trim()) return "Vercel team"
+  const host = httpUrl(boardUrl)?.hostname
+  return host === "localhost" || host === "[::1]" || /^127\.\d+\.\d+\.\d+$/.test(host ?? "")
+    ? "Vercel local"
+    : "Vercel remote"
+}
+
+function rememberSettlement(settlements: Map<string, Settlement>, event: BoardEventView): void {
+  if (event.type !== "task.completed" && event.type !== "task.failed") return
+  const { id, epoch, by } = event.payload
+  settlements.delete(id)
+  settlements.set(id, { state: event.type === "task.completed" ? "completed" : "failed", epoch, profile: by.profile })
+  if (settlements.size > settlementLimit) {
+    const oldest = settlements.keys().next()
+    if (!oldest.done) settlements.delete(oldest.value)
+  }
+}
+
+function toTask(
+  { message, last }: ThreadSummaryView,
+  display: VercelDisplay,
+  settlement?: Settlement,
+): BoardTask | undefined {
   const task = message.task
   if (!task) return
   const activity =
     task.result || task.blocked?.reason || task.reason || (last?.id !== message.id ? last?.text : undefined)
+  const assigned = task.claim?.actor ?? task.for
+  const worker = settlement?.epoch === task.epoch && settlement.state === task.state ? settlement.profile : undefined
   return {
     id: message.id,
     title: message.text.trim().split(/\r?\n/, 1)[0] || message.id,
     state: task.state,
-    agent: task.claim?.actor ?? task.for ?? undefined,
+    agent: assigned ? assigned.slice(assigned.lastIndexOf("+") + 1) : (worker ?? undefined),
     message: activity?.trim() || undefined,
     owner: task.owner,
-    openable,
+    host: display.host,
+    openable: threadLink(display.threadUrl, message.id) !== undefined,
     reconnecting: false,
   }
 }
@@ -69,7 +107,12 @@ async function bounded<T>(parent: AbortSignal, read: (signal: AbortSignal) => Pr
   }
 }
 
-async function readTasks(client: VercelClient, pattern: string | undefined, signal: AbortSignal) {
+async function readTasks(
+  client: VercelClient,
+  display: VercelDisplay,
+  settlements: ReadonlyMap<string, Settlement>,
+  signal: AbortSignal,
+): Promise<BoardSnapshot<BoardTask>> {
   const tasks = new Map<string, BoardTask>()
   const seen = new Set<string>()
   let after: string | undefined
@@ -84,8 +127,7 @@ async function readTasks(client: VercelClient, pattern: string | undefined, sign
     })
     if (!Array.isArray(page.tasks) || typeof page.cursor !== "string") throw new Error(connectionError)
     for (const thread of page.tasks) {
-      const url = threadLink(pattern, thread.message.id)
-      const task = toTask(thread, url !== undefined)
+      const task = toTask(thread, display, settlements.get(thread.message.id))
       if (!task) continue
       tasks.set(task.id, task)
     }
@@ -93,10 +135,16 @@ async function readTasks(client: VercelClient, pattern: string | undefined, sign
     seen.add(page.cursor)
     after = page.cursor
   }
-  return { tasks: [...tasks.values()], source: info }
+  return { tasks: [...tasks.values()], source: info, hosts: [{ label: display.host, state: "live" }] }
 }
 
-function watchEvents(client: VercelClient, after: string, signal: AbortSignal, stop: AbortController) {
+function watchEvents(
+  client: VercelClient,
+  after: string,
+  settlements: Map<string, Settlement>,
+  signal: AbortSignal,
+  stop: AbortController,
+) {
   let wake: (() => void) | undefined
   let pending = false
   const notify = () => {
@@ -106,7 +154,7 @@ function watchEvents(client: VercelClient, after: string, signal: AbortSignal, s
   signal.addEventListener("abort", notify, { once: true })
   const change = async () => {
     try {
-      for await (const _event of client.events(
+      for await (const event of client.events(
         { all: true, after },
         {
           signal,
@@ -115,6 +163,7 @@ function watchEvents(client: VercelClient, after: string, signal: AbortSignal, s
           },
         },
       )) {
+        rememberSettlement(settlements, event)
         notify()
       }
     } catch {
@@ -137,18 +186,22 @@ function watchEvents(client: VercelClient, after: string, signal: AbortSignal, s
 
 export async function* watchVercelConnection(
   client: VercelClient,
-  threadUrl: string | undefined,
+  display: VercelDisplay,
   signal: AbortSignal,
 ): AsyncGenerator<BoardSnapshot<BoardTask>> {
   const connected = new AbortController()
   const connection = AbortSignal.any([signal, connected.signal])
   try {
     // Capture the event cursor before reading so changes during pagination can be replayed.
-    const { cursor } = await bounded(connection, signal => client.poll({ all: true, last: 1 }, signal))
+    const { cursor, events } = await bounded(connection, signal =>
+      client.poll({ all: true, last: historySize }, signal),
+    )
     if (typeof cursor !== "string") throw new Error(connectionError)
-    const nextEvent = watchEvents(client, cursor, connection, connected)
+    const settlements = new Map<string, Settlement>()
+    for (const event of events ?? []) rememberSettlement(settlements, event)
+    const nextEvent = watchEvents(client, cursor, settlements, connection, connected)
     while (!connection.aborted) {
-      const snapshot = await readTasks(client, threadUrl, connection)
+      const snapshot = await readTasks(client, display, settlements, connection)
       connection.throwIfAborted()
       yield snapshot
       await nextEvent()
@@ -159,9 +212,12 @@ export async function* watchVercelConnection(
   }
 }
 
-async function* watchWorker(threadUrl: string | undefined, signal: AbortSignal) {
+async function* watchWorker(display: VercelDisplay, boardUrl: string | undefined, signal: AbortSignal) {
   // The SDK's credential discovery can issue requests outside the operation's AbortSignal.
-  const worker = new Worker(new URL("./vercel-worker.js", import.meta.url), { workerData: threadUrl })
+  const worker = new Worker(new URL("./vercel-worker.js", import.meta.url), {
+    env: { ...process.env, BOARD_URL: boardUrl ?? "" },
+    workerData: display,
+  })
   try {
     for await (const [snapshot] of on(worker, "message", { signal, close: ["exit"] })) {
       if (snapshot === null) break
@@ -174,11 +230,14 @@ async function* watchWorker(threadUrl: string | undefined, signal: AbortSignal) 
 
 export function createVercelSource({
   threadUrl,
+  boardUrl = process.env.BOARD_URL,
   createClient,
 }: {
   threadUrl?: string
+  boardUrl?: string
   createClient?: () => VercelClient
 } = {}): BoardSource {
+  const display = { host: hostLabel(boardUrl), threadUrl }
   let openable = new Set<string>()
 
   return {
@@ -189,8 +248,8 @@ export function createVercelSource({
       while (!signal.aborted) {
         try {
           const snapshots = createClient
-            ? watchVercelConnection(createClient(), threadUrl, signal)
-            : watchWorker(threadUrl, signal)
+            ? watchVercelConnection(createClient(), display, signal)
+            : watchWorker(display, boardUrl, signal)
           for await (const current of snapshots) {
             const changed = reconnecting || JSON.stringify(snapshot) !== JSON.stringify(current)
             openable = new Set(current.tasks.filter(task => task.openable).map(task => task.id))
@@ -207,6 +266,7 @@ export function createVercelSource({
           const stale = snapshot && {
             ...snapshot,
             tasks: snapshot.tasks.map(task => ({ ...task, reconnecting: true })),
+            hosts: [{ label: display.host, state: "reconnecting" as const, error: connectionError }],
           }
           yield { state: "reconnecting", snapshot: stale, error: connectionError }
         }

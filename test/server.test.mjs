@@ -190,18 +190,27 @@ test("source scope isolates identical task IDs across snapshots, SSE and open re
       primaryOnly: true,
       origin: { blockId: "block:rex" },
     })
+    const combined = new BoardClient({ url: service.url, source: "all", origin: { blockId: "block:rex" } })
     assert.deepEqual(
       (await rex.sources()).map(item => item.id),
       ["rex", "vercel"],
     )
     assert.equal((await rex.snapshot()).tasks[0].state, "working")
     assert.equal((await vercel.snapshot()).tasks[0].state, "claimed")
-    const streams = [rex.watch(controller.signal), vercel.watch(controller.signal)]
+    const streams = [rex.watch(controller.signal), vercel.watch(controller.signal), combined.watch(controller.signal)]
     try {
       const updates = await Promise.all(streams.map(stream => stream.next()))
       assert.deepEqual(
-        updates.map(update => update.value.snapshot.source.id),
+        updates.slice(0, 2).map(update => update.value.snapshot.source.id),
         ["rex", "vercel"],
+      )
+      assert.deepEqual(updates[2].value.snapshot, await combined.snapshot())
+      assert.deepEqual(
+        updates[2].value.snapshot.tasks.map(task => [task.id, task.source]),
+        [
+          ["rex:same", "rex"],
+          ["vercel:same", "vercel"],
+        ],
       )
     } finally {
       controller.abort()
@@ -224,15 +233,74 @@ test("source scope isolates identical task IDs across snapshots, SSE and open re
     await unknownOpen.json()
     assert.equal(calls.length, 0)
     assert.equal((await post("/v1/open")).status, 204)
+    assert.equal((await post("/v1/open?source=all")).status, 404)
     assert.deepEqual(await vercel.openAction("same"), { kind: "url", url: "https://example.test/thread" })
+    assert.equal(await combined.openAction("rex:same"), undefined)
+    assert.deepEqual(await combined.openAction("vercel:same"), { kind: "url", url: "https://example.test/thread" })
     assert.deepEqual(
-      calls.map(call => call.id),
-      ["rex", "vercel"],
+      calls.map(call => [call.id, call.taskId, call.origin?.blockId]),
+      [
+        ["rex", "same", undefined],
+        ["vercel", "same", undefined],
+        ["rex", "same", "block:rex"],
+        ["vercel", "same", undefined],
+      ],
     )
     assert.equal(calls[1].origin, undefined)
     assert.deepEqual(calls[1].scope, {})
   } finally {
     controller.abort()
+    await service.close()
+  }
+})
+
+test("the combined stream retains stale rows while healthy sources keep updating", { timeout: 10_000 }, async t => {
+  const failed = Promise.withResolvers()
+  const changed = Promise.withResolvers()
+  function source(id, gate) {
+    const update = state => ({
+      state: "live",
+      snapshot: { tasks: [{ id: "same", title: id, state, reconnecting: false }] },
+      ownerChangedIds: state === "working" ? ["same"] : [],
+    })
+    return {
+      info: { id, label: id, states: [{ id: "idle" }, { id: "working" }] },
+      async *watch() {
+        yield update("idle")
+        await gate
+        if (id === "vercel") yield { state: "reconnecting", error: "Offline" }
+        else yield update("working")
+      },
+    }
+  }
+  const service = await startBoardServer([source("rex", changed.promise), source("vercel", failed.promise)], 0)
+  const client = new BoardClient({ url: service.url, source: "all" })
+  const watch = client.watch(t.signal)
+  try {
+    assert.equal((await watch.next()).value.snapshot.tasks.length, 2)
+    failed.resolve()
+    const outage = (await watch.next()).value
+    assert.equal(outage.state, "live")
+    assert.deepEqual(
+      outage.snapshot.tasks.map(task => task.reconnecting),
+      [false, true],
+    )
+    assert.deepEqual(
+      outage.snapshot.sources.map(source => source.state),
+      ["live", "reconnecting"],
+    )
+    changed.resolve()
+    const live = (await watch.next()).value
+    assert.equal(live.snapshot.tasks[0].state, "working")
+    assert.deepEqual(live.ownerChangedIds, ["rex:same"])
+    assert.deepEqual(
+      live.snapshot.tasks.map(task => task.reconnecting),
+      [false, true],
+    )
+  } finally {
+    failed.resolve()
+    changed.resolve()
+    await watch.return()
     await service.close()
   }
 })
