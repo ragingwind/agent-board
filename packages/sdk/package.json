@@ -7,6 +7,7 @@
     "node": ">=24"
   },
   "files": [
+    "config.schema.json",
     "dist/config.js",
     "dist/config.d.ts",
     "dist/index.js",
@@ -15,6 +16,7 @@
     "dist/types.d.ts"
   ],
   "exports": {
+    "./config.schema.json": "./config.schema.json",
     "./config": {
       "types": "./dist/config.d.ts",
       "import": "./dist/config.js"

@@ -4,6 +4,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
 import test from "node:test"
+import { readBoardSettings } from "@agent-board/sdk/config"
 import { createTestApp, widthOf } from "tui"
 import { defaultConfig, loadConfig } from "../apps/tui/dist/config.js"
 import { createBoardProjection } from "../apps/server/dist/projection.js"
@@ -1004,22 +1005,27 @@ test("loads user settings and applies margins, spacing, style, case and status i
   writeFileSync(
     path,
     JSON.stringify({
-      marginX: 2,
-      marginY: 1,
-      rowGap: 1,
-      columnGap: 5,
-      labelCase: "upper",
-      showIcons: true,
-      headingStyle: "underline",
-      rowStyle: "italic",
-      selectedStyle: { font: "bold-italic", foreground: "#ff0000", background: 4 },
-      columns: [{ id: "task", width: 8 }, { id: "message", hidden: true }, { id: "status" }],
-      agentIcons: { codex: "icons/codex.png" },
-      hostAliases: { "test-builder": "builder" },
-      statusIcons: { working: "⚙️" },
+      $schema: import.meta.resolve("@agent-board/sdk/config.schema.json"),
+      board: { refreshIntervalMs: 2000 },
+      layout: {
+        marginX: 2,
+        marginY: 1,
+        rowGap: 1,
+        columnGap: 5,
+        labelCase: "upper",
+        showIcons: true,
+        headingStyle: "underline",
+        rowStyle: "italic",
+        selectedStyle: { font: "bold-italic", foreground: "#ff0000", background: 4 },
+        columns: [{ id: "task", width: 8 }, { id: "message", hidden: true }, { id: "status" }],
+        agentIcons: { codex: "icons/codex.png" },
+        hostAliases: { "test-builder": "builder" },
+        statusIcons: { working: "⚙️" },
+      },
     }),
   )
   const config = loadConfig(env)
+  assert.equal(readBoardSettings(env).settings.refreshIntervalMs, 2000)
   assert.equal(config.agentIcons.codex, join(target, "icons/codex.png"))
   assert.equal(config.hostAliases["test-builder"], "builder")
   const dashboard = createDashboard({
@@ -1064,6 +1070,9 @@ test("rejects invalid settings and keeps omitted settings at defaults", t => {
   for (const [input, message] of [
     ["{", /config\.json:/],
     ["[]", /JSON object/],
+    ['{"layout":[]}', /layout must be an object/],
+    ['{"board":false}', /board must be an object/],
+    ['{"$schema":""}', /\$schema must be a nonempty string/],
     ['{"rowGap":-1}', /rowGap must be an integer/],
     ['{"selectedStyle":"red"}', /selectedStyle must be one of/],
     ['{"selectedStyle":{"foreground":"red"}}', /selectedStyle.foreground must be/],

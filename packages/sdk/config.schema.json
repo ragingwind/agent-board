@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Agent Board configuration",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "$schema": {
+      "type": "string",
+      "pattern": "\\S",
+      "description": "Schema URI or path used by JSON editors."
+    },
+    "layout": {
+      "type": "object",
+      "description": "Presentation settings for a dashboard client.",
+      "default": {}
+    },
+    "board": {
+      "type": "object",
+      "description": "Settings for the Agent Board server.",
+      "default": {}
+    }
+  }
+}

@@ -12,6 +12,12 @@ export function configRoot(env: NodeJS.ProcessEnv = process.env): string {
   return env.XDG_CONFIG_HOME && isAbsolute(env.XDG_CONFIG_HOME) ? env.XDG_CONFIG_HOME : join(homedir(), ".config")
 }
 
+function section(value: unknown, name: string): Record<string, unknown> | undefined {
+  if (value === undefined) return undefined
+  if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error(`${name} must be an object`)
+  return value as Record<string, unknown>
+}
+
 export function readBoardSettings(env: NodeJS.ProcessEnv = process.env) {
   const root = configRoot(env)
   const primary = join(root, "agent-board", "config.json")
@@ -19,7 +25,11 @@ export function readBoardSettings(env: NodeJS.ProcessEnv = process.env) {
     try {
       const data: unknown = JSON.parse(readFileSync(path, "utf8"))
       if (!data || typeof data !== "object" || Array.isArray(data)) throw new Error("Expected a JSON object")
-      return { path, settings: data as Record<string, unknown> }
+      const { $schema, layout, board, ...flat } = data as Record<string, unknown>
+      if ($schema !== undefined && (typeof $schema !== "string" || !$schema.trim())) {
+        throw new Error("$schema must be a nonempty string")
+      }
+      return { path, settings: { ...flat, ...section(layout, "layout"), ...section(board, "board") } }
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
         throw new Error(`${path}: ${(error as Error).message}`, { cause: error })

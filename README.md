@@ -50,7 +50,19 @@ Age는 Rex가 마지막으로 상태를 보고한 시각 또는 Agent Board가 H
 
 ## 화면 설정
 
-`~/.config/agent-board/config.json`에 바꿀 항목을 적습니다. 절대 경로의 `XDG_CONFIG_HOME`을 쓰면 그 아래의 `agent-board/config.json`을 읽습니다. 새 파일이 없으면 기존 `rex-board/config.json`을 읽습니다. 화면 설정은 클라이언트를 다시 실행하면 적용됩니다. 생략한 항목은 아래 기본값을 사용합니다.
+`~/.config/agent-board/config.json`에 바꿀 항목을 적습니다. 절대 경로의 `XDG_CONFIG_HOME`을 쓰면 그 아래의 `agent-board/config.json`을 읽습니다. 새 파일이 없으면 기존 `rex-board/config.json`을 읽습니다. 화면 설정은 클라이언트를 다시 실행하면 적용됩니다.
+
+SDK에서 제공하는 [설정 스키마](packages/sdk/config.schema.json)는 최상위의 `layout`과 `board` 구조를 정의합니다. 편집기에서 쓰려면 `$schema`에 체크아웃의 실제 파일 URI를 지정합니다. SDK 패키지에서는 `@agent-board/sdk/config.schema.json`으로도 참조할 수 있습니다.
+
+```json
+{
+  "$schema": "file:///path/to/rex-board/packages/sdk/config.schema.json",
+  "layout": {},
+  "board": {}
+}
+```
+
+기존 평면형 설정도 지원합니다. 아래는 현재 옵션을 보여주는 평면형 예시입니다. 생략한 항목은 기본값을 사용합니다.
 
 ```json
 {
