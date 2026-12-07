@@ -25,7 +25,7 @@ const columnLabels: Record<ColumnId, string> = {
   status: "Status", task: "Task", message: "Message", location: "Host",
 }
 const flexibleColumnWeights: Partial<Record<ColumnId, number>> = { task: 2, message: 3 }
-const maxHostWidth = 15
+const maxHostWidth = 20
 const workingIcons = ["○", "◎", "◉", "●"] as const
 const workingIconStepMs = 250
 
@@ -273,7 +273,8 @@ export function createDashboard(options: DashboardOptions) {
     for (const state of counts.keys()) {
       statusWidth = Math.max(statusWidth, Math.min(Math.floor(tableWidth / 3), widthOf(statusText(state, config))))
     }
-    const defaultWidths: Partial<Record<ColumnId, number>> = { status: statusWidth, location: maxHostWidth }
+    const hostWidth = Math.min(maxHostWidth, Math.max(widthOf(columnLabels.location), Math.floor(tableWidth / 4)))
+    const defaultWidths: Partial<Record<ColumnId, number>> = { status: statusWidth, location: hostWidth }
     const columnSizes = visibleColumns.map(column => {
       const width = column.width ?? defaultWidths[column.id]
       const weight = width === undefined ? flexibleColumnWeights[column.id] ?? 0 : 0
@@ -284,8 +285,11 @@ export function createDashboard(options: DashboardOptions) {
     const drawTableLine = (y: number, values: string[], style: StyleInput) => {
       let x = left + 2
       values.forEach((value, index) => {
-        drawLine(frame, x, top + y, widths[index], value, style)
-        x += widths[index] + gap
+        const width = widths[index]
+        const cell = truncate(plain(value), width)
+        const padding = visibleColumns[index].id === "location" ? width - widthOf(cell) : 0
+        text(frame, x + padding, top + y, cell, style)
+        x += width + gap
       })
     }
 

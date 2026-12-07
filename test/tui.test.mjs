@@ -165,7 +165,9 @@ test("opens the selected task's details on the right and closes them with d or E
   second.programs[0].app = "claude-code"
   dashboard.update({ state: "live", snapshot: data, changes: [] })
   let screen = app.screen().join("\n")
-  assert.match(screen, /test-builder-l…$/m)
+  assert.match(screen, /test-builder-longna…$/m)
+  assert.equal(app.screen()[2].indexOf("Host"), 106)
+  assert.equal(app.screen()[3].indexOf("test-builder-longna…"), 90)
   assert.doesNotMatch(screen, /test-builder-longname|Agent|Owner|codex|claude-code/)
 
   app.press("d")
@@ -276,6 +278,7 @@ test("keeps every column in view and truncates long task names without moving an
 
   const priorHeader = screen[2]
   const priorMessageColumn = screen[4].indexOf("Child message")
+  assert.equal(priorMessageColumn, messageColumn)
   const longTitle = structuredClone(data)
   longTitle.sessions[0].windows[0].panes[0].programs[0].title = `東京 ${"/tmp/build/scratchpad ".repeat(30)}`
   dashboard.update({ state: "live", snapshot: longTitle, changes: [] })
@@ -378,7 +381,7 @@ test("uses verbatim Rex states and matching counts in filters and rows, includin
   app.resize(46, 14)
   assert.match(app.screen()[0], /^All 7 idle 1 working 2 blocked 1\s+7 tasks$/)
   assert.equal(app.screen()[1], "done 1 error 1 [waiting-review 1]")
-  assert.match(app.screen()[4], /waiting-review\s+Fut…/)
+  assert.match(app.screen()[4], /waiting-review\s+Futu…/)
   app.press("right")
   assert.match(app.screen()[0], /^\[All 7\] idle 1 working 2 blocked 1\s+7 tasks$/)
 })
