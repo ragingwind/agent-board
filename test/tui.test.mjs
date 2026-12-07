@@ -924,6 +924,39 @@ test("fuzzy search edits the bottom prompt and combines with status shortcuts", 
   assert.doesNotMatch(app.screen().join("\n"), /Write docs/)
 })
 
+test("each fuzzy search term must match within one task field", () => {
+  const dashboard = createView({
+    async open() {},
+    redraw: () => app.frame.redraw(),
+    quit() {},
+  })
+  const app = createTestApp({ view: dashboard.view, keys: dashboard.keys, columns: 120, rows: 15 })
+  dashboard.update({
+    state: "live",
+    snapshot: {
+      tasks: [
+        { id: "split", title: "Forecast", state: "idle", message: "Manual update" },
+        { id: "title", title: "Foreman", state: "working", message: "Waiting on approvals" },
+        { id: "message", title: "Review docs", state: "done", message: "Foreman reported success" },
+      ],
+    },
+    ownerChangedIds: [],
+  })
+
+  app.press("/")
+  app.input("frmn")
+  assert.match(app.screen()[0], /\[all\(a\) 2\]/)
+  const matches = app.screen().slice(2, 4).join("\n")
+  assert.match(matches, /working\s+Foreman/)
+  assert.match(matches, /done\s+Review docs/)
+  assert.doesNotMatch(app.screen().join("\n"), /Forecast/)
+
+  app.press("ctrl+u")
+  app.input("wrkng apprv")
+  assert.match(app.screen()[0], /\[all\(a\) 1\]/)
+  assert.match(app.screen()[2], /working\s+Foreman/)
+})
+
 test("search keeps Kitty keys split between terminal reads and accepts a standalone Escape", t => {
   t.mock.timers.enable({ apis: ["setTimeout"] })
   const dashboard = createDashboard({

@@ -430,17 +430,15 @@ export function createDashboard(options: DashboardOptions) {
         : rows.filter(row => {
             const { task } = row
             const host = sourceText(task)
-            const data = searchText(
-              [
-                task.title,
-                task.state,
-                task.agent,
-                host,
-                aliases.get(plain(host).trim()),
-                messageText(row, config),
-              ].join(" "),
-            )
-            return terms.every(term => containsSubsequence(data, term))
+            const fields = [
+              task.title,
+              task.state,
+              task.agent,
+              host,
+              aliases.get(plain(host).trim()),
+              messageText(row, config),
+            ].map(field => searchText(field ?? ""))
+            return terms.every(term => fields.some(field => containsSubsequence(field, term)))
           })
     counts = new Map()
     for (const {
