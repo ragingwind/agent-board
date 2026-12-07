@@ -77,12 +77,11 @@ test("an unfocused update stays colored until the row is selected, without movin
 })
 
 test("shows empty, disconnected and open-failure states", async () => {
-  let quit = false
   let deny
   const dashboard = createDashboard({
     open: () => new Promise((_, reject) => { deny = reject }),
     redraw: () => { app.frame.redraw(); app.settle() },
-    quit() { quit = true },
+    quit() {},
   })
   const app = createTestApp({ view: dashboard.view, keys: dashboard.keys, columns: 120, rows: 12 })
   dashboard.update({ state: "live", snapshot: { sessions: [] }, changes: [] })
@@ -106,8 +105,6 @@ test("shows empty, disconnected and open-failure states", async () => {
   const screen = app.screen().join("\n")
   assert.match(screen, /› ◉ working\s+first\s+Reconnecting/)
   assert.match(screen, /Remote Control is disabled · Project \/ Agent \/ second/)
-  app.press("q")
-  assert.ok(quit)
 })
 
 test("Enter opens the newly selected tab when the terminal batches it with Down", () => {
@@ -150,11 +147,12 @@ test("remote panes show their host and pass it to tab navigation even if another
   assert.deepEqual(opened, [{ server: "builder", sessionId: "session:work", windowId: "window:app", blockId: "block:alpha" }])
 })
 
-test("opens the selected task's details on the right and closes them with s or Escape", () => {
+test("opens the selected task's details on the right and closes them with d or Escape", () => {
+  let quits = 0
   const dashboard = createDashboard({
     async open() {},
     redraw: () => { app.frame.redraw(); app.settle() },
-    quit() {},
+    quit() { quits++ },
   })
   const app = createTestApp({ view: dashboard.view, keys: dashboard.keys, columns: 110, rows: 15 })
   const data = snapshot("working", "idle")
@@ -169,7 +167,7 @@ test("opens the selected task's details on the right and closes them with s or E
   assert.match(screen, /test-builder-l…$/m)
   assert.doesNotMatch(screen, /test-builder-longname|Agent|Owner|codex|claude-code/)
 
-  app.press("s")
+  app.press("d")
   screen = app.screen().join("\n")
   assert.match(screen, /Status\s+Task\s+Message\s+Location\s*│ Details/)
   assert.match(screen, /│ Location: test-builder-longname/)
@@ -179,12 +177,37 @@ test("opens the selected task's details on the right and closes them with s or E
 
   app.press("down")
   assert.match(app.screen().join("\n"), /│ Agent: claude-code[^\n]*\n[^\n]*│ Owner: client:beta/)
-  app.press("s")
+  app.press("d")
   assert.doesNotMatch(app.screen().join("\n"), /│|claude-code|client:beta/)
-  app.press("s")
+  app.press("d")
   app.press("escape")
   assert.doesNotMatch(app.screen().join("\n"), /│|claude-code|client:beta/)
   assert.match(app.screen().join("\n"), /› ◌ idle\s+second/)
+  assert.doesNotMatch(app.screen().at(-1), /Esc again to quit/)
+  assert.equal(quits, 0)
+  app.press("escape")
+  assert.match(app.screen().at(-1), /Esc again to quit/)
+  assert.equal(quits, 0)
+})
+
+test("only two consecutive Escape presses quit the main board", () => {
+  let quits = 0
+  const dashboard = createDashboard({
+    async open() {},
+    redraw: () => { app.frame.redraw(); app.settle() },
+    quit() { quits++ },
+  })
+  const app = createTestApp({ view: dashboard.view, keys: dashboard.keys })
+  app.press("escape")
+  assert.match(app.screen().at(-1), /Esc again to quit/)
+  app.input("\x1b[27;1:2u")
+  assert.equal(quits, 0)
+  app.press("x")
+  assert.doesNotMatch(app.screen().at(-1), /Esc again to quit/)
+  app.press("escape")
+  assert.equal(quits, 0)
+  app.press("escape")
+  assert.equal(quits, 1)
 })
 
 test("animates the working icon in the table and details, and stops when no working task is visible", () => {
@@ -195,7 +218,7 @@ test("animates the working icon in the table and details, and stops when no work
   })
   const app = createTestApp({ view: dashboard.view, keys: dashboard.keys, columns: 110, rows: 15 })
   dashboard.update({ state: "live", snapshot: snapshot("working", "idle"), changes: [] })
-  app.press("s")
+  app.press("d")
   for (const icon of ["○", "◎", "◉", "●", "○"]) {
     const screen = app.screen()
     assert.ok(screen[3].includes(`${icon} working`))

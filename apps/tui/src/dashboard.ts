@@ -188,6 +188,7 @@ export function createDashboard(options: DashboardOptions) {
   let error = ""
   let opening = false
   let detailsOpen = false
+  let quitArmed = false
 
   function availableFilters(): Filter[] {
     return [undefined, ...new Set([...filterOrder, ...counts.keys()])]
@@ -315,17 +316,27 @@ export function createDashboard(options: DashboardOptions) {
     const hostError = (update?.state === "reconnecting" && `${label("Reconnecting")} · ${update.error}`) || update?.snapshot?.hostDiscoveryError ||
       (offline && `${offline.label} reconnecting · ${offline.error}`)
     draw(height - 2, error || (opening ? "Opening tab…" : hostError || ""), frame.theme.destructive)
-    const detailsShortcut = detailsOpen ? "s/Esc Close details" : "s Details"
-    draw(height - 1, `Tab Filter  ↑↓ Select  Enter Open  ${detailsShortcut}  q Quit`, frame.theme.muted)
+    const shortcuts = detailsOpen ? "d/Esc Close details" : "d Details  Esc ×2 Quit"
+    const footer = quitArmed ? "Esc again to quit" : `Tab Filter  ↑↓ Select  Enter Open  ${shortcuts}`
+    draw(height - 1, footer, frame.theme.muted)
   }
 
   const keys: NonNullable<AppOptions["keys"]> = key => {
-    if (matchesShortcut(key, "q") && key.alone) {
-      options.quit()
+    if (matchesShortcut(key, "escape")) {
+      if (key.event !== "press") return true
+      if (detailsOpen) {
+        detailsOpen = false
+      } else if (quitArmed) {
+        quitArmed = false
+        options.quit()
+      } else {
+        quitArmed = true
+      }
       return true
     }
-    if (key.event === "press" && ((matchesShortcut(key, "s") && key.alone) ||
-        (detailsOpen && matchesShortcut(key, "escape")))) {
+    const cancelQuit = quitArmed && key.event === "press" && key.name !== "reply"
+    if (cancelQuit) quitArmed = false
+    if (key.event === "press" && matchesShortcut(key, "d") && key.alone) {
       detailsOpen = !detailsOpen
       return true
     }
@@ -361,7 +372,7 @@ export function createDashboard(options: DashboardOptions) {
       }
       return true
     }
-    return false
+    return cancelQuit
   }
 
   return {

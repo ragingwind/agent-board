@@ -174,12 +174,14 @@ test("isolated Rex shows two records in one pane, clears them independently and 
     const selected = view.windows.find(window => window.window_id === firstTab.window_id)
     return view.active_window_id === firstTab.window_id && selected?.focused_block_id === firstBlock(consoleSession)
   }, "opening the selected tab with Enter")
-  cli("send-key", "-b", dashboardBlock, "q")
+  cli("send-key", "-b", dashboardBlock, "escape")
+  await observed(/Esc again to quit/, "exit prompt after the first Escape")
+  cli("send-key", "-b", dashboardBlock, "escape")
   await until(() => {
     const view = json("session", "inspect", consoleSession.session_id, "--json")
     return !view.windows.some(window => window.window_id === boardTab.window_id)
-  }, "closing the TUI with q")
-  t.diagnostic("Rex PTY accepted Enter to open the selected tab and q to close the dashboard")
+  }, "closing the TUI with the second Escape")
+  t.diagnostic("Rex PTY accepted Enter to open the selected tab and two Escape presses to close the dashboard")
 })
 
 test("the dashboard reads its config file and shows a saved host backed by a second Rex server", { timeout: 30_000 }, async t => {
@@ -226,12 +228,15 @@ test("the dashboard reads its config file and shows a saved host backed by a sec
   } catch (cause) {
     throw new Error(`${cause.message}\n${capture()}`, { cause })
   }
-  local.cli("send-key", "-b", pane, "s")
+  local.cli("send-key", "-b", pane, "d")
   await until(() => {
     const output = capture()
     return /│ DETAILS/.test(output) && /LOCATION: test-builder/.test(output) && /AGENT: codex/.test(output) && /OWNER: —/.test(output)
-  }, "s to display the remote Task details in the Rex PTY")
+  }, "d to display the remote Task details in the Rex PTY")
   local.cli("send-key", "-b", pane, "escape")
-  await until(() => !/│ DETAILS|AGENT: codex/.test(capture()), "Escape to close Task details")
+  await until(() => {
+    const output = capture()
+    return /d Details/.test(output) && !/│ DETAILS|AGENT: codex|Esc again to quit/.test(output)
+  }, "Escape to close Task details and leave the main board open")
   t.diagnostic("Rex PTY rendered configured columns and icon and opened and closed the remote Task details")
 })
