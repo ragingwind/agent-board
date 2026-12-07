@@ -51,8 +51,8 @@ const defaultWidths: Record<ColumnId, number> = {
   source: 22,
   age: 5,
 }
-const narrowWidths: Record<ColumnId, number> = { status: 10, task: 12, message: 20, age: 3, source: 14 }
-const shrinkOrder: readonly ColumnId[] = ["message", "task", "source", "age", "status"]
+const narrowWidths = { status: 10, task: 12, message: 20, source: 14 }
+const shrinkOrder = ["message", "task", "source", "status"] as const
 const workingIcons = ["○", "◎", "◉", "●"] as const
 const workingIconStepMs = 250
 const commandKeys = { m: "ᅳ", q: "ᄇ" } as const
@@ -232,15 +232,18 @@ function tableLayout(columns: readonly ColumnConfig[], availableWidth: number, g
     overflow -= reduction
   }
   if (overflow <= 0) return { widths, gaps, spare: -overflow }
-  const total = cellSpace + overflow
+  const ageColumn = columns.findIndex(column => column.id === "age")
+  const flexibleSpace = cellSpace - (widths[ageColumn] ?? 0)
+  const total = flexibleSpace + overflow
   let used = 0
   return {
     gaps,
     spare: 0,
-    widths: widths.map(width => {
-      const start = Math.round((used * cellSpace) / total)
+    widths: widths.map((width, index) => {
+      if (index === ageColumn) return width
+      const start = Math.round((used * flexibleSpace) / total)
       used += width
-      return Math.round((used * cellSpace) / total) - start
+      return Math.round((used * flexibleSpace) / total) - start
     }),
   }
 }
@@ -550,7 +553,7 @@ export function createDashboard(options: DashboardOptions) {
           if (width > 0) {
             if (id === "source") {
               const nextToAge = column + 1 === ageColumn && ageWidth > 0
-              const offset = nextToAge ? ageOffset + agePadding : 0
+              const offset = nextToAge ? ageOffset : 0
               drawSource(frame, x + offset, top + y, width, task, agentHidden, metadataStyle, nextToAge)
             } else if (id === "age") {
               drawLine(frame, x + ageOffset + agePadding, top + y, ageWidth, age, metadataStyle)

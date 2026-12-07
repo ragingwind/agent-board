@@ -38,7 +38,7 @@ rex.bind("board/[KeyM]", "pane.send_key", { key = "m" })
 rex.bind("board/[KeyQ]", "pane.send_key", { key = "q" })
 ```
 
-상태 탭 아래에는 Status, Task, Message, Source, Age 순서로 행이 나옵니다. Source는 에이전트 아이콘과 호스트를 ` @ `로 연결합니다. 텍스트 예시는 `codex @ local`과 `claude @ build-host`입니다. 에이전트 정보가 없으면 호스트만 표시합니다. 호스트는 로컬 Rex에서 `local`, 원격 Rex에서 호스트 이름, Herdr에서 `herdr`입니다. Age는 오른쪽 끝에 정렬하고, 두 열이 나란하면 Source를 한 칸 앞에 붙입니다. Source와 Age의 텍스트는 터미널의 `dim` 스타일로 표시합니다. More에서 전체 Source, Agent, Owner와 pane 경로를 볼 수 있습니다.
+상태 탭 아래에는 Status, Task, Message, Source, Age 순서로 행이 나옵니다. Source는 에이전트 아이콘과 호스트를 ` @ `로 연결합니다. 텍스트 예시는 `codex @ local`과 `claude @ build-host`입니다. 에이전트 정보가 없으면 호스트만 표시합니다. 호스트는 로컬 Rex에서 `local`, 원격 Rex에서 호스트 이름, Herdr에서 `herdr`입니다. Age는 기본 5칸을 확보하고 숫자를 오른쪽 정렬합니다. Source와 Age가 나란하면 두 열 사이에 기본 한 칸을 두고, 시간이 길어져도 Source 위치는 고정합니다. 두 열의 텍스트는 터미널의 `dim` 스타일로 표시합니다. More에서 전체 Source, Agent, Owner와 pane 경로를 볼 수 있습니다.
 
 Age는 Rex가 마지막으로 상태를 보고한 시각 또는 Agent Board가 Herdr 작업의 변경을 관측한 시각부터의 경과 시간입니다. 시각이 알려진 작업이 있으면 열을 표시합니다. More의 Elapsed는 서버가 관측한 작업 시작부터의 시간입니다. `blocked` 대기 시간이 포함되고, `idle`, `done`, `error`로 전환되면 값이 고정됩니다. 서버 시작 전이나 연결이 끊긴 동안 작업이 시작되어 시각을 확인할 수 없으면 Elapsed를 생략합니다.
 

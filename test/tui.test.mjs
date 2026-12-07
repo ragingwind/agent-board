@@ -80,7 +80,7 @@ test("Herdr uses the adapter's states and shows the pane as its open target", ()
   assert.match(details, /Pane: pane-1/)
 })
 
-test("dims Source and Age, keeps them one space apart, and freezes completed durations", t => {
+test("keeps dimmed Source and Age in fixed columns and freezes completed durations", t => {
   const start = Date.parse("2026-12-08T00:00:00Z")
   t.mock.timers.enable({ apis: ["Date"], now: start + 125_000 })
   const dashboard = createView({
@@ -102,27 +102,38 @@ test("dims Source and Age, keeps them one space apart, and freezes completed dur
     title: "Review",
     state: "idle",
     host: "build-host",
-    updatedAt: new Date(start + 80_000).toISOString(),
+    updatedAt: new Date(start + 116_000).toISOString(),
   }
   const update = task => dashboard.update({ state: "live", snapshot: { tasks: [task, review] }, ownerChangedIds: [] })
   update(task)
   app.settle()
   const [, , buildRow, reviewRow] = app.screen()
-  assert.match(buildRow, /Build\s+local 2m$/)
-  assert.match(reviewRow, /Review\s+build-host 45s$/)
+  assert.match(buildRow, /Build\s+local {4}2m$/)
+  assert.match(reviewRow, /Review\s+build-host {4}9s$/)
   assert.equal(widthOf(buildRow), 170)
   assert.equal(widthOf(reviewRow), 170)
   for (const [row, y, title, host, age] of [
     [buildRow, 2, "Build", "local", "2m"],
-    [reviewRow, 3, "Review", "build-host", "45s"],
+    [reviewRow, 3, "Review", "build-host", "9s"],
   ]) {
     assert.equal(app.cell(widthOf(row.slice(0, row.indexOf(title))), y).dim, false)
     assert.equal(app.cell(widthOf(row.slice(0, row.indexOf(host))), y).dim, true)
     assert.equal(app.cell(170 - age.length, y).dim, true)
   }
+  t.mock.timers.setTime(start + 126_000)
+  app.frame.redraw()
+  app.settle()
+  assert.match(app.screen()[3], /Review\s+build-host {3}10s$/)
+  assert.equal(app.screen()[3].indexOf("build-host"), reviewRow.indexOf("build-host"))
+  app.resize(54, 16)
+  assert.match(
+    app.screen().find(line => line.includes("Build")),
+    /local {4}2m$/,
+  )
+  app.resize(170, 16)
   app.press("m")
   assert.match(app.screen().join("\n"), /Updated: 2m ago/)
-  assert.match(app.screen().join("\n"), /Elapsed: 2m 5s/)
+  assert.match(app.screen().join("\n"), /Elapsed: 2m 6s/)
 
   t.mock.timers.setTime(start + 150_000)
   app.frame.redraw()
