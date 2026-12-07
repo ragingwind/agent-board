@@ -94,7 +94,7 @@ test("isolated Rex shows two records in one pane, clears them independently and 
       const title = name => Buffer.from(name).toString("base64")
       if (state === "reported") {
         send("state=working:app=claude-code:title=" + title("Root build"))
-        send("state=blocked:id=verify:kind=permission:title=" + title("Verify build"))
+        send("state=blocked:id=verify:app=unmapped:kind=permission:title=" + title("Verify build"))
         process.stdout.write("⏺ First reply\\n")
       } else if (state === "conversation") {
         process.stdout.write("⏺ Latest reply\\n")
@@ -109,7 +109,7 @@ test("isolated Rex shows two records in one pane, clears them independently and 
   writeFileSync(trigger, "idle")
   const worker = json("new", "Project", "--window", "Agent tab", "--json", "--shell=none", "--", node, agent, trigger)
   const consoleSession = json("new", "Board", "--window", "Local tab", "--json", "--shell=none", "--", "sh", "-c",
-    String.raw`printf '\033]7501;state=idle:app=fx\033\\'; sleep 80`)
+    String.raw`printf '\033]7501;state=idle:app=codex\033\\'; sleep 80`)
   const workerBlock = firstBlock(worker)
   const config = join(dir, "config")
   mkdirSync(join(config, "rex-board"), { recursive: true })
@@ -142,11 +142,12 @@ test("isolated Rex shows two records in one pane, clears them independently and 
     }
   }
   await observed(new RegExp(`◌ idle\\s+Local tab[^\\n]*${localHost}`), "initial reported TUI row with its local host label")
-  await observed(/idle\s+Local tab[^\n]*\u{10eeee}/u, "the Vercel PNG for fx displayed in the Rex PTY")
+  await observed(/idle\s+Local tab[^\n]*\u{10eeee}/u, "the OpenAI PNG for Codex displayed in the Rex PTY")
   assert.doesNotMatch(capture(), /Root build|Verify bu/)
   writeFileSync(trigger, "reported")
   await observed(/◕ blocked\s+Verify bu(?:ild|i?…)[^\n]*\n[^\n]*[○◎◉●] working\s+Root build/, "two Tasks from the same Rex pane")
-  await observed(/working\s+Root build[^\n]*⁕/, "an agent outside the icon set marked with ⁕ in the Rex PTY")
+  await observed(/working\s+Root build[^\n]*\u{10eeee}/u, "the Claude Code PNG displayed in the Rex PTY")
+  await observed(/blocked\s+Verify bu[^\n]*⁕/, "a Task without a matched agent marked with ⁕ in the Rex PTY")
   await observed(/working\s+Root build\s+First reply/, "the latest assistant reply when the status has no msg")
   writeFileSync(trigger, "conversation")
   await observed(/working\s+Root build\s+Latest reply/, "the latest assistant reply after a periodic refresh without a status report")

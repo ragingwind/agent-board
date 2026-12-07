@@ -6,6 +6,7 @@ These files come from [Lobe Icons](https://github.com/lobehub/lobe-icons), packa
 | --- | --- |
 | `antigravity.png` | `dark/antigravity-color.png` |
 | `chatgpt.png` | `dark/openai.png` |
+| `claude.png` | `dark/claudecode-color.png` |
 | `fx.png` | `dark/vercel.png` |
 | `gemini.png` | `dark/gemini-color.png` |
 | `grok.png` | `dark/grokbot.png` |

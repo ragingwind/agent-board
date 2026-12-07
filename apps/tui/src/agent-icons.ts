@@ -2,7 +2,7 @@ import { readFileSync, statSync } from "node:fs"
 import { PNG } from "pngjs"
 import { createImage, type Image, type Key } from "tui"
 
-const bundled = new Map(["chatgpt", "gemini", "fx", "grok", "antigravity"].map(name => [
+const bundled = new Map(["chatgpt", "claude", "gemini", "fx", "grok", "antigravity"].map(name => [
   name, new URL(`../assets/agents/${name}.png`, import.meta.url),
 ]))
 const aliases = new Map([
@@ -45,7 +45,7 @@ export function agentIconLookup(paths: Readonly<Record<string, string>>) {
     if (!app) return undefined
     const name = app.toLowerCase()
     const type = aliases.get(name) ?? name
-    const path = configured.get(name) ?? configured.get(type) ?? bundled.get(type)
+    const path = configured.get(name) ?? configured.get(type) ?? bundled.get(type === "codex" ? "chatgpt" : type)
     if (!path) return undefined
     if (graphics && !cache.has(path)) cache.set(path, readIcon(path))
     return { image: graphics ? cache.get(path) : undefined }

@@ -134,7 +134,7 @@ SDK 단독 실행 중 Rex fixture 프로세스보다 임시 디렉터리를 먼�
 
 - `npm run test:tui`에서 다른 언어의 키 이벤트가 물리 상태 단축키로 동작하고 검색어의 문자는 그대로 입력되는지 확인한다.
 - `npm run test:tui`에서 번들 PNG와 설정으로 지정한 PNG를 Kitty 그래픽으로 출력하고, 매칭되지 않는 에이전트는 `⁕`로 표시하는지 확인한다.
-- `npm run test:rex`에서 격리된 Rex PTY에 물리 키 이벤트를 보내고 `fx`에 Vercel PNG, 매칭되지 않는 에이전트에 `⁕`가 출력되는지 확인한다.
+- `npm run test:rex`에서 격리된 Rex PTY에 물리 키 이벤트를 보내고 `codex`와 `claude-code`에 PNG, 매칭되지 않는 에이전트에 `⁕`가 출력되는지 확인한다.
 
 ## 실행과 검증
 
