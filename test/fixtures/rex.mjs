@@ -15,7 +15,7 @@ if (command >= 0) {
   if (!args.includes("--all") || !args.includes("--json")) process.exit(2)
   let offset = readFileSync(file("events"), "utf8").length
   log({ kind: "subscribed", pid: process.pid })
-  reply({ type: "client_joined" })
+  if (!existsSync(file("quiet"))) reply({ type: "client_joined" })
   while (true) {
     await delay(15)
     const events = readFileSync(file("events"), "utf8")

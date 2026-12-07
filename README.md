@@ -1,6 +1,6 @@
 # Rex Board
 
-Rex 터미널에서 실행 중인 에이전트의 상태를 보고, 선택한 탭으로 이동하는 TypeScript SDK와 TUI입니다.
+Rex의 프로그램 상태 레코드를 실시간 Task 목록으로 보여주고, 선택한 작업의 탭으로 이동하는 TypeScript SDK와 TUI입니다.
 
 ## 실행
 
@@ -11,20 +11,48 @@ npm ci
 npm start
 ```
 
-방향키로 선택하고 Enter로 엽니다. S는 프로그램 상태 변경, C는 Rex pane owner 변경입니다. q로 종료합니다. Rex에 프로그램 상태를 보고한 pane만 목록에 표시합니다.
+필터와 행은 Rex가 보고한 상태 값을 그대로 사용합니다. 상단에는 `All`, `idle`, `working`, `blocked`, `done`, `error`를 0건일 때도 표시합니다. Rex가 새 상태 값을 보내면 해당 필터를 추가합니다. 필터가 한 줄에 들어가지 않으면 다음 줄에 이어집니다. 오른쪽에는 전체 Task 수와 호스트 연결 상태가 표시됩니다.
 
-Rex 터미널은 보통 `rex`를 PATH에 추가합니다. 다른 경로의 바이너리를 쓰려면 `REX_BIN`을 지정합니다. 현재 Rex 터미널의 서버와 `rex hosts`에 저장된 원격 서버를 함께 표시합니다. 각 행의 첫 부분에는 호스트 이름을 표시합니다. Mac 앱 화면에서 다른 탭을 열려면 Settings → General → Client Info에서 **Remote Control**을 켭니다.
+Tab이나 왼쪽·오른쪽 방향키로 필터를 고르고, 위·아래 방향키로 행을 선택합니다. Enter로 Rex 탭을 열고 q로 종료합니다.
+
+한 행에 상태, 작업 이름, 위치, 에이전트, 메시지와 pane owner를 표시합니다. 열은 화면 폭의 고정 비율을 사용하며 긴 값은 `…`로 줄입니다. 에이전트 열에는 Claude Code `✳`, Codex `◈` 같은 기호가 나타나고, 선택한 행의 에이전트 이름은 하단에서 확인할 수 있습니다. 최근 바뀐 상태는 Updated, pane owner 변경은 Owner changed, 연결이 끊긴 호스트의 마지막 상태는 Reconnecting으로 표시합니다. Rex가 레코드를 지우거나 pane을 닫으면 Task가 목록에서 사라집니다.
+
+Rex 터미널은 보통 `rex`를 PATH에 추가합니다. 다른 경로의 바이너리를 쓰려면 `REX_BIN`을 지정합니다. 현재 Rex 터미널의 서버와 `rex hosts`에 저장된 원격 서버를 함께 표시합니다. Location 열에 호스트와 Rex 위치를 표시합니다. Mac 앱 화면에서 다른 탭을 열려면 Settings → General → Client Info에서 **Remote Control**을 켭니다.
 
 대상 호스트에 Rex 앱이 여러 개 연결돼 있으면 `rex -S HOST client ls --short=false`에서 대상 앱을 확인하고 `REX_CLIENT`로 지정합니다. 여러 호스트에 공통으로 지정할 때는 앱의 라벨을 사용합니다. 현재 서버만 표시하려면 `npm start -- --current-server`를 실행합니다. [Rex 호스트와 CLI](https://www.superlogical.com/rex/docs/reference/cli#rex-hosts) · [Mac Remote Control 설정](https://www.superlogical.com/rex/docs/reference/mac-settings#client-info)
+
+## 화면 설정
+
+`~/.config/rex-board/config.json`에 바꿀 항목을 적습니다. 절대 경로의 `XDG_CONFIG_HOME`을 쓰면 그 아래의 `rex-board/config.json`을 읽습니다. `npm start`로 다시 실행하면 변경을 적용합니다. 생략한 항목은 아래 기본값을 사용합니다.
+
+```json
+{
+  "marginX": 0,
+  "marginY": 0,
+  "columnGap": 3,
+  "rowGap": 0,
+  "headingStyle": "bold",
+  "rowStyle": "normal",
+  "selectedStyle": "bold",
+  "labelCase": "preserve",
+  "showIcons": false,
+  "refreshIntervalMs": 10000
+}
+```
+
+- `marginX`, `marginY`는 좌우 열과 위아래 줄의 여백입니다. `columnGap`, `rowGap`은 열 사이 공백 수와 행 사이 빈 줄 수입니다.
+- 스타일은 `normal`, `bold`, `italic`, `bold-italic`, `underline`, `dim`을 지원합니다. 실제 글꼴과 크기는 Rex 설정에서 조정합니다.
+- `labelCase`는 헤더, 필터, 상태 라벨에 적용합니다. `preserve`, `upper`, `lower`를 지원합니다. `showIcons`는 상태 이름 옆의 아이콘을 켭니다.
+- `refreshIntervalMs`는 이벤트가 없어도 다음 snapshot을 읽는 간격입니다. Rex 이벤트가 오면 바로 반영합니다.
 
 ## SDK와 템플릿
 
 ```ts
-import { RexBoard } from "@rex-board/sdk"
+import { RexBoard, projectTasks } from "@rex-board/sdk"
 
 const board = new RexBoard({ hosts: "saved" })
 const snapshot = await board.snapshot()
-console.log(snapshot.sessions.map(session => session.label))
+console.log(projectTasks(snapshot).map(task => [task.title, task.state]))
 ```
 
 `watch(signal)`은 snapshot과 변경 행을 스트리밍합니다. 구독을 끝내려면 `AbortSignal`을 중단합니다. `open(target)`은 전체 세션·탭·pane ID와 원격에서 조회한 경우 그 세션의 `server`를 받습니다. SDK에서 `hosts`를 생략하면 현재 서버만 조회합니다.

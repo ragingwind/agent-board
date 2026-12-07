@@ -3,6 +3,7 @@ export interface RexBoardOptions {
   server?: string
   client?: string
   hosts?: "saved" | readonly RexHost[]
+  refreshIntervalMs?: number
   env?: NodeJS.ProcessEnv
 }
 

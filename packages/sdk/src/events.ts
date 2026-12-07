@@ -70,10 +70,10 @@ export function watchEvents(cli: RexCli, signal?: AbortSignal) {
   return {
     get revision() { return revision },
     get error() { return error },
-    async wait(current: number) {
+    async wait(current: number, refreshIntervalMs: number) {
       if (current !== revision || signal?.aborted) return
       await new Promise<void>(resolve => {
-        const timer = setTimeout(finish, 10_000)
+        const timer = setTimeout(finish, refreshIntervalMs)
         function finish() {
           clearTimeout(timer)
           wake = undefined

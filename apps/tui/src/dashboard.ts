@@ -1,7 +1,9 @@
-import type { BoardUpdate, RexTarget, ProgramStatus } from "@rex-board/sdk"
-import { matchesShortcut, text, truncate, type AppOptions } from "tui"
+import { projectTasks, type BoardUpdate, type RexTarget, type Task, type TaskState } from "@rex-board/sdk"
+import { matchesShortcut, paint, text, truncate, widthOf, type AppOptions, type Frame, type StyleInput } from "tui"
+import { defaultConfig, type DashboardConfig, type FontStyle } from "./config.js"
 
 interface DashboardOptions {
+  config?: Readonly<DashboardConfig>
   ownBlock?: string
   ownServer?: string
   open: (target: RexTarget) => Promise<void>
@@ -10,87 +12,213 @@ interface DashboardOptions {
 }
 
 interface Row {
-  id: string
-  target: RexTarget
-  host?: string
-  session: string
-  window: string
-  block: string
-  owner?: string
-  programs: readonly ProgramStatus[]
+  task: Task
+  statusChanged: boolean
+  ownerChanged: boolean
+  reconnecting: boolean
 }
 
-const priority = ["blocked", "error", "done", "working", "idle"]
+const filterOrder = ["idle", "working", "blocked", "done", "error"]
+type Filter = TaskState | undefined
 
-function rank(state?: string): number {
-  const index = priority.indexOf(state ?? "")
-  return index < 0 ? priority.length : index
+const fields = [
+  { label: "Status", weight: 25 },
+  { label: "Task", weight: 25 },
+  { label: "Location", weight: 20 },
+  { label: "Agent", weight: 8 },
+  { label: "Message", weight: 14 },
+  { label: "Owner", weight: 8 },
+]
+const icons = new Map([["idle", "○"], ["working", "●"], ["blocked", "⊘"], ["done", "✓"], ["error", "×"]])
+const agents = new Map([
+  ["claude-code", "✳"], ["claude", "✳"], ["codex", "◈"], ["opencode", "▣"], ["gemini", "✦"], ["pi", "π"],
+])
+
+function agentIcon(app: string | undefined): string {
+  return app ? agents.get(app.toLowerCase()) ?? "◇" : "—"
 }
 
-function pathOf(row: Row): string {
-  return [row.host, row.session, row.window, row.block].filter(Boolean).join(" / ")
+function withFont(base: StyleInput, style: FontStyle): StyleInput {
+  return {
+    ...base,
+    bold: style === "bold" || style === "bold-italic",
+    italic: style === "italic" || style === "bold-italic",
+    underline: style === "underline",
+    dim: style === "dim",
+  }
+}
+
+function applyCase(label: string, mode: DashboardConfig["labelCase"]): string {
+  if (mode === "upper") return label.toUpperCase()
+  return mode === "lower" ? label.toLowerCase() : label
+}
+const priorities = new Map([["blocked", 0], ["error", 1], ["done", 2], ["working", 3], ["idle", 4]])
+
+function priority(state: TaskState): number {
+  return priorities.get(state) ?? priorities.size
+}
+
+function pathOf(task: Task): string {
+  return [task.host, task.session, task.window, task.pane].filter(Boolean).join(" / ")
 }
 
 function plain(value: string): string {
   return value.replace(/[\p{Cc}\u202a-\u202e\u2066-\u2069]/gu, " ")
 }
 
+function statusChanged(before: Task | undefined, task: Task): boolean {
+  const old = before?.program
+  const current = task.program
+  return !old || old.state !== current.state || old.title !== current.title || old.app !== current.app ||
+    old.message !== current.message || old.kind !== current.kind || old.progress !== current.progress
+}
+
+function drawLine(
+  frame: Frame, x: number, y: number, columns: number, value: string, style?: Parameters<typeof text>[4],
+): void {
+  if (columns > 0 && y >= 0 && y < frame.rect.rows) {
+    text(frame, x, y, truncate(plain(value), columns), style)
+  }
+}
+
+function cellsFor(row: Row, config: Readonly<DashboardConfig>): string[] {
+  const { task } = row
+  const { program } = task
+  const icon = config.showIcons ? icons.get(task.state) : undefined
+  const status = [
+    (icon ? icon + " " : "") + applyCase(task.state, config.labelCase),
+    row.reconnecting ? applyCase("Reconnecting", config.labelCase) : undefined,
+    row.ownerChanged ? applyCase("Owner changed", config.labelCase) : undefined,
+    row.statusChanged ? applyCase("Updated", config.labelCase) : undefined,
+    program.kind,
+    program.progress === undefined ? undefined : `${program.progress}%`,
+  ].filter(Boolean).join(" · ")
+  return [status, task.title, pathOf(task), agentIcon(program.app), program.message || "—", task.paneOwner || "—"]
+}
+
 export function createDashboard(options: DashboardOptions) {
+  const config = options.config ?? defaultConfig
+  const header = fields.map(field => applyCase(field.label, config.labelCase))
   let rows: Row[] = []
+  let counts = new Map<TaskState, number>()
   let selectedId: string | undefined
   let scroll = 0
+  let filter: Filter
   let update: BoardUpdate | undefined
   let error = ""
   let opening = false
 
+  function availableFilters(): Filter[] {
+    return [undefined, ...new Set([...filterOrder, ...counts.keys()])]
+  }
+
+  function visibleRows(): Row[] {
+    return rows.filter(row => filter === undefined || row.task.state === filter)
+  }
+
+  function keepSelection(visible: Row[]) {
+    if (!visible.some(row => row.task.id === selectedId)) selectedId = visible[0]?.task.id
+  }
+
   const view: AppOptions["view"] = frame => {
-    const { columns: width, rows: height } = frame.rect
-    const draw = (x: number, y: number, value: string, style: Parameters<typeof text>[4]) => {
-      if (x < width && y < height) text(frame, x, y, truncate(plain(value), width - x), style)
-    }
-    draw(0, 0, "Rex Board", frame.theme.heading)
+    const { columns, rows: screenRows } = frame.rect
+    const left = Math.min(config.marginX, Math.max(0, Math.floor((columns - 12) / 2)))
+    const top = Math.min(config.marginY, Math.max(0, Math.floor((screenRows - 7) / 2)))
+    const width = columns - left * 2
+    const height = screenRows - top * 2
+    const heading = withFont(frame.theme.heading, config.headingStyle)
+    const selectedStyle = withFont(frame.theme.highlight, config.selectedStyle)
+    const changedStyle = withFont(frame.theme.primary, config.rowStyle)
+    const rowStyle = withFont({}, config.rowStyle)
+    const label = (value: string) => applyCase(value, config.labelCase)
+    const draw = (y: number, value: string, style: Parameters<typeof text>[4]) =>
+      drawLine(frame, left, top + y, width, value, style)
     const hosts = update?.snapshot?.hosts
-    const count = hosts ? `   ${hosts.filter(host => host.state === "live").length}/${hosts.length} hosts` : ""
-    const sessions = new Set(rows.map(row => JSON.stringify([row.target.server, row.target.sessionId]))).size
+    const count = hosts ? ` · ${hosts.filter(host => host.state === "live").length}/${hosts.length} hosts` : ""
+    const taskCount = `${rows.length} task${rows.length === 1 ? "" : "s"}`
     const connection = update?.state === "live"
-      ? `${sessions} agent session${sessions === 1 ? "" : "s"}   ${rows.length} panes${count}`
-      : update?.state === "reconnecting" ? `Reconnecting · ${update.error}` : "Connecting…"
-    draw(0, 1, connection, update?.state === "reconnecting" ? frame.theme.destructive : frame.theme.muted)
-    const visible = Math.max(0, height - 5)
-    const selected = rows.findIndex(row => row.id === selectedId)
-    scroll = Math.min(scroll, Math.max(0, rows.length - visible))
-    if (selected >= 0 && selected < scroll) scroll = selected
-    if (visible > 0 && selected >= scroll + visible) scroll = selected - visible + 1
+      ? taskCount + count
+      : update?.state === "reconnecting" ? label("Reconnecting") : label("Connecting…")
+    const tabs = availableFilters().map(option => {
+      const name = label(option ?? "All")
+      const value = `${name} ${option === undefined ? rows.length : counts.get(option) ?? 0}`
+      return { active: option === filter, value: option === filter ? `[${value}]` : value }
+    })
+    const tabSpan = (items: typeof tabs, gap: number) => widthOf(items.map(tab => tab.value).join(" ".repeat(gap)))
+    const tabGap = tabSpan(tabs, 2) + widthOf(connection) + 3 <= width ? 2 : 1
+    const summary = tabSpan(tabs, tabGap) + widthOf(connection) + 3 > width && update?.state === "live" ? taskCount : connection
+    const summaryWidth = Math.min(widthOf(summary), Math.max(0, width - widthOf(tabs[0].value) - 3))
+    let tabSpace = width - (summaryWidth ? summaryWidth + 3 : 0)
+    let tabRow = 0
+    let x = 0
+    for (const tab of tabs) {
+      const span = widthOf(tab.value)
+      if (x > 0 && x + span > tabSpace) {
+        tabRow++
+        tabSpace = width
+        x = 0
+      }
+      if (tabRow >= Math.max(1, height - 1)) break
+      drawLine(frame, left + x, top + tabRow, tabSpace - x, tab.value,
+        tab.active ? withFont(frame.theme.highlight, config.headingStyle) : heading)
+      x += span + tabGap
+    }
+    drawLine(frame, left + width - summaryWidth, top, summaryWidth, summary,
+      update?.state === "reconnecting" ? frame.theme.destructive : frame.theme.muted)
+    const tableTop = tabRow + 2
+    if (height >= tableTop + 3) draw(tabRow + 1, "─".repeat(width), frame.theme.muted)
 
-    if (rows.length === 0 && update?.state === "live" && visible > 0) {
-      draw(0, 3, "No agent panes reported", frame.theme.muted)
+    const visible = visibleRows()
+    const selected = visible.findIndex(row => row.task.id === selectedId)
+    const bodyHeight = Math.max(0, height - tableTop - 3)
+    const rowGap = Math.min(config.rowGap, Math.max(0, bodyHeight - 1))
+    const stride = rowGap + 1
+    const listHeight = Math.floor((bodyHeight + rowGap) / stride)
+    scroll = Math.min(scroll, Math.max(0, visible.length - listHeight))
+    if (selected >= 0 && selected < scroll) scroll = selected
+    if (listHeight > 0 && selected >= scroll + listHeight) scroll = selected - listHeight + 1
+
+    const tableColumns = Math.max(0, width - 2)
+    const gaps = fields.length - 1
+    const minCellSpace = 50
+    const columnGap = Math.min(config.columnGap, Math.max(0, Math.floor((tableColumns - minCellSpace) / gaps)))
+    const cellSpace = tableColumns - columnGap * gaps
+    let weight = 0
+    const widths = fields.map(field => {
+      const start = Math.round(cellSpace * weight / 100)
+      weight += field.weight
+      return Math.round(cellSpace * weight / 100) - start
+    })
+    const drawTableLine = (y: number, values: string[], selected: boolean, style?: Parameters<typeof text>[4]) => {
+      if (selected) {
+        paint(frame, { x: left, y: top + y, columns: width, rows: 1 }, style)
+        drawLine(frame, left, top + y, width, "›", style)
+      }
+      let x = left + 2
+      values.forEach((value, index) => {
+        drawLine(frame, x, top + y, widths[index], value, style)
+        x += widths[index] + columnGap
+      })
     }
 
-    rows.slice(scroll, scroll + visible).forEach((row, index) => {
-      const change = update?.state === "live"
-        ? update.changes.find(item => item.blockId === row.target.blockId && item.server === row.target.server)
-        : undefined
-      const selectedMark = row.id === selectedId ? "›" : " "
-      const marks = `${change?.statusChanged ? "S" : " "}${change?.ownerChanged ? "C" : " "}`
-      const program = row.programs[0]
-      const status = program.state
-      const agent = program.app ? `  ${program.app}` : ""
-      const extra = row.programs.length > 1 ? ` +${row.programs.length - 1}` : ""
-      const style = row.id === selectedId ? frame.theme.highlight : change ? frame.theme.primary : undefined
-      draw(0, 2 + index, `${selectedMark}${marks} ${status.padEnd(10)}  ${pathOf(row)}${agent}${extra}`, style)
+    if (height >= tableTop + 3) drawTableLine(tableTop, header, false, heading)
+    if (visible.length === 0 && update?.state === "live" && listHeight > 0) {
+      draw(tableTop + 1, filter === undefined ? "No tasks reported" : "No tasks in this filter", frame.theme.muted)
+    }
+
+    visible.slice(scroll, scroll + listHeight).forEach((item, index) => {
+      const isSelected = item.task.id === selectedId
+      const style = isSelected ? selectedStyle : item.statusChanged || item.ownerChanged ? changedStyle : rowStyle
+      drawTableLine(tableTop + 1 + index * stride, cellsFor(item, config), isSelected, style)
     })
 
-    const row = rows[selected]
-    if (row) {
-      const program = row.programs[0]
-      const summary = [program?.title, program?.message, row.owner && `Owner: ${row.owner}`].filter(Boolean).join(" · ")
-      draw(0, height - 3, summary, frame.theme.muted)
-    }
     const offline = hosts?.find(host => host.state === "reconnecting")
-    const hostError = update?.snapshot?.hostDiscoveryError ||
+    const hostError = (update?.state === "reconnecting" && `${label("Reconnecting")} · ${update.error}`) || update?.snapshot?.hostDiscoveryError ||
       (offline && `${offline.label} reconnecting · ${offline.error}`)
-    draw(0, height - 2, error || (opening ? "Opening tab…" : hostError || ""), frame.theme.destructive)
-    draw(0, height - 1, "↑↓ Select   Enter Open   q Quit   S Status changed   C Owner changed", frame.theme.muted)
+    draw(height - 2, error || (opening ? "Opening tab…" : hostError || ""), frame.theme.destructive)
+    const shortcuts = "Tab Filter  ↑↓ Select  Enter Open  q Quit"
+    const app = visible[selected]?.task.program.app
+    draw(height - 1, app ? `${shortcuts}   ${agentIcon(app)} ${app}` : shortcuts, frame.theme.muted)
   }
 
   const keys: NonNullable<AppOptions["keys"]> = key => {
@@ -98,21 +226,31 @@ export function createDashboard(options: DashboardOptions) {
       options.quit()
       return true
     }
-    const index = rows.findIndex(row => row.id === selectedId)
+    const back = matchesShortcut(key, "shift+tab") || matchesShortcut(key, "left")
+    if (back || matchesShortcut(key, "tab") || matchesShortcut(key, "right")) {
+      const available = availableFilters()
+      const index = available.indexOf(filter)
+      filter = available[(index + (back ? -1 : 1) + available.length) % available.length]
+      keepSelection(visibleRows())
+      error = ""
+      return true
+    }
+    const visible = visibleRows()
+    const index = visible.findIndex(row => row.task.id === selectedId)
     if (matchesShortcut(key, "up") || matchesShortcut(key, "down")) {
       const step = key.name === "up" ? -1 : 1
-      const next = Math.min(rows.length - 1, Math.max(0, index + step))
-      selectedId = rows[next]?.id
+      const next = Math.min(visible.length - 1, Math.max(0, index + step))
+      selectedId = visible[next]?.task.id
       error = ""
       return true
     }
     if (matchesShortcut(key, "enter") && key.event === "press") {
-      const row = rows[index]
+      const row = visible[index]
       if (row && !opening) {
         error = ""
         opening = true
-        void options.open(row.target).catch((cause: Error) => {
-          error = `${cause.message} · ${pathOf(row)}`
+        void options.open(row.task.target).catch((cause: Error) => {
+          error = `${cause.message} · ${pathOf(row.task)}`
         }).finally(() => {
           opening = false
           options.redraw()
@@ -127,26 +265,27 @@ export function createDashboard(options: DashboardOptions) {
     view,
     keys,
     update(next: BoardUpdate) {
+      const previous = new Map(rows.map(row => [row.task.id, row.task]))
+      const hadSnapshot = Boolean(update?.snapshot)
       update = next
       const snapshot = next.snapshot
       if (snapshot) {
         const ownServer = snapshot.hosts ? options.ownServer : undefined
-        rows = snapshot.sessions.flatMap(session => session.windows.flatMap(window => window.panes
-          .filter(pane => pane.programs.length > 0 &&
-            (pane.id !== options.ownBlock || session.server !== ownServer))
-          .map(pane => ({
-            id: JSON.stringify([session.server, pane.id]),
-            target: { server: session.server, sessionId: session.id, windowId: window.id, blockId: pane.id },
-            host: session.host,
-            session: session.label || session.id,
-            window: window.label || window.id,
-            block: pane.label,
-            owner: pane.owner,
-            programs: [...pane.programs].sort((a, b) => rank(a.state) - rank(b.state)),
-          }))).sort((a, b) => rank(a.programs[0]?.state) - rank(b.programs[0]?.state)))
-        if (!rows.some(row => row.id === selectedId)) {
-          selectedId = rows[0]?.id
-        }
+        const changedOwners = new Set(next.state === "live" ? next.changes.filter(change => change.ownerChanged)
+          .map(change => JSON.stringify([change.server, change.blockId])) : [])
+        rows = projectTasks(snapshot)
+          .filter(task => task.target.blockId !== options.ownBlock || task.target.server !== ownServer)
+          .sort((a, b) => priority(a.state) - priority(b.state))
+          .map(task => ({
+            task,
+            statusChanged: hadSnapshot && statusChanged(previous.get(task.id), task),
+            ownerChanged: changedOwners.has(JSON.stringify([task.target.server, task.target.blockId])),
+            reconnecting: task.reconnecting || next.state === "reconnecting",
+          }))
+        counts = new Map()
+        for (const { task } of rows) counts.set(task.state, (counts.get(task.state) ?? 0) + 1)
+        if (filter !== undefined && !filterOrder.includes(filter) && !counts.has(filter)) filter = undefined
+        keepSelection(visibleRows())
       }
       options.redraw()
     },

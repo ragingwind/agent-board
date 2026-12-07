@@ -1,5 +1,6 @@
 import { RexBoard } from "@rex-board/sdk"
 import { runApp } from "tui"
+import { loadConfig } from "./config.js"
 import { createDashboard } from "./dashboard.js"
 
 async function main() {
@@ -8,10 +9,22 @@ async function main() {
     process.exitCode = 1
     return
   }
+  let config
+  try {
+    config = loadConfig()
+  } catch (error) {
+    process.stderr.write(`Rex Board: ${(error as Error).message}\n`)
+    process.exitCode = 1
+    return
+  }
   const controller = new AbortController()
   const onSignal = () => app.stop()
-  const board = new RexBoard({ hosts: process.argv.includes("--current-server") ? undefined : "saved" })
+  const board = new RexBoard({
+    hosts: process.argv.includes("--current-server") ? undefined : "saved",
+    refreshIntervalMs: config.refreshIntervalMs,
+  })
   const dashboard = createDashboard({
+    config,
     ownBlock: process.env.REX_BLOCK,
     ownServer: process.env.REX_SERVER || undefined,
     open: target => board.open(target, controller.signal),

@@ -1,10 +1,14 @@
 import assert from "node:assert/strict"
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
 import test from "node:test"
 import { createTestApp } from "tui"
+import { defaultConfig, loadConfig } from "../apps/tui/dist/config.js"
 import { createDashboard } from "../apps/tui/dist/dashboard.js"
 
 function snapshot(alpha, beta) {
-  const program = state => ({ id: "", state, app: "codex", updatedAt: "2026-12-07T00:00:00Z" })
+  const program = (state, title) => ({ id: "", state, title, app: "codex", updatedAt: "2026-12-07T00:00:00Z" })
   return {
     sessions: [{
       id: "session:work",
@@ -13,8 +17,8 @@ function snapshot(alpha, beta) {
         id: "window:app",
         label: "Agent",
         panes: [
-          { id: "block:alpha", label: "first", programs: [program(alpha)] },
-          { id: "block:beta", label: "second", programs: [program(beta)] },
+          { id: "block:alpha", label: "first", programs: [program(alpha, "first")] },
+          { id: "block:beta", label: "second", programs: [program(beta, "second")] },
         ],
       }],
     }],
@@ -28,10 +32,10 @@ test("a changed row is highlighted without opening, and Enter preserves selectio
     redraw: () => { app.frame.redraw(); app.settle() },
     quit() {},
   })
-  const app = createTestApp({ view: dashboard.view, keys: dashboard.keys, columns: 75, rows: 12 })
+  const app = createTestApp({ view: dashboard.view, keys: dashboard.keys, columns: 200, rows: 12 })
   dashboard.update({ state: "live", snapshot: snapshot("working", "idle"), changes: [] })
   app.settle()
-  assert.match(app.screen().join("\n"), /›\s+working.*first/)
+  assert.match(app.screen().join("\n"), /› working\s+first/)
   dashboard.update({
     state: "live",
     snapshot: snapshot("working", "blocked"),
@@ -39,8 +43,8 @@ test("a changed row is highlighted without opening, and Enter preserves selectio
   })
   app.settle()
   const output = app.screen()
-  assert.match(output[2], /SC\s+blocked.*second/)
-  assert.match(output[3], /›\s+working.*first/)
+  assert.match(output[3], /blocked · Owner changed · Updated\s+second/)
+  assert.match(output[4], /› working\s+first/)
   assert.deepEqual(opened, [])
   app.press("enter")
   assert.deepEqual(opened, [{ server: undefined, sessionId: "session:work", windowId: "window:app", blockId: "block:alpha" }])
@@ -55,11 +59,18 @@ test("shows empty, disconnected and open-failure states", async () => {
     redraw: () => { app.frame.redraw(); app.settle() },
     quit() { quit = true },
   })
-  const app = createTestApp({ view: dashboard.view, keys: dashboard.keys, columns: 80, rows: 12 })
+  const app = createTestApp({ view: dashboard.view, keys: dashboard.keys, columns: 120, rows: 12 })
   dashboard.update({ state: "live", snapshot: { sessions: [] }, changes: [] })
   app.settle()
-  assert.match(app.screen().join("\n"), /No agent panes reported/)
-  dashboard.update({ state: "reconnecting", snapshot: snapshot("working", "idle"), error: "fixture offline" })
+  assert.match(app.screen()[0], /^\[All 0\]  idle 0  working 0  blocked 0  done 0  error 0\s+0 tasks$/)
+  assert.match(app.screen().join("\n"), /No tasks reported/)
+  app.press("right")
+  assert.match(app.screen()[0], /\[idle 0\]/)
+  assert.match(app.screen()[3], /No tasks in this filter/)
+  app.press("left")
+  const cached = snapshot("working", "idle")
+  dashboard.update({ state: "live", snapshot: cached, changes: [] })
+  dashboard.update({ state: "reconnecting", snapshot: cached, error: "fixture offline" })
   app.settle()
   assert.match(app.screen().join("\n"), /Reconnecting.*fixture offline/)
   app.press("down")
@@ -68,7 +79,7 @@ test("shows empty, disconnected and open-failure states", async () => {
   deny(new Error("Remote Control is disabled"))
   await new Promise(resolve => setImmediate(resolve))
   const screen = app.screen().join("\n")
-  assert.match(screen, /›\s+working.*first/)
+  assert.match(screen, /› working · Reconnecting\s+first/)
   assert.match(screen, /Remote Control is disabled · Project \/ Agent \/ second/)
   app.press("q")
   assert.ok(quit)
@@ -96,7 +107,7 @@ test("remote panes show their host and pass it to tab navigation even if another
     redraw: () => { app.frame.redraw(); app.settle() },
     quit() {},
   })
-  const app = createTestApp({ view: dashboard.view, keys: dashboard.keys, columns: 88, rows: 12 })
+  const app = createTestApp({ view: dashboard.view, keys: dashboard.keys, columns: 215, rows: 12 })
   const data = snapshot("working", "idle")
   data.sessions[0].server = "builder"
   data.sessions[0].host = "Build host"
@@ -113,7 +124,7 @@ test("remote panes show their host and pass it to tab navigation even if another
   assert.deepEqual(opened, [{ server: "builder", sessionId: "session:work", windowId: "window:app", blockId: "block:alpha" }])
 })
 
-test("shows reported agent sessions and hides plain shell panes", () => {
+test("shows reported tasks and hides plain shell panes", () => {
   const dashboard = createDashboard({
     async open() {},
     redraw: () => { app.frame.redraw(); app.settle() },
@@ -128,10 +139,200 @@ test("shows reported agent sessions and hides plain shell panes", () => {
   data.sessions.push(shell)
   dashboard.update({ state: "live", snapshot: data, changes: [] })
   const screen = app.screen().join("\n")
-  assert.match(screen, /1 agent session/)
-  assert.match(screen, /working.*first/)
+  assert.match(screen, /1 task/)
+  assert.match(screen, /working\s+first/)
   assert.doesNotMatch(screen, /unreported|Plain tab|second/)
   data.sessions[0].windows[0].panes[0].programs = []
   dashboard.update({ state: "live", snapshot: data, changes: [] })
-  assert.match(app.screen().join("\n"), /No agent panes reported/)
+  assert.match(app.screen().join("\n"), /No tasks reported/)
+})
+
+test("keeps every column in view and truncates long task names without moving any column", async () => {
+  const opened = []
+  const dashboard = createDashboard({
+    async open(target) { opened.push(target) },
+    redraw: () => { app.frame.redraw(); app.settle() },
+    quit() {},
+  })
+  const app = createTestApp({ view: dashboard.view, keys: dashboard.keys, columns: 240, rows: 16 })
+  const data = snapshot("working", "idle")
+  const window = data.sessions[0].windows[0]
+  window.panes.pop()
+  const root = window.panes[0].programs[0]
+  root.title = "Root plan"
+  root.app = "claude-code"
+  root.message = "Root message"
+  window.panes[0].programs.push({ ...root, id: "verify", title: "Verify build", state: "idle", app: "codex", message: "Child message" })
+  dashboard.update({ state: "live", snapshot: data, changes: [] })
+  let screen = app.screen()
+  assert.match(screen[2], /Status\s+Task\s+Location\s+Agent\s+Message\s+Owner/)
+  assert.match(screen[3], /› working\s+Root plan.*✳\s+Root message/)
+  assert.match(screen[4], /idle\s+Verify build.*◈\s+Child message/)
+  assert.equal(screen[5], "")
+
+  const priorHeader = screen[2]
+  const priorMessageColumn = screen[4].indexOf("Child message")
+  const longTitle = structuredClone(data)
+  longTitle.sessions[0].windows[0].panes[0].programs[0].title = `東京 ${"/tmp/build/scratchpad ".repeat(30)}`
+  dashboard.update({ state: "live", snapshot: longTitle, changes: [] })
+  screen = app.screen()
+  assert.match(screen[3], /working · Updated\s+東京 \/tmp\/build\/scratchpad .*…\s+Project \/ Agent \/ first.*✳\s+Root message/)
+  assert.equal(screen[2], priorHeader)
+  assert.equal(screen[4].indexOf("Child message"), priorMessageColumn)
+
+  app.press("down")
+  assert.match(app.screen()[4], /› idle\s+Verify build/)
+  const blocked = structuredClone(longTitle)
+  blocked.sessions[0].windows[0].panes[0].programs[1].state = "blocked"
+  blocked.sessions[0].windows[0].panes[0].programs[1].kind = "permission"
+  blocked.sessions[0].windows[0].panes[0].programs[1].progress = 0
+  blocked.sessions[0].windows[0].panes[0].owner = "client:owner"
+  dashboard.update({
+    state: "live", snapshot: blocked,
+    changes: [{ blockId: "block:alpha", statusChanged: true, ownerChanged: false }],
+  })
+  screen = app.screen()
+  assert.match(screen[3], /› blocked · Updated · permission · 0%\s+Verify build.*◈\s+Child message.*client:owner/)
+  assert.match(screen[4], /^\s+working\s+東京/)
+  app.press("enter")
+  assert.deepEqual(opened, [{ server: undefined, sessionId: "session:work", windowId: "window:app", blockId: "block:alpha" }])
+  await new Promise(resolve => setImmediate(resolve))
+
+  assert.match(app.screen()[0], /^\[All 2\]  idle 0  working 1  blocked 1  done 0  error 0\s+2 tasks$/)
+  for (let step = 0; step < 3; step++) app.press("right")
+  assert.match(app.screen()[0], /^All 2  idle 0  working 1  \[blocked 1\]  done 0  error 0\s+2 tasks$/)
+  assert.doesNotMatch(app.screen().join("\n"), /東京|Root message/)
+  app.resize(65, 14)
+  screen = app.screen()
+  assert.match(screen[3], /› blocked · Up…\s+Verify build\s+Project \/…\s+◈\s+Child m…\s+cli…/)
+  assert.equal(screen[4], "")
+  dashboard.update({ state: "live", snapshot: data, changes: [] })
+  assert.match(app.screen()[0], /^All 2  idle 1  working 1  \[blocked 0\]  done 0  error 0\s+2 tasks$/)
+  assert.match(app.screen()[3], /No tasks in this filter/)
+})
+
+test("keeps the cached remote task marked until its server returns an empty snapshot", () => {
+  const dashboard = createDashboard({
+    async open() {},
+    redraw: () => { app.frame.redraw(); app.settle() },
+    quit() {},
+  })
+  const app = createTestApp({ view: dashboard.view, keys: dashboard.keys, columns: 125, rows: 16 })
+  const data = snapshot("working", "idle")
+  data.sessions[0].windows[0].panes.pop()
+  data.sessions[0].host = "Local host"
+  const remote = structuredClone(data.sessions[0])
+  remote.host = "Remote host"
+  remote.server = "builder"
+  remote.windows[0].panes[0].programs[0].title = "Remote task"
+  data.sessions.push(remote)
+  data.hosts = [
+    { label: "Local host", state: "live" },
+    { server: "builder", label: "Remote host", state: "reconnecting", error: "disconnected" },
+  ]
+  dashboard.update({ state: "live", snapshot: data, changes: [] })
+  let screen = app.screen()
+  assert.match(screen[3], /› working\s+first.*◈/)
+  assert.match(screen[4], /^\s+working · Reconnecting\s+Remote task/)
+  app.press("down")
+  assert.match(app.screen()[4], /› working · Reconnecting\s+Remote task/)
+  const recovered = { sessions: [data.sessions[0]], hosts: data.hosts.map(host => ({ ...host, state: "live" })) }
+  dashboard.update({ state: "live", snapshot: recovered, changes: [] })
+  screen = app.screen()
+  assert.match(screen[3], /› working\s+first.*◈/)
+  assert.doesNotMatch(screen.join("\n"), /Remote task|Reconnecting/)
+})
+
+test("uses verbatim Rex states and matching counts in filters and rows, including new states", () => {
+  const dashboard = createDashboard({
+    async open() {},
+    redraw: () => { app.frame.redraw(); app.settle() },
+    quit() {},
+  })
+  const app = createTestApp({ view: dashboard.view, keys: dashboard.keys, columns: 110, rows: 14 })
+  const data = snapshot("idle", "blocked")
+  const pane = data.sessions[0].windows[0].panes[0]
+  const root = pane.programs[0]
+  pane.programs.push(
+    { ...root, id: "work-a", state: "working", title: "Work A" },
+    { ...root, id: "work-b", state: "working", title: "Work B" },
+    { ...root, id: "completed", state: "done", title: "Completed task" },
+    { ...root, id: "failed", state: "error", title: "Failed task" },
+    { ...root, id: "future", state: "waiting-review", title: "Future task" },
+  )
+  dashboard.update({ state: "live", snapshot: data, changes: [] })
+  assert.match(app.screen()[0], /^\[All 7\]  idle 1  working 2  blocked 1  done 1  error 1  waiting-review 1\s+7 tasks$/)
+  for (const [label, titles] of [
+    ["idle", ["first"]], ["working", ["Work A", "Work B"]], ["blocked", ["second"]],
+    ["done", ["Completed task"]], ["error", ["Failed task"]], ["waiting-review", ["Future task"]],
+  ]) {
+    app.press("tab")
+    assert.ok(app.screen()[0].includes(`[${label} ${titles.length}]`))
+    titles.forEach((title, index) => assert.match(app.screen()[3 + index], new RegExp(`${label}\\s+${title}\\s`)))
+    assert.equal(app.screen()[3 + titles.length], "")
+  }
+  app.resize(46, 14)
+  assert.match(app.screen()[0], /^All 7 idle 1 working 2 blocked 1\s+7 tasks$/)
+  assert.equal(app.screen()[1], "done 1 error 1 [waiting-review 1]")
+  assert.match(app.screen()[4], /waiting-re…\s*Future task/)
+  app.press("right")
+  assert.match(app.screen()[0], /^\[All 7\] idle 1 working 2 blocked 1\s+7 tasks$/)
+})
+
+test("loads user settings and applies margins, spacing, style, case and status icons", t => {
+  const directory = mkdtempSync(join(tmpdir(), "rb-config-"))
+  t.after(() => rmSync(directory, { recursive: true, force: true }))
+  const env = { XDG_CONFIG_HOME: directory }
+  const target = join(directory, "rex-board")
+  assert.deepEqual(loadConfig(env), defaultConfig)
+  mkdirSync(target)
+  const path = join(target, "config.json")
+  writeFileSync(path, JSON.stringify({
+    marginX: 2, marginY: 1, rowGap: 1, columnGap: 5, labelCase: "upper", showIcons: true,
+    headingStyle: "underline", rowStyle: "italic", selectedStyle: "bold-italic", refreshIntervalMs: 240,
+  }))
+  const config = loadConfig(env)
+  assert.equal(config.refreshIntervalMs, 240)
+  const dashboard = createDashboard({
+    config,
+    async open() {},
+    redraw: () => { app.frame.redraw(); app.settle() },
+    quit() {},
+  })
+  const app = createTestApp({ view: dashboard.view, keys: dashboard.keys, columns: 130, rows: 15 })
+  dashboard.update({ state: "live", snapshot: snapshot("working", "idle"), changes: [] })
+  const screen = app.screen()
+  assert.equal(screen[0], "")
+  assert.match(screen[1], /^  \[ALL 2\]  IDLE 1  WORKING 1  BLOCKED 0  DONE 0  ERROR 0\s+2 tasks$/)
+  assert.match(screen[3], /^    STATUS\s+TASK.*MESSAGE/)
+  assert.match(screen[4], /^  › ● WORKING\s+first.*◈/)
+  assert.equal(screen[5], "")
+  assert.match(screen[6], /○ IDLE\s+second/)
+  assert.ok(app.cell(4, 3).underline)
+  assert.ok(app.cell(4, 4).bold && app.cell(4, 4).italic)
+  assert.ok(app.cell(4, 6).italic && !app.cell(4, 6).bold)
+})
+
+test("rejects invalid settings and keeps omitted settings at defaults", t => {
+  const directory = mkdtempSync(join(tmpdir(), "rb-invalid-config-"))
+  t.after(() => rmSync(directory, { recursive: true, force: true }))
+  const env = { XDG_CONFIG_HOME: directory }
+  const target = join(directory, "rex-board")
+  mkdirSync(target)
+  const path = join(target, "config.json")
+  for (const [input, message] of [
+    ['{', /config\.json:/],
+    ['[]', /JSON object/],
+    ['{"rowGap":-1}', /rowGap must be an integer/],
+    ['{"refreshIntervalMs":0}', /refreshIntervalMs must be an integer/],
+    ['{"refreshIntervalMs":2147483648}', /refreshIntervalMs must be an integer/],
+    ['{"selectedStyle":"red"}', /selectedStyle must be one of/],
+    ['{"showIcons":null}', /showIcons must be true or false/],
+    ['{"margin":2}', /Unknown setting margin/],
+  ]) {
+    writeFileSync(path, input)
+    assert.throws(() => loadConfig(env), message)
+  }
+  writeFileSync(path, '{"labelCase":"lower"}')
+  assert.deepEqual(loadConfig(env), { ...defaultConfig, labelCase: "lower" })
 })

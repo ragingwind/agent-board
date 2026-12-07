@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import test from "node:test"
-import { RexBoard } from "@rex-board/sdk"
+import { RexBoard, projectTasks } from "@rex-board/sdk"
 import { fixture, fixtureSnapshot, paneTarget, statusEvent, until } from "./fixture.mjs"
 
 const app = id => ({ client_id: "client:" + id, info: { kind: "app" } })
@@ -24,7 +24,7 @@ test("watch converges after a delayed snapshot and stops the Rex process on abor
   const controller = new AbortController()
   const board = new RexBoard({ env: fake.env })
   const iterator = board.watch(controller.signal)
-  t.after(async () => {
+  fake.stopBeforeCleanup(async () => {
     controller.abort()
     await iterator.return()
   })
@@ -56,7 +56,7 @@ test("watch retains stale data and refreshes when Rex reconnects", { timeout: 10
   fake.write("snapshot", fixtureSnapshot("blocked", "client:before"))
   const controller = new AbortController()
   const iterator = new RexBoard({ env: fake.env }).watch(controller.signal)
-  t.after(async () => {
+  fake.stopBeforeCleanup(async () => {
     controller.abort()
     await iterator.return()
   })
@@ -157,7 +157,7 @@ test("host watchers publish independently and update remote program status", { t
   const controller = new AbortController()
   const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(10_000)])
   const iterator = new RexBoard({ hosts: "saved", env: fake.env }).watch(signal)
-  t.after(async () => {
+  fake.stopBeforeCleanup(async () => {
     controller.abort()
     await iterator.return()
   })
@@ -201,4 +201,71 @@ test("a visible tab change in the same Rex session targets the app that owns the
   fake.touch("denied")
   await assert.rejects(board.open(paneTarget), /Remote Control is disabled/)
   assert.equal(fake.calls().some(call => call.kind === "focus"), false)
+})
+
+test("projects each Rex status record with its stable identity, original state and current target", () => {
+  const snapshot = fixtureSnapshot("working", "client:owner")
+  const session = snapshot.sessions[0]
+  session.server = "local"
+  session.host = "Local host"
+  const window = session.windows[0]
+  const pane = window.panes[0]
+  pane.programs.push(
+    { id: "approval", state: "blocked", kind: "permission", progress: 70 },
+    { id: "tests", state: "error", title: "Run tests" },
+    { id: "idle", state: "idle" },
+    { id: "done", state: "done" },
+    { id: "future", state: "paused-by-provider" },
+  )
+  const remote = structuredClone(session)
+  remote.server = "remote"
+  remote.host = "Remote host"
+  snapshot.sessions.push(remote)
+  snapshot.hosts = [
+    { server: "local", label: "Local host", state: "live" },
+    { server: "remote", label: "Remote host", state: "reconnecting" },
+  ]
+
+  const tasks = projectTasks(snapshot)
+  assert.equal(tasks.length, 12)
+  assert.equal(new Set(tasks.map(task => task.id)).size, 12)
+  assert.deepEqual(tasks.slice(0, 6).map(task => task.state),
+    ["working", "blocked", "error", "idle", "done", "paused-by-provider"])
+  assert.deepEqual(tasks.slice(0, 3).map(task => task.title), ["Build tab", "approval", "Run tests"])
+  assert.equal(tasks[0].program.id, "")
+  assert.equal(tasks[1].program.kind, "permission")
+  assert.equal(tasks[1].program.progress, 70)
+  assert.equal(tasks[1].paneOwner, "client:owner")
+  assert.ok(tasks.slice(0, 6).every(task => !task.reconnecting))
+  assert.ok(tasks.slice(6).every(task => task.reconnecting))
+
+  pane.programs[1].state = "done"
+  window.id = "window:moved"
+  session.id = "session:moved"
+  const moved = projectTasks(snapshot)[1]
+  assert.equal(moved.id, tasks[1].id)
+  assert.equal(moved.state, "done")
+  assert.deepEqual(moved.target, {
+    server: "local", sessionId: "session:moved", windowId: "window:moved", blockId: pane.id,
+  })
+
+  pane.programs.splice(1, 1)
+  assert.ok(!projectTasks(snapshot).some(task => task.id === moved.id))
+})
+
+test("refreshes snapshots at the configured interval without a change event", { timeout: 5_000 }, async t => {
+  const fake = fixture(t)
+  fake.touch("quiet")
+  fake.write("snapshot", fixtureSnapshot("working"))
+  const controller = new AbortController()
+  const board = new RexBoard({ env: fake.env, refreshIntervalMs: 50 })
+  const iterator = board.watch(controller.signal)
+  fake.stopBeforeCleanup(async () => {
+    controller.abort()
+    await iterator.return()
+  })
+  assert.equal(pane((await iterator.next()).value).programs[0].state, "working")
+  fake.write("snapshot", fixtureSnapshot("done"))
+  assert.equal(pane((await iterator.next()).value).programs[0].state, "done")
+  assert.throws(() => new RexBoard({ refreshIntervalMs: 0 }), /refreshIntervalMs/)
 })

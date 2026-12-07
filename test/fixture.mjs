@@ -33,7 +33,14 @@ export function fixtureSnapshot(state, owner) {
 export function fixture(t) {
   const dir = mkdtempSync(join(tmpdir(), "rex-board-test-"))
   const file = name => join(dir, name)
-  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  let stop
+  t.after(async () => {
+    try {
+      await stop?.()
+    } finally {
+      rmSync(dir, { recursive: true, force: true, maxRetries: 3 })
+    }
+  })
   writeFileSync(file("calls"), "")
   writeFileSync(file("events"), "")
   function write(name, data) {
@@ -53,6 +60,7 @@ export function fixture(t) {
       REX_CLIENT: "",
     },
     write,
+    stopBeforeCleanup(callback) { stop = callback },
     touch(name) { writeFileSync(file(name), "") },
     remove(name) { rmSync(file(name), { force: true }) },
     event(event, server) {

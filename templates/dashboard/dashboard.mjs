@@ -1,24 +1,18 @@
-import { RexBoard } from "@rex-board/sdk"
+import { RexBoard, projectTasks } from "@rex-board/sdk"
 import { matchesShortcut, runApp, text, truncate } from "tui"
 
 const columns = [
   { name: "Host", value: row => row.host ?? "Current" },
   { name: "Project", value: row => row.session },
+  { name: "Task", value: row => row.title },
   { name: "Program", value: row => row.program.app ?? "—" },
-  { name: "State", value: row => row.program.state },
+  { name: "State", value: row => row.state + (row.reconnecting ? " (reconnecting)" : "") },
 ]
 
 function list(snapshot) {
   const ownServer = snapshot.hosts ? process.env.REX_SERVER || undefined : undefined
-  return snapshot.sessions.flatMap(session => session.windows.flatMap(window => window.panes
-    .filter(pane => pane.id !== process.env.REX_BLOCK || session.server !== ownServer)
-    .flatMap(pane => pane.programs.map(program => ({
-      id: JSON.stringify([session.server, pane.id, program.id]),
-      host: session.host,
-      session: session.label,
-      program,
-      target: { server: session.server, sessionId: session.id, windowId: window.id, blockId: pane.id },
-    })))))
+  return projectTasks(snapshot).filter(task => task.target.blockId !== process.env.REX_BLOCK ||
+    task.target.server !== ownServer)
 }
 
 const board = new RexBoard({ hosts: process.argv.includes("--current-server") ? undefined : "saved" })

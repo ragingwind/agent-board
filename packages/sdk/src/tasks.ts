@@ -1,0 +1,35 @@
+import type { BoardSnapshot, ProgramStatus, RexTarget } from "./types.js"
+
+export type TaskState = ProgramStatus["state"]
+
+export interface Task {
+  id: string
+  title: string
+  state: TaskState
+  program: ProgramStatus
+  target: RexTarget
+  host?: string
+  session: string
+  window: string
+  pane: string
+  paneOwner?: string
+  reconnecting: boolean
+}
+
+export function projectTasks(snapshot: BoardSnapshot): Task[] {
+  const offline = new Set(snapshot.hosts?.filter(host => host.state === "reconnecting").map(host => host.server))
+  return snapshot.sessions.flatMap(session => session.windows.flatMap(window => window.panes.flatMap(pane =>
+    pane.programs.map(program => ({
+      id: JSON.stringify([session.server, pane.id, program.id]),
+      title: program.title || program.id || window.label || pane.label || program.app || pane.id,
+      state: program.state,
+      program,
+      target: { server: session.server, sessionId: session.id, windowId: window.id, blockId: pane.id },
+      host: session.host,
+      session: session.label || session.id,
+      window: window.label || window.id,
+      pane: pane.label,
+      paneOwner: pane.owner,
+      reconnecting: offline.has(session.server),
+    })))))
+}

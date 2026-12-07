@@ -19,6 +19,6 @@ test("a customized template runs with the packed SDK outside the workspace", t =
   writeFileSync(source, readFileSync(source, "utf8").replace('name: "Project"', 'name: "Team project"'))
   execFileSync("npm", ["install", "--offline", "--ignore-scripts", "--no-audit", "--no-fund", "./" + packed.filename], { cwd: dir })
   const output = execFileSync(process.execPath, ["dashboard.mjs", "--snapshot"], { cwd: dir, env: fake.env, encoding: "utf8" })
-  assert.match(output, /^Host  Team project  Program  State/m)
-  assert.match(output, /^Local  Build project  codex  blocked/m)
+  assert.match(output, /^Host  Team project  Task  Program  State/m)
+  assert.match(output, /^Local  Build project  Build tab  codex  blocked/m)
 })
