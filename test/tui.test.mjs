@@ -183,14 +183,10 @@ test("opens the selected task's details on the right and closes them with d or E
   app.press("escape")
   assert.doesNotMatch(app.screen().join("\n"), /│|claude-code|client:beta/)
   assert.match(app.screen().join("\n"), /› ◌ idle\s+second/)
-  assert.doesNotMatch(app.screen().at(-1), /Esc again to quit/)
-  assert.equal(quits, 0)
-  app.press("escape")
-  assert.match(app.screen().at(-1), /Esc again to quit/)
   assert.equal(quits, 0)
 })
 
-test("only two consecutive Escape presses quit the main board", () => {
+test("q quits the main board and Escape leaves it open", () => {
   let quits = 0
   const dashboard = createDashboard({
     async open() {},
@@ -198,15 +194,11 @@ test("only two consecutive Escape presses quit the main board", () => {
     quit() { quits++ },
   })
   const app = createTestApp({ view: dashboard.view, keys: dashboard.keys })
+  assert.match(app.screen().at(-1), /q Quit/)
   app.press("escape")
-  assert.match(app.screen().at(-1), /Esc again to quit/)
-  app.input("\x1b[27;1:2u")
-  assert.equal(quits, 0)
-  app.press("x")
-  assert.doesNotMatch(app.screen().at(-1), /Esc again to quit/)
   app.press("escape")
   assert.equal(quits, 0)
-  app.press("escape")
+  app.press("q")
   assert.equal(quits, 1)
 })
 

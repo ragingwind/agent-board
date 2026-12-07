@@ -31,7 +31,7 @@ async function main() {
     redraw: () => app.redraw(),
     quit: onSignal,
   })
-  const app = runApp({ view: dashboard.view, keys: dashboard.keys, heldKeys: true })
+  const app = runApp({ view: dashboard.view, keys: dashboard.keys })
   process.once("SIGTERM", onSignal)
   process.once("SIGHUP", onSignal)
   const updates = (async () => {
