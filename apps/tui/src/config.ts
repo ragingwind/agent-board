@@ -16,7 +16,7 @@ export interface ColumnConfig {
 }
 
 const defaultColumns = Object.freeze(columnIds.map(id => Object.freeze({ id })))
-const defaultStatusIcons = Object.freeze({ done: "⬤", idle: "◌", working: "◉", blocked: "◕", error: "⊘" })
+const defaultStatusIcons = Object.freeze({ done: "⬤", idle: "◌", blocked: "◕", error: "⊘" })
 
 export interface DashboardConfig {
   marginX: number

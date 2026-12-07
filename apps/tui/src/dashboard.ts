@@ -25,6 +25,8 @@ const columnLabels: Record<ColumnId, string> = {
   status: "Status", task: "Task", message: "Message", location: "Location",
 }
 const maxLocationWidth = 15
+const workingIcons = ["○", "◎", "◉", "●"] as const
+const workingIconStepMs = 250
 
 function withFont(base: StyleInput, style: FontStyle): StyleInput {
   return {
@@ -73,8 +75,17 @@ function drawLine(
   }
 }
 
-function statusText(state: TaskState, config: Readonly<DashboardConfig>): string {
-  const icon = config.showIcons && Object.hasOwn(config.statusIcons, state) ? config.statusIcons[state] : undefined
+function statusIcon(state: TaskState, config: Readonly<DashboardConfig>, frame?: Frame): string | undefined {
+  if (!config.showIcons) return undefined
+  if (Object.hasOwn(config.statusIcons, state)) return config.statusIcons[state]
+  if (state !== "working") return undefined
+  if (!frame) return "◉"
+  frame.animate()
+  return workingIcons[Math.floor(frame.time / workingIconStepMs) % workingIcons.length]
+}
+
+function statusText(state: TaskState, config: Readonly<DashboardConfig>, frame?: Frame): string {
+  const icon = statusIcon(state, config, frame)
   const label = applyCase(state, config.labelCase)
   return icon ? `${icon} ${label}` : label
 }
@@ -90,10 +101,10 @@ function messageText(row: Row, config: Readonly<DashboardConfig>): string {
   ].filter(Boolean).join(" · ") || "—"
 }
 
-function cellsFor(row: Row, config: Readonly<DashboardConfig>): Record<ColumnId, string> {
+function cellsFor(row: Row, config: Readonly<DashboardConfig>, frame?: Frame): Record<ColumnId, string> {
   const { task } = row
   return {
-    status: statusText(task.state, config),
+    status: statusText(task.state, config, frame),
     task: task.title,
     message: messageText(row, config),
     location: truncate(plain(hostOf(task)), maxLocationWidth),
@@ -143,7 +154,7 @@ function drawDetails(
   const { task } = row
   const fields = [
     { name: "Task", value: task.title },
-    { name: "Status", value: statusText(task.state, config) },
+    { name: "Status", value: statusText(task.state, config, rows > 2 && !row.reconnecting ? frame : undefined) },
     { name: "Location", value: hostOf(task), multiline: true },
     { name: "Agent", value: task.program.app, multiline: true },
     { name: "Owner", value: task.paneOwner, multiline: true },
@@ -165,6 +176,7 @@ function drawDetails(
 export function createDashboard(options: DashboardOptions) {
   const config = options.config ?? defaultConfig
   const visibleColumns = config.columns.filter(column => !column.hidden)
+  const statusColumn = visibleColumns.findIndex(column => column.id === "status")
   const header = visibleColumns.map(column => applyCase(columnLabels[column.id], config.labelCase))
   const defaultStatusWidth = Math.max(widthOf(columnLabels.status), ...filterOrder.map(state => widthOf(statusText(state, config))))
   let rows: Row[] = []
@@ -262,6 +274,7 @@ export function createDashboard(options: DashboardOptions) {
     const defaultWidths: Partial<Record<ColumnId, number>> = { status: statusWidth, location: maxLocationWidth }
     const requestedWidths = visibleColumns.map(column => column.width ?? defaultWidths[column.id])
     const { widths, gap } = tableLayout(requestedWidths, Math.max(0, tableWidth - 2), config.columnGap)
+    const statusVisible = statusColumn >= 0 && widths[statusColumn] > 1
     const drawTableLine = (y: number, values: string[], style: StyleInput) => {
       let x = left + 2
       values.forEach((value, index) => {
@@ -284,7 +297,7 @@ export function createDashboard(options: DashboardOptions) {
           paint(frame, { x: left, y: top + y, columns: tableWidth, rows: 1 }, style)
           drawLine(frame, left, top + y, tableWidth, "›", style)
         }
-        const cells = cellsFor(item, config)
+        const cells = cellsFor(item, config, statusVisible && !item.reconnecting ? frame : undefined)
         drawTableLine(y, visibleColumns.map(column => cells[column.id]), style)
       })
     }

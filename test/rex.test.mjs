@@ -134,11 +134,17 @@ test("isolated Rex shows two records in one pane, clears them independently and 
   await observed(/◌ idle\s+Local tab[^\n]*Current/, "initial reported TUI row")
   assert.doesNotMatch(capture(), /Root build|Verify build/)
   writeFileSync(trigger, "reported")
-  await observed(/◕ blocked\s+Verify build[^\n]*\n[^\n]*◉ working\s+Root build/, "two Tasks from the same Rex pane")
+  await observed(/◕ blocked\s+Verify build[^\n]*\n[^\n]*[○◎◉●] working\s+Root build/, "two Tasks from the same Rex pane")
   const reported = await board.snapshot()
   assert.deepEqual(findPane(reported, workerBlock).programs.map(program => [program.id, program.state]),
     [["", "working"], ["verify", "blocked"]])
   t.diagnostic("Rex PTY rendered root and child Task rows from the same pane")
+  const workingIcons = new Set()
+  await until(() => {
+    const icon = capture().match(/([○◎◉●]) working\s+Root build/)?.[1]
+    if (icon) workingIcons.add(icon)
+    return workingIcons.size > 1
+  }, "the Rex PTY to animate a working Task without a new report")
 
   const owner = server.spawn("do", "-s", worker.session_id, "-e",
     'assert(rex.session.own_block({block_ids = {rex.args.block}})); rex.sleep(20)',

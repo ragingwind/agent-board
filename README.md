@@ -36,7 +36,7 @@ Rex 터미널은 보통 `rex`를 PATH에 추가합니다. 다른 경로의 바�
   "selectedStyle": "bold",
   "labelCase": "preserve",
   "showIcons": true,
-  "statusIcons": { "done": "⬤", "idle": "◌", "working": "◉", "blocked": "◕", "error": "⊘" },
+  "statusIcons": { "done": "⬤", "idle": "◌", "blocked": "◕", "error": "⊘" },
   "columns": [
     { "id": "status", "hidden": false },
     { "id": "task", "hidden": false },
@@ -50,7 +50,7 @@ Rex 터미널은 보통 `rex`를 PATH에 추가합니다. 다른 경로의 바�
 - `marginX`, `marginY`는 좌우 열과 위아래 줄의 여백입니다. `columnGap`, `rowGap`은 열 사이 공백 수와 행 사이 빈 줄 수입니다.
 - 스타일은 `normal`, `bold`, `italic`, `bold-italic`, `underline`, `dim`을 지원합니다. 실제 글꼴과 크기는 Rex 설정에서 조정합니다.
 - `labelCase`는 헤더, 필터, 상태 라벨에 적용합니다. `preserve`, `upper`, `lower`를 지원합니다. `showIcons`는 상태 이름 옆의 아이콘을 켭니다.
-- `statusIcons`에서 상태별 아이콘을 바꿀 수 있습니다. 한두 터미널 셀을 차지하는 문자를 쓰고, 특정 상태의 아이콘을 숨기려면 `""`로 설정합니다.
+- `working` 아이콘은 기본적으로 `○ → ◎ → ◉ → ●` 순서로 250ms마다 바뀝니다. `statusIcons.working`에 문자를 지정하면 고정 아이콘을 사용합니다. `statusIcons`에서는 한두 터미널 셀을 차지하는 문자를 쓸 수 있으며, 특정 상태의 아이콘은 `""`로 숨길 수 있습니다.
 - `columns` 배열 순서대로 열을 표시합니다. 항목에 `"width": 24`처럼 터미널 셀 수를 지정하거나 `"hidden": true`로 열을 숨깁니다. 배열에서 생략한 열은 기본 순서대로 뒤에 표시합니다. 너비를 생략하면 Status는 아이콘과 상태에 맞추고, Location은 최대 15셀을 사용하며, Task와 Message는 남은 폭을 나눠 씁니다. 긴 값은 `…`로 줄입니다.
 - `refreshIntervalMs`는 이벤트가 없어도 다음 snapshot을 읽는 간격입니다. Rex 이벤트가 오면 바로 반영합니다.
 

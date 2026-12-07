@@ -35,7 +35,7 @@ test("an unfocused update stays colored until the row is selected, without movin
   const app = createTestApp({ view: dashboard.view, keys: dashboard.keys, columns: 200, rows: 12 })
   dashboard.update({ state: "live", snapshot: snapshot("working", "idle"), changes: [] })
   app.settle()
-  assert.match(app.screen().join("\n"), /› ◉ working\s+first/)
+  assert.match(app.screen().join("\n"), /› ○ working\s+first/)
   const normalColor = app.cell(2, 4).fg
   const changed = snapshot("working", "blocked")
   dashboard.update({
@@ -50,7 +50,7 @@ test("an unfocused update stays colored until the row is selected, without movin
   dashboard.update({ state: "live", snapshot: changed, changes: [] })
   assert.notEqual(app.cell(2, 3).fg, normalColor)
   assert.doesNotMatch(output.join("\n"), /Updated/)
-  assert.match(output[4], /› ◉ working\s+first/)
+  assert.match(output[4], /› ○ working\s+first/)
   assert.deepEqual(opened, [])
   app.press("enter")
   assert.deepEqual(opened, [{ server: undefined, sessionId: "session:work", windowId: "window:app", blockId: "block:alpha" }])
@@ -187,6 +187,27 @@ test("opens the selected task's details on the right and closes them with s or E
   assert.match(app.screen().join("\n"), /› ◌ idle\s+second/)
 })
 
+test("animates the working icon in the table and details, and stops when no working task is visible", () => {
+  const dashboard = createDashboard({
+    async open() {},
+    redraw: () => { app.frame.redraw(); app.settle() },
+    quit() {},
+  })
+  const app = createTestApp({ view: dashboard.view, keys: dashboard.keys, columns: 110, rows: 15 })
+  dashboard.update({ state: "live", snapshot: snapshot("working", "idle"), changes: [] })
+  app.press("s")
+  for (const icon of ["○", "◎", "◉", "●", "○"]) {
+    const screen = app.screen()
+    assert.ok(screen[3].includes(`${icon} working`))
+    assert.ok(screen[4].includes(`Status: ${icon} working`))
+    assert.ok(screen[4].includes("◌ idle"))
+    app.advance(250)
+  }
+  app.press("right")
+  assert.match(app.screen()[3], /◌ idle/)
+  assert.equal(app.frame.animating, false)
+})
+
 test("shows reported tasks and hides plain shell panes", () => {
   const dashboard = createDashboard({
     async open() {},
@@ -229,7 +250,7 @@ test("keeps every column in view and truncates long task names without moving an
   dashboard.update({ state: "live", snapshot: data, changes: [] })
   let screen = app.screen()
   assert.match(screen[2], /^  Status {6}Task\s+Message\s+Location$/)
-  assert.match(screen[3], /› ◉ working\s+Root plan\s+Root message\s+Current$/)
+  assert.match(screen[3], /› ○ working\s+Root plan\s+Root message\s+Current$/)
   assert.match(screen[4], /◌ idle\s+Verify build\s+Child message\s+Current$/)
   assert.equal(screen[5], "")
 
@@ -239,7 +260,7 @@ test("keeps every column in view and truncates long task names without moving an
   longTitle.sessions[0].windows[0].panes[0].programs[0].title = `東京 ${"/tmp/build/scratchpad ".repeat(30)}`
   dashboard.update({ state: "live", snapshot: longTitle, changes: [] })
   screen = app.screen()
-  assert.match(screen[3], /◉ working\s+東京 \/tmp\/build\/scratchpad .*…\s+Root message\s+Current$/)
+  assert.match(screen[3], /○ working\s+東京 \/tmp\/build\/scratchpad .*…\s+Root message\s+Current$/)
   assert.equal(screen[2], priorHeader)
   assert.equal(screen[4].indexOf("Child message"), priorMessageColumn)
 
@@ -256,7 +277,7 @@ test("keeps every column in view and truncates long task names without moving an
   })
   screen = app.screen()
   assert.match(screen[3], /› ◕ blocked\s+Verify build\s+permission · 0% · Child message\s+Current$/)
-  assert.match(screen[4], /^\s+◉ working\s+東京/)
+  assert.match(screen[4], /^\s+○ working\s+東京/)
   app.press("enter")
   assert.deepEqual(opened, [{ server: undefined, sessionId: "session:work", windowId: "window:app", blockId: "block:alpha" }])
   await new Promise(resolve => setImmediate(resolve))
@@ -295,14 +316,14 @@ test("keeps the cached remote task marked until its server returns an empty snap
   ]
   dashboard.update({ state: "live", snapshot: data, changes: [] })
   let screen = app.screen()
-  assert.match(screen[3], /› ◉ working\s+first.*Local host/)
+  assert.match(screen[3], /› ○ working\s+first.*Local host/)
   assert.match(screen[4], /^\s+◉ working\s+Remote task\s+Reconnecting\s+Remote host/)
   app.press("down")
   assert.match(app.screen()[4], /› ◉ working\s+Remote task\s+Reconnecting/)
   const recovered = { sessions: [data.sessions[0]], hosts: data.hosts.map(host => ({ ...host, state: "live" })) }
   dashboard.update({ state: "live", snapshot: recovered, changes: [] })
   screen = app.screen()
-  assert.match(screen[3], /› ◉ working\s+first.*Local host/)
+  assert.match(screen[3], /› ○ working\s+first.*Local host/)
   assert.doesNotMatch(screen.join("\n"), /Remote task|Reconnecting/)
 })
 
@@ -373,6 +394,9 @@ test("loads user settings and applies margins, spacing, style, case and status i
   assert.match(screen[4], /^  › first {8}⚙️ WORKING\s+Current$/)
   assert.equal(screen[5], "")
   assert.match(screen[6], /second\s+◌ IDLE\s+Current/)
+  assert.equal(app.frame.animating, false)
+  app.advance(500)
+  assert.match(app.screen()[4], /⚙️ WORKING/)
   assert.ok(app.cell(4, 3).underline)
   assert.ok(app.cell(4, 4).bold && app.cell(4, 4).italic)
   assert.ok(app.cell(4, 6).italic && !app.cell(4, 6).bold)
