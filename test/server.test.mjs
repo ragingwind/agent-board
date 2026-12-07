@@ -83,6 +83,11 @@ test("the HTTP server shares a Rex watch and opens exact tasks with the caller's
     assert.ok(focused.args.includes(JSON.stringify({ block_id: paneTarget.blockId })))
     await assert.rejects(first.open("missing-task"), /Task is no longer available/)
 
+    const ownPane = new BoardClient({ url: service.url, origin: { blockId: paneTarget.blockId } })
+    assert.deepEqual((await ownPane.snapshot()).tasks, [])
+    await ownPane.open(task.id)
+    assert.equal(fake.calls().filter(call => call.kind === "focus").length, 2)
+
     const malformed = await fetch(new URL("/v1/open", service.url), {
       method: "POST",
       headers: { "Content-Type": "application/json" },

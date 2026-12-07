@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto"
 import { createConnection } from "node:net"
 import { setTimeout as sleep } from "node:timers/promises"
-import type { BoardSnapshot, BoardSourceInfo, Task } from "@agent-board/sdk"
+import type { BoardSnapshot, BoardSourceInfo, BoardTask } from "@agent-board/sdk"
 import type { BoardSource } from "../source.js"
 
 type JsonObject = Record<string, unknown>
@@ -139,7 +139,7 @@ function agentId(agent: JsonObject): string | undefined {
   return `herdr:${createHash("sha256").update(JSON.stringify(identity)).digest("base64url")}`
 }
 
-function tasksOf(snapshot: Awaited<ReturnType<typeof readSnapshot>>): Task[] {
+function tasksOf(snapshot: Awaited<ReturnType<typeof readSnapshot>>): BoardTask[] {
   const tabs = new Map(snapshot.tabs.map(tab => [tab.tab_id, displayText(tab.label)]))
   const workspaces = new Map(
     snapshot.workspaces.map(workspace => [workspace.workspace_id, displayText(workspace.label)]),
@@ -180,7 +180,7 @@ export function createHerdrSource(socketPath: string, refreshIntervalMs = 5_000)
   return {
     info,
     async *watch(signal) {
-      let snapshot: BoardSnapshot | undefined
+      let snapshot: BoardSnapshot<BoardTask> | undefined
       let previousTasks: string | undefined
       let retryMs = 250
       let reportedError: string | undefined

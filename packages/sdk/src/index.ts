@@ -1,5 +1,14 @@
 import { setTimeout as delay } from "node:timers/promises"
-import type { BoardClientOptions, BoardOpenAction, BoardSnapshot, BoardSourceInfo, BoardUpdate } from "./types.js"
+import type {
+  BoardClientOptions,
+  BoardOpenAction,
+  BoardSnapshot,
+  BoardSourceId,
+  BoardSourceInfo,
+  BoardTask,
+  BoardUpdate,
+  Task,
+} from "./types.js"
 
 export type {
   BoardClientOptions,
@@ -9,6 +18,7 @@ export type {
   BoardSourceId,
   BoardSourceInfo,
   BoardState,
+  BoardTask,
   BoardUpdate,
   HostConnection,
   Task,
@@ -22,7 +32,12 @@ async function checkResponse(response: Response): Promise<Response> {
   throw new Error(typeof body?.error === "string" ? body.error : `Agent Board server returned HTTP ${response.status}`)
 }
 
-async function* readEvents(response: Response, connection: AbortController): AsyncGenerator<BoardUpdate> {
+type TaskFor<Source extends BoardSourceId> = Source extends "rex" ? Task : BoardTask
+
+async function* readEvents<Row extends BoardTask>(
+  response: Response,
+  connection: AbortController,
+): AsyncGenerator<BoardUpdate<Row>> {
   if (!response.body) throw new Error("Agent Board event stream is empty")
   const reader = response.body.getReader()
   const decoder = new TextDecoder()
@@ -34,7 +49,7 @@ async function* readEvents(response: Response, connection: AbortController): Asy
       const lines = (pending + decoder.decode(value, { stream: true })).split("\n")
       pending = lines.pop() ?? ""
       for (const line of lines) {
-        if (line.startsWith("data: ")) yield JSON.parse(line.slice(6)) as BoardUpdate
+        if (line.startsWith("data: ")) yield JSON.parse(line.slice(6)) as BoardUpdate<Row>
       }
     }
   } finally {
@@ -43,10 +58,10 @@ async function* readEvents(response: Response, connection: AbortController): Asy
   }
 }
 
-export class BoardClient {
+export class BoardClient<Source extends BoardSourceId = "rex"> {
   private readonly url: URL
 
-  constructor(private readonly options: BoardClientOptions = {}) {
+  constructor(private readonly options: BoardClientOptions<Source> = {}) {
     this.url = new URL(options.url ?? `http://127.0.0.1:${defaultBoardPort}`)
     if (this.url.protocol !== "http:" && this.url.protocol !== "https:") {
       throw new Error("Agent Board URL must use HTTP or HTTPS")
@@ -68,18 +83,19 @@ export class BoardClient {
     return ((await response.json()) as { sources: BoardSourceInfo[] }).sources
   }
 
-  async snapshot(signal?: AbortSignal): Promise<BoardSnapshot> {
-    return (await checkResponse(await fetch(this.endpoint("/v1/tasks"), { signal }))).json() as Promise<BoardSnapshot>
+  async snapshot(signal?: AbortSignal): Promise<BoardSnapshot<TaskFor<Source>>> {
+    const response = await checkResponse(await fetch(this.endpoint("/v1/tasks"), { signal }))
+    return response.json() as Promise<BoardSnapshot<TaskFor<Source>>>
   }
 
-  async *watch(signal?: AbortSignal): AsyncGenerator<BoardUpdate> {
-    let snapshot: BoardSnapshot | undefined
+  async *watch(signal?: AbortSignal): AsyncGenerator<BoardUpdate<TaskFor<Source>>> {
+    let snapshot: BoardSnapshot<TaskFor<Source>> | undefined
     while (!signal?.aborted) {
       const connection = new AbortController()
       const streamSignal = signal ? AbortSignal.any([signal, connection.signal]) : connection.signal
       try {
         const response = await checkResponse(await fetch(this.endpoint("/v1/events"), { signal: streamSignal }))
-        for await (const update of readEvents(response, connection)) {
+        for await (const update of readEvents<TaskFor<Source>>(response, connection)) {
           const hadSnapshot = Boolean(snapshot)
           snapshot = update.snapshot ?? snapshot
           if (update.state === "live") {

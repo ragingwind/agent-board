@@ -1,5 +1,5 @@
 import { setTimeout as delay } from "node:timers/promises"
-import type { BoardSnapshot, Task } from "@agent-board/sdk"
+import type { BoardSnapshot, BoardTask } from "@agent-board/sdk"
 import { type Board, board, type TasksPage, type ThreadSummaryView } from "@vercel/board"
 import type { BoardSource } from "../source.js"
 
@@ -35,7 +35,7 @@ function threadLink(pattern: string | undefined, id: string): string | undefined
   if (sample && link?.origin === sample.origin) return link.href
 }
 
-function toTask({ message, last }: ThreadSummaryView, openable: boolean): Task | undefined {
+function toTask({ message, last }: ThreadSummaryView, openable: boolean): BoardTask | undefined {
   const task = message.task
   if (!task) return
   const activity =
@@ -68,7 +68,7 @@ async function bounded<T>(parent: AbortSignal, read: (signal: AbortSignal) => Pr
 }
 
 async function readTasks(client: VercelClient, pattern: string | undefined, signal: AbortSignal) {
-  const tasks = new Map<string, Task>()
+  const tasks = new Map<string, BoardTask>()
   const links = new Map<string, string>()
   const seen = new Set<string>()
   let after: string | undefined
@@ -144,7 +144,7 @@ export function createVercelSource(
   return {
     info,
     async *watch(signal) {
-      let snapshot: BoardSnapshot | undefined
+      let snapshot: BoardSnapshot<BoardTask> | undefined
       let reconnecting = false
       while (!signal.aborted) {
         const connected = new AbortController()

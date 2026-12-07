@@ -1,4 +1,4 @@
-import type { BoardOpenAction, BoardOrigin, BoardSourceInfo, BoardUpdate } from "@agent-board/sdk"
+import type { BoardOpenAction, BoardOrigin, BoardSourceInfo, BoardTask, BoardUpdate } from "@agent-board/sdk"
 
 export interface SourceScope {
   primaryOnly?: boolean
@@ -7,8 +7,8 @@ export interface SourceScope {
 
 export interface BoardSource {
   info: BoardSourceInfo
-  watch(signal: AbortSignal): AsyncIterable<BoardUpdate>
-  view?(scope: SourceScope): BoardUpdate | undefined
+  watch(signal: AbortSignal): AsyncIterable<BoardUpdate<BoardTask>>
+  view?(scope: SourceScope): BoardUpdate<BoardTask> | undefined
   open?(
     taskId: string,
     origin: BoardOrigin | undefined,

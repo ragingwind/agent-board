@@ -1,0 +1,25 @@
+import { BoardClient, type BoardClientOptions, type BoardTask, type Task } from "@agent-board/sdk"
+
+function expectType<T>(_value: T) {}
+
+const defaultOptions: BoardClientOptions = { primaryOnly: true }
+const defaultClient = new BoardClient(defaultOptions)
+const legacyTask = (await defaultClient.snapshot()).tasks[0]
+expectType<Task>(legacyTask)
+expectType<string>(legacyTask.host)
+expectType<string>(legacyTask.session)
+expectType<string>(legacyTask.window)
+expectType<string>(legacyTask.pane)
+expectType<Promise<void>>(defaultClient.open(legacyTask.id))
+
+const explicitRex = new BoardClient({ source: "rex" })
+expectType<Task>((await explicitRex.snapshot()).tasks[0])
+for await (const update of explicitRex.watch()) {
+  if (update.state === "live") expectType<Task>(update.snapshot.tasks[0])
+}
+
+const vercel = new BoardClient({ source: "vercel" })
+const vercelTask = (await vercel.snapshot()).tasks[0]
+expectType<BoardTask>(vercelTask)
+// @ts-expect-error Vercel may omit a pane.
+expectType<Task>(vercelTask)

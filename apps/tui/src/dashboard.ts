@@ -1,4 +1,4 @@
-import type { BoardSourceId, BoardSourceInfo, BoardUpdate, Task } from "@agent-board/sdk"
+import type { BoardSourceId, BoardSourceInfo, BoardTask, BoardUpdate } from "@agent-board/sdk"
 import {
   Input,
   center,
@@ -32,7 +32,7 @@ interface DashboardOptions {
 }
 
 interface Row {
-  task: Task
+  task: BoardTask
   unread: boolean
   ownerChanged: boolean
   reconnecting: boolean
@@ -45,7 +45,7 @@ const rexStates = [
   { id: "done", shortcut: "d" },
   { id: "error", shortcut: "e" },
 ]
-type TaskState = Task["state"]
+type TaskState = BoardTask["state"]
 type Filter = TaskState | undefined
 
 const columnLabels: Record<ColumnId, string> = {
@@ -112,11 +112,11 @@ function priority(state: TaskState): number {
   return priorities.get(state) ?? priorities.size
 }
 
-function pathOf(task: Task): string {
+function pathOf(task: BoardTask): string {
   return [task.host, task.session, task.window, task.pane].filter(Boolean).join(" / ")
 }
 
-function hostOf(task: Task): string {
+function hostOf(task: BoardTask): string {
   return task.host ?? "—"
 }
 
@@ -143,7 +143,7 @@ function containsSubsequence(text: string, term: string): boolean {
   return true
 }
 
-function statusChanged(before: Row | undefined, task: Task): boolean {
+function statusChanged(before: Row | undefined, task: BoardTask): boolean {
   const old = before?.task
   return (
     !old ||
@@ -317,7 +317,7 @@ export function createDashboard(options: DashboardOptions) {
   let selectedId: string | undefined
   let scroll = 0
   let filter: Filter
-  let update: BoardUpdate | undefined
+  let update: BoardUpdate<BoardTask> | undefined
   let error = ""
   let opening = false
   let detailsOpen = false
@@ -493,7 +493,7 @@ export function createDashboard(options: DashboardOptions) {
       widths[autoMessageColumn] += reduction
     }
     const statusVisible = statusColumn >= 0 && widths[statusColumn] > 1
-    const drawTableLine = (y: number, values: string[], style: StyleInput, task?: Task) => {
+    const drawTableLine = (y: number, values: string[], style: StyleInput, task?: BoardTask) => {
       let x = left + 2
       values.forEach((value, index) => {
         const width = widths[index]
@@ -720,7 +720,7 @@ export function createDashboard(options: DashboardOptions) {
   return {
     view,
     keys,
-    update(next: BoardUpdate) {
+    update(next: BoardUpdate<BoardTask>) {
       const previous = new Map(rows.map(row => [row.task.id, row]))
       const hadSnapshot = Boolean(update?.snapshot)
       update = next

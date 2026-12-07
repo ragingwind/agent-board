@@ -1,11 +1,11 @@
 import { once } from "node:events"
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http"
-import { type BoardOrigin, type BoardUpdate, defaultBoardPort } from "@agent-board/sdk"
+import { type BoardOrigin, type BoardTask, type BoardUpdate, defaultBoardPort } from "@agent-board/sdk"
 import type { BoardSource, SourceScope } from "./source.js"
 
 interface SourceState {
   source: BoardSource
-  update?: BoardUpdate
+  update?: BoardUpdate<BoardTask>
   subscribers: Map<ServerResponse, SourceScope>
 }
 
@@ -50,7 +50,7 @@ export async function startBoardServer(sources: readonly BoardSource[], port = d
     sources.map(source => [source.info.id, { source, subscribers: new Map() }]),
   )
 
-  function current(state: SourceState, scope: SourceScope): BoardUpdate | undefined {
+  function current(state: SourceState, scope: SourceScope): BoardUpdate<BoardTask> | undefined {
     const scoped = state.source.view?.(scope)
     const update =
       scoped && state.update?.state === "reconnecting"
@@ -105,7 +105,9 @@ export async function startBoardServer(sources: readonly BoardSource[], port = d
           if (!response.destroyed) json(response, 400, { error: (error as Error).message })
           return
         }
-        const task = current(state, scope)?.snapshot?.tasks.find(task => task.id === payload.taskId)
+        const task = current(state, { primaryOnly: scope.primaryOnly })?.snapshot?.tasks.find(
+          task => task.id === payload.taskId,
+        )
         if (!task) {
           json(response, 404, { error: "Task is no longer available" })
           return
