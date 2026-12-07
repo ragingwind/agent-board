@@ -207,20 +207,29 @@ function messageText(row: Row, config: Readonly<DashboardConfig>, width?: number
   return [...notices, ...activity, ...progress].filter(Boolean).join(" · ")
 }
 
-function tableLayout(columns: readonly ColumnConfig[], availableWidth: number, gapPreference: number) {
+function tableLayout(
+  columns: readonly ColumnConfig[],
+  availableWidth: number,
+  gapPreference: number,
+  statusWidth: number,
+) {
   const boundaries = Math.max(0, columns.length - 1)
   const minCellSpace = 36
   const gap = boundaries
     ? Math.min(gapPreference, Math.max(0, Math.floor((availableWidth - minCellSpace) / boundaries)))
     : 0
   const gaps = columns.slice(1).map(({ id }, index) => {
-    const previous = columns[index].id
-    return (previous === "source" && id === "age") || (previous === "age" && id === "source")
-      ? Math.min(availableWidth, 1)
-      : gap
+    const previous = columns[index]
+    const compact =
+      (previous.id === "status" && previous.width === undefined) ||
+      (previous.id === "source" && id === "age") ||
+      (previous.id === "age" && id === "source")
+    return compact ? Number(availableWidth > 1) : gap
   })
   const cellSpace = availableWidth - gaps.reduce((sum, width) => sum + width, 0)
-  const widths = columns.map(column => Math.min(cellSpace, column.width ?? defaultWidths[column.id]))
+  const widths = columns.map(({ id, width }) =>
+    Math.min(cellSpace, width ?? (id === "status" ? statusWidth : defaultWidths[id])),
+  )
   let overflow = widths.reduce((sum, width) => sum + width, 0) - cellSpace
   for (const id of shrinkOrder) {
     if (overflow <= 0) break
@@ -451,21 +460,21 @@ export function createDashboard(options: DashboardOptions) {
     const now = Date.now()
     const hasAge = rows.some(row => row.task.updatedAt)
     const filters = availableFilters()
-    const statusWidth =
-      filters.reduce(
-        (width, state) => (state === undefined ? width : Math.max(width, widthOf(plain(statusText(state, config))))),
-        0,
-      ) + 1
+    const statusWidth = filters.reduce(
+      (width, state) => (state === undefined ? width : Math.max(width, widthOf(plain(statusText(state, config))))),
+      0,
+    )
     const agentWidth = preferredAgentWidth(frame)
     const sourceWidth = (agentWidth ? agentWidth + 1 : 0) + preferredHostWidth
     const sourceGain = sourceColumn && sourceColumn.width === undefined ? defaultWidths.source - sourceWidth : 0
     const statusGain =
-      statusColumnConfig && statusColumnConfig.width === undefined ? Math.max(0, defaultWidths.status - statusWidth) : 0
+      statusColumnConfig && statusColumnConfig.width === undefined
+        ? Math.max(0, defaultWidths.status - statusWidth - 1)
+        : 0
     const visibleColumns = configuredColumns
       .filter(column => column.id !== "age" || hasAge)
       .map(column => {
         if (column.width !== undefined) return column
-        if (column.id === "status") return { ...column, width: statusWidth }
         if (column.id === "source") return { ...column, width: sourceWidth }
         if (column.id === "message") return { ...column, width: defaultWidths.message + sourceGain + statusGain }
         return column
@@ -555,7 +564,12 @@ export function createDashboard(options: DashboardOptions) {
     const detailsWidth = detailsOpen ? (width < 50 ? width : Math.min(48, Math.round(width * 0.4))) : 0
     const panelGap = detailsWidth > 0 && detailsWidth < width ? 2 : 0
     const tableWidth = width - detailsWidth - panelGap
-    const { widths, gaps, spare } = tableLayout(visibleColumns, Math.max(0, tableWidth - 2), config.columnGap)
+    const { widths, gaps, spare } = tableLayout(
+      visibleColumns,
+      Math.max(0, tableWidth - 2),
+      config.columnGap,
+      statusWidth,
+    )
     const statusVisible = statusColumn >= 0 && widths[statusColumn] > 1
     const ageColumn = visibleColumns.findIndex(column => column.id === "age")
     const ageWidth = widths[ageColumn] ?? 0
