@@ -146,32 +146,39 @@ test("remote panes show their host and pass it to tab navigation even if another
   assert.match(screen, /1\/2 hosts/)
   assert.match(screen, /Build host$/m)
   assert.doesNotMatch(screen, /Project \/ Agent/)
-  assert.match(screen, /codex\s+Build host$/m)
+  assert.match(screen, /⁕\s+Build host$/m)
   assert.match(screen, /Offline host reconnecting/)
   app.press("enter")
   assert.deepEqual(opened, [{ server: "builder", sessionId: "session:work", windowId: "window:app", blockId: "block:alpha" }])
 })
 
-test("draws matched agent PNGs through Kitty graphics and falls back to at most six cells", () => {
+test("draws the agent icon set and marks unmatched agents with ⁕", () => {
   const dashboard = createDashboard({
     config: { ...defaultConfig, agentIcons: {
-      bespoke: fileURLToPath(new URL("../apps/tui/assets/agents/pi.png", import.meta.url)),
+      bespoke: fileURLToPath(new URL("../apps/tui/assets/agents/chatgpt.png", import.meta.url)),
+      "broken-icon": fileURLToPath(new URL("../apps/tui/assets/agents/", import.meta.url)),
     } },
     async open() {},
     redraw: () => { app.frame.redraw(); app.settle() },
     quit() {},
   })
-  const app = createTestApp({ view: dashboard.view, keys: dashboard.keys, columns: 120, rows: 15, graphics: true })
+  const app = createTestApp({ view: dashboard.view, keys: dashboard.keys, columns: 120, rows: 18, graphics: true })
   const data = snapshot("working", "idle")
-  const programs = data.sessions[0].windows[0].panes[1].programs
-  programs[0].app = "unmapped-agent"
-  programs.push({ ...programs[0], id: "custom", app: "bespoke", title: "custom icon" })
+  const pane = data.sessions[0].windows[0].panes[1]
+  const matched = ["CHATGPT", "gemini", "fx", "grok", "antigravity", "gemini-cli", "bespoke"]
+  const unmatched = ["codex", "unmapped-agent", undefined]
+  pane.programs = [...matched, ...unmatched, "broken-icon"].map((app, index) => ({
+    ...pane.programs[0], id: String(index), title: `Row ${index}`, app,
+  }))
   dashboard.update({ state: "live", snapshot: data, changes: [] })
   const screen = app.screen()
-  assert.match(screen[3], /\u{10eeee}/u)
-  assert.match(screen[4], /unmap…\s+This Mac$/)
-  assert.match(screen[5], /custom icon.*\u{10eeee}/u)
-  assert.equal(app.graphics().match(/\x1b_Ga=t,f=32,s=48,v=48,/g)?.length, 2)
+  assert.match(screen[2], /Agent\s+Host$/)
+  for (let index = 0; index < matched.length + unmatched.length; index++) {
+    const row = screen.find(line => line.includes(`Row ${index} `))
+    assert.match(row ?? "", index < matched.length ? /\u{10eeee}/u : /⁕\s+This Mac$/, `Row ${index}`)
+  }
+  assert.match(screen.join("\n"), /Row 10\s+broke…\s+This Mac$/m)
+  assert.equal(app.graphics().match(/\x1b_Ga=t,f=32,/g)?.length, 6)
   app.press("down")
   assert.doesNotMatch(app.graphics(), /\x1b_Ga=t/)
 })
@@ -197,8 +204,8 @@ test("opens the selected task's More pane on the right and closes it with m or E
   assert.equal(app.screen()[2].indexOf("Host"), 106)
   assert.equal(app.screen()[3].indexOf("test-builder-longna…"), 90)
   assert.doesNotMatch(screen, /test-builder-longname|Agent:|Owner:/)
-  assert.match(screen, /first\s+codex\s+test-builder-longna…$/m)
-  assert.match(screen, /second\s+claude\s+test-builder-longna…$/m)
+  assert.match(screen, /first\s+⁕\s+test-builder-longna…$/m)
+  assert.match(screen, /second\s+⁕\s+test-builder-longna…$/m)
 
   app.press("m")
   screen = app.screen().join("\n")
@@ -329,8 +336,8 @@ test("keeps every column in view and truncates long task names without moving an
   const agentColumn = screen[2].indexOf("Agent")
   assert.equal(messageColumn - taskColumn - 3, 67)
   assert.ok(messageColumn - taskColumn < agentColumn - messageColumn)
-  assert.match(screen[3], /› ○ working\s+Root plan\s+Root message\s+claude\s+This Mac$/)
-  assert.match(screen[4], /◌ idle\s+Verify build\s+Child message\s+codex\s+This Mac$/)
+  assert.match(screen[3], /› ○ working\s+Root plan\s+Root message\s+⁕\s+This Mac$/)
+  assert.match(screen[4], /◌ idle\s+Verify build\s+Child message\s+⁕\s+This Mac$/)
   assert.equal(screen[5], "")
 
   const priorHeader = screen[2]
@@ -340,7 +347,7 @@ test("keeps every column in view and truncates long task names without moving an
   longTitle.sessions[0].windows[0].panes[0].programs[0].title = `東京 ${"/tmp/build/scratchpad ".repeat(30)}`
   dashboard.update({ state: "live", snapshot: longTitle, changes: [] })
   screen = app.screen()
-  assert.match(screen[3], /○ working\s+東京 \/tmp\/build\/scratchpad .*…\s+Root message\s+claude\s+This Mac$/)
+  assert.match(screen[3], /○ working\s+東京 \/tmp\/build\/scratchpad .*…\s+Root message\s+⁕\s+This Mac$/)
   assert.equal(screen[2], priorHeader)
   assert.equal(screen[4].indexOf("Child message"), priorMessageColumn)
 
@@ -356,7 +363,7 @@ test("keeps every column in view and truncates long task names without moving an
     changes: [{ blockId: "block:alpha", statusChanged: true, ownerChanged: false }],
   })
   screen = app.screen()
-  assert.match(screen[3], /› ◕ blocked\s+Verify build\s+Child message · permission · 0%\s+codex\s+This Mac$/)
+  assert.match(screen[3], /› ◕ blocked\s+Verify build\s+Child message · permission · 0%\s+⁕\s+This Mac$/)
   assert.match(screen[4], /^\s+○ working\s+東京/)
   app.press("enter")
   assert.deepEqual(opened, [{ server: undefined, sessionId: "session:work", windowId: "window:app", blockId: "block:alpha" }])
@@ -368,7 +375,7 @@ test("keeps every column in view and truncates long task names without moving an
   assert.doesNotMatch(app.screen().join("\n"), /東京|Root message/)
   app.resize(65, 14)
   screen = app.screen()
-  assert.match(screen.join("\n"), /› ◕ blocked\s+Verify …\s+Child messa…\s+codex\s+This Mac/)
+  assert.match(screen.join("\n"), /› ◕ blocked\s+Verify …\s+Child messa…\s+⁕\s+This Mac/)
   dashboard.update({ state: "live", snapshot: data, changes: [] })
   assert.match(app.screen().join("\n"), /\[blocked\(b\) 0\]/)
   assert.match(app.screen().join("\n"), /No tasks in this filter/)
@@ -396,7 +403,7 @@ test("keeps the cached remote task marked until its server returns an empty snap
   dashboard.update({ state: "live", snapshot: data, changes: [] })
   let screen = app.screen()
   assert.match(screen[3], /› ○ working\s+first.*Local host/)
-  assert.match(screen[4], /^\s+◉ working\s+Remote task\s+Reconnecting\s+codex\s+Remote host/)
+  assert.match(screen[4], /^\s+◉ working\s+Remote task\s+Reconnecting\s+⁕\s+Remote host/)
   app.press("down")
   assert.match(app.screen()[4], /› ◉ working\s+Remote task\s+Reconnecting/)
   const recovered = { sessions: [data.sessions[0]], hosts: data.hosts.map(host => ({ ...host, state: "live" })) }
@@ -435,7 +442,7 @@ test("shows the newest reported message across states and forgets it when the Re
   app.press("escape")
   update(undefined)
   update("working")
-  assert.match(app.screen()[3], /working\s+first\s+codex\s+This Mac/)
+  assert.match(app.screen()[3], /working\s+first\s+⁕\s+This Mac/)
   assert.doesNotMatch(app.screen().join("\n"), /Checks finished/)
 })
 

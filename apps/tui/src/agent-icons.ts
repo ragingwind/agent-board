@@ -2,14 +2,14 @@ import { readFileSync, statSync } from "node:fs"
 import { PNG } from "pngjs"
 import { createImage, type Image, type Key } from "tui"
 
-const bundled = new Map(["claude", "codex", "copilot", "cursor", "gemini", "opencode", "pi"].map(name => [
+const bundled = new Map(["chatgpt", "gemini", "fx", "grok", "antigravity"].map(name => [
   name, new URL(`../assets/agents/${name}.png`, import.meta.url),
 ]))
 const aliases = new Map([
   ["claude-code", "claude"], ["claudecode", "claude"], ["openai-codex", "codex"],
   ["gemini-cli", "gemini"], ["geminicli", "gemini"], ["open-code", "opencode"],
   ["github-copilot", "copilot"], ["githubcopilot", "copilot"], ["copilot-cli", "copilot"],
-  ["cursor-agent", "cursor"], ["pi-coding-agent", "pi"],
+  ["cursor-agent", "cursor"], ["pi-coding-agent", "pi"], ["grokbot", "grok"],
 ])
 
 function readIcon(path: string | URL): Image | undefined {
@@ -41,14 +41,14 @@ function readIcon(path: string | URL): Image | undefined {
 export function agentIconLookup(paths: Readonly<Record<string, string>>) {
   const configured = new Map(Object.entries(paths).map(([name, path]) => [name.toLowerCase(), path]))
   const cache = new Map<string | URL, Image | undefined>()
-  return (app?: string): Image | undefined => {
+  return (app: string | undefined, graphics: boolean) => {
     if (!app) return undefined
     const name = app.toLowerCase()
     const type = aliases.get(name) ?? name
     const path = configured.get(name) ?? configured.get(type) ?? bundled.get(type)
     if (!path) return undefined
-    if (!cache.has(path)) cache.set(path, readIcon(path))
-    return cache.get(path)
+    if (graphics && !cache.has(path)) cache.set(path, readIcon(path))
+    return { image: graphics ? cache.get(path) : undefined }
   }
 }
 

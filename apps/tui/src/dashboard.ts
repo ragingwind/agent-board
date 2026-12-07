@@ -365,15 +365,16 @@ export function createDashboard(options: DashboardOptions) {
       widths[autoMessageColumn] += reduction
     }
     const statusVisible = statusColumn >= 0 && widths[statusColumn] > 1
-    const drawTableLine = (y: number, values: string[], style: StyleInput, app?: string) => {
+    const drawTableLine = (y: number, values: string[], style: StyleInput, task?: Task) => {
       let x = left + 2
       values.forEach((value, index) => {
         const width = widths[index]
-        const cell = truncate(plain(value), width)
-        const padding = visibleColumns[index].id === "location" ? width - widthOf(cell) : 0
-        const icon = visibleColumns[index].id === "agent" && width >= 2 && frame.graphics && config.showIcons
-          ? agentIcon(app) : undefined
-        if (icon) drawImage(frame, { x, y: top + y, columns: 2, rows: 1 }, icon)
+        const column = visibleColumns[index].id
+        const showAgentIcon = column === "agent" && config.showIcons && task !== undefined
+        const agent = showAgentIcon ? agentIcon(task.program.app, width >= 2 && frame.graphics) : undefined
+        const cell = truncate(plain(showAgentIcon && !agent ? "⁕" : value), width)
+        const padding = column === "location" ? width - widthOf(cell) : 0
+        if (agent?.image) drawImage(frame, { x, y: top + y, columns: 2, rows: 1 }, agent.image)
         else text(frame, x + padding, top + y, cell, style)
         x += width + gap
       })
@@ -395,7 +396,7 @@ export function createDashboard(options: DashboardOptions) {
         }
         if (isPinned || isSelected) drawLine(frame, left, top + y, tableWidth, isPinned ? "*" : "›", style)
         const cells = cellsFor(item, config, statusVisible && !item.reconnecting ? frame : undefined)
-        drawTableLine(y, visibleColumns.map(column => cells[column.id]), style, item.task.program.app)
+        drawTableLine(y, visibleColumns.map(column => cells[column.id]), style, item.task)
       })
     }
 

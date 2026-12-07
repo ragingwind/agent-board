@@ -4,10 +4,8 @@ These files come from [Lobe Icons](https://github.com/lobehub/lobe-icons), packa
 
 | Local file | Package file |
 | --- | --- |
-| `claude.png` | `dark/claudecode-color.png` |
-| `codex.png` | `dark/codex-color.png` |
-| `copilot.png` | `dark/githubcopilot.png` |
-| `cursor.png` | `dark/cursor.png` |
-| `gemini.png` | `dark/geminicli-color.png` |
-| `opencode.png` | `dark/opencode.png` |
-| `pi.png` | `dark/pi.png` |
+| `antigravity.png` | `dark/antigravity-color.png` |
+| `chatgpt.png` | `dark/openai.png` |
+| `fx.png` | `dark/vercel.png` |
+| `gemini.png` | `dark/gemini-color.png` |
+| `grok.png` | `dark/grokbot.png` |
