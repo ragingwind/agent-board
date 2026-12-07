@@ -13,7 +13,7 @@ interface DashboardOptions {
 
 interface Row {
   task: Task
-  statusChanged: boolean
+  unread: boolean
   ownerChanged: boolean
   reconnecting: boolean
 }
@@ -84,7 +84,6 @@ function messageText(row: Row, config: Readonly<DashboardConfig>): string {
   return [
     row.reconnecting ? applyCase("Reconnecting", config.labelCase) : undefined,
     row.ownerChanged ? applyCase("Owner changed", config.labelCase) : undefined,
-    row.statusChanged ? applyCase("Updated", config.labelCase) : undefined,
     program.kind,
     program.progress === undefined ? undefined : `${program.progress}%`,
     program.message,
@@ -186,8 +185,13 @@ export function createDashboard(options: DashboardOptions) {
     return rows.filter(row => filter === undefined || row.task.state === filter)
   }
 
+  function selectRow(row: Row | undefined) {
+    selectedId = row?.task.id
+    if (row) row.unread = false
+  }
+
   function keepSelection(visible: Row[]) {
-    if (!visible.some(row => row.task.id === selectedId)) selectedId = visible[0]?.task.id
+    selectRow(visible.find(row => row.task.id === selectedId) ?? visible[0])
   }
 
   const view: AppOptions["view"] = frame => {
@@ -274,7 +278,7 @@ export function createDashboard(options: DashboardOptions) {
       }
       visible.slice(scroll, scroll + listHeight).forEach((item, index) => {
         const isSelected = item.task.id === selectedId
-        const style = isSelected ? selectedStyle : item.statusChanged || item.ownerChanged ? changedStyle : rowStyle
+        const style = isSelected ? selectedStyle : item.unread ? changedStyle : rowStyle
         const y = tableTop + 1 + index * stride
         if (isSelected) {
           paint(frame, { x: left, y: top + y, columns: tableWidth, rows: 1 }, style)
@@ -326,7 +330,7 @@ export function createDashboard(options: DashboardOptions) {
     if (matchesShortcut(key, "up") || matchesShortcut(key, "down")) {
       const step = key.name === "up" ? -1 : 1
       const next = Math.min(visible.length - 1, Math.max(0, index + step))
-      selectedId = visible[next]?.task.id
+      selectRow(visible[next])
       error = ""
       return true
     }
@@ -351,7 +355,7 @@ export function createDashboard(options: DashboardOptions) {
     view,
     keys,
     update(next: BoardUpdate) {
-      const previous = new Map(rows.map(row => [row.task.id, row.task]))
+      const previous = new Map(rows.map(row => [row.task.id, row]))
       const hadSnapshot = Boolean(update?.snapshot)
       update = next
       const snapshot = next.snapshot
@@ -362,12 +366,16 @@ export function createDashboard(options: DashboardOptions) {
         rows = projectTasks(snapshot)
           .filter(task => task.target.blockId !== options.ownBlock || task.target.server !== ownServer)
           .sort((a, b) => priority(a.state) - priority(b.state))
-          .map(task => ({
-            task,
-            statusChanged: hadSnapshot && statusChanged(previous.get(task.id), task),
-            ownerChanged: changedOwners.has(JSON.stringify([task.target.server, task.target.blockId])),
-            reconnecting: task.reconnecting || next.state === "reconnecting",
-          }))
+          .map(task => {
+            const old = previous.get(task.id)
+            const ownerChanged = changedOwners.has(JSON.stringify([task.target.server, task.target.blockId]))
+            return {
+              task,
+              unread: Boolean(old?.unread) || ownerChanged || (hadSnapshot && statusChanged(old?.task, task)),
+              ownerChanged,
+              reconnecting: task.reconnecting || next.state === "reconnecting",
+            }
+          })
         counts = new Map()
         for (const { task } of rows) counts.set(task.state, (counts.get(task.state) ?? 0) + 1)
         if (filter !== undefined && !filterOrder.includes(filter) && !counts.has(filter)) filter = undefined

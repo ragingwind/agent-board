@@ -25,7 +25,7 @@ function snapshot(alpha, beta) {
   }
 }
 
-test("a changed row is highlighted without opening, and Enter preserves selection after reorder", async () => {
+test("an unfocused update stays colored until the row is selected, without moving focus or opening a tab", async () => {
   const opened = []
   const dashboard = createDashboard({
     async open(target) { opened.push(target) },
@@ -36,19 +36,44 @@ test("a changed row is highlighted without opening, and Enter preserves selectio
   dashboard.update({ state: "live", snapshot: snapshot("working", "idle"), changes: [] })
   app.settle()
   assert.match(app.screen().join("\n"), /› ◉ working\s+first/)
+  const normalColor = app.cell(2, 4).fg
+  const changed = snapshot("working", "blocked")
   dashboard.update({
     state: "live",
-    snapshot: snapshot("working", "blocked"),
+    snapshot: changed,
     changes: [{ blockId: "block:beta", statusChanged: true, ownerChanged: true }],
   })
   app.settle()
   const output = app.screen()
-  assert.match(output[3], /◕ blocked\s+second\s+Owner changed · Updated/)
+  assert.match(output[3], /◕ blocked\s+second\s+Owner changed/)
+  assert.notEqual(app.cell(2, 3).fg, normalColor)
+  dashboard.update({ state: "live", snapshot: changed, changes: [] })
+  assert.notEqual(app.cell(2, 3).fg, normalColor)
+  assert.doesNotMatch(output.join("\n"), /Updated/)
   assert.match(output[4], /› ◉ working\s+first/)
   assert.deepEqual(opened, [])
   app.press("enter")
   assert.deepEqual(opened, [{ server: undefined, sessionId: "session:work", windowId: "window:app", blockId: "block:alpha" }])
   await new Promise(resolve => setImmediate(resolve))
+
+  app.press("up")
+  assert.match(app.screen()[3], /› ◕ blocked\s+second/)
+  assert.equal(app.cell(2, 3).fg, normalColor)
+  const focused = snapshot("working", "done")
+  dashboard.update({ state: "live", snapshot: focused, changes: [] })
+  assert.match(app.screen()[3], /› ⬤ done\s+second/)
+  app.press("down")
+  assert.equal(app.cell(2, 3).fg, normalColor)
+
+  dashboard.update({ state: "live", snapshot: changed, changes: [] })
+  assert.notEqual(app.cell(2, 3).fg, normalColor)
+  for (let step = 0; step < 3; step++) app.press("right")
+  assert.match(app.screen()[3], /› ◕ blocked\s+second/)
+  app.press("right")
+  app.press("right")
+  app.press("right")
+  app.press("down")
+  assert.equal(app.cell(2, 3).fg, normalColor)
 })
 
 test("shows empty, disconnected and open-failure states", async () => {
@@ -214,7 +239,7 @@ test("keeps every column in view and truncates long task names without moving an
   longTitle.sessions[0].windows[0].panes[0].programs[0].title = `東京 ${"/tmp/build/scratchpad ".repeat(30)}`
   dashboard.update({ state: "live", snapshot: longTitle, changes: [] })
   screen = app.screen()
-  assert.match(screen[3], /◉ working\s+東京 \/tmp\/build\/scratchpad .*…\s+Updated · Root message\s+Current$/)
+  assert.match(screen[3], /◉ working\s+東京 \/tmp\/build\/scratchpad .*…\s+Root message\s+Current$/)
   assert.equal(screen[2], priorHeader)
   assert.equal(screen[4].indexOf("Child message"), priorMessageColumn)
 
@@ -230,7 +255,7 @@ test("keeps every column in view and truncates long task names without moving an
     changes: [{ blockId: "block:alpha", statusChanged: true, ownerChanged: false }],
   })
   screen = app.screen()
-  assert.match(screen[3], /› ◕ blocked\s+Verify build\s+Updated · permission · 0% · Child message\s+Current$/)
+  assert.match(screen[3], /› ◕ blocked\s+Verify build\s+permission · 0% · Child message\s+Current$/)
   assert.match(screen[4], /^\s+◉ working\s+東京/)
   app.press("enter")
   assert.deepEqual(opened, [{ server: undefined, sessionId: "session:work", windowId: "window:app", blockId: "block:alpha" }])
@@ -242,7 +267,7 @@ test("keeps every column in view and truncates long task names without moving an
   assert.doesNotMatch(app.screen().join("\n"), /東京|Root message/)
   app.resize(65, 14)
   screen = app.screen()
-  assert.match(screen[3], /› ◕ blocked\s+Verify build\s+Updated · perm…\s+Current/)
+  assert.match(screen[3], /› ◕ blocked\s+Verify build\s+permission · 0…\s+Current/)
   assert.equal(screen[4], "")
   dashboard.update({ state: "live", snapshot: data, changes: [] })
   assert.match(app.screen()[0], /^All 2  idle 1  working 1  \[blocked 0\]  done 0  error 0\s+2 tasks$/)

@@ -15,7 +15,7 @@ npm start
 
 Tab이나 왼쪽·오른쪽 방향키로 필터를 고르고, 위·아래 방향키로 행을 선택합니다. Enter로 Rex 탭을 엽니다. `s`를 누르면 선택한 Task의 오른쪽 상세가 열리고, `s` 또는 Esc로 닫습니다. `q`로 종료합니다.
 
-기본 열 순서는 Status, Task, Message, Location입니다. Status에는 `◉ working`처럼 아이콘과 상태를 표시합니다. Message에는 원문과 진행률, 변경·재연결 정보를 표시합니다. Location은 호스트 이름을 15터미널 셀까지 표시합니다. 상세에서 전체 호스트 이름과 Rex 경로, Agent, Owner를 확인할 수 있습니다. Rex가 레코드를 지우거나 pane을 닫으면 Task가 목록에서 사라집니다.
+기본 열 순서는 Status, Task, Message, Location입니다. Status에는 `◉ working`처럼 아이콘과 상태를 표시합니다. Message에는 원문과 진행률, 소유자 변경·재연결 정보를 표시합니다. 갱신된 행은 그 행을 선택할 때까지 글자색으로 표시합니다. Location은 호스트 이름을 15터미널 셀까지 표시합니다. 상세에서 전체 호스트 이름과 Rex 경로, Agent, Owner를 확인할 수 있습니다. Rex가 레코드를 지우거나 pane을 닫으면 Task가 목록에서 사라집니다.
 
 Rex 터미널은 보통 `rex`를 PATH에 추가합니다. 다른 경로의 바이너리를 쓰려면 `REX_BIN`을 지정합니다. 현재 Rex 터미널의 서버와 `rex hosts`에 저장된 원격 서버를 함께 표시합니다. Mac 앱 화면에서 다른 탭을 열려면 Settings → General → Client Info에서 **Remote Control**을 켭니다.
 
