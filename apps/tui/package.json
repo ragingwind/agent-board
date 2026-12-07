@@ -1,10 +1,10 @@
 {
-  "name": "@terminal-board/tui",
+  "name": "@agent-board/tui",
   "version": "0.1.0",
   "private": true,
   "type": "module",
   "bin": {
-    "terminal-board": "./bin/terminal-board.mjs"
+    "agent-board": "./bin/agent-board.mjs"
   },
   "files": [
     "bin",
@@ -12,7 +12,7 @@
     "assets"
   ],
   "dependencies": {
-    "@terminal-board/sdk": "0.1.0",
+    "@agent-board/sdk": "0.1.0",
     "pngjs": "7.0.0",
     "tui": "0.2.1"
   },

@@ -1,6 +1,6 @@
 import { homedir } from "node:os"
 import { dirname, join, resolve } from "node:path"
-import { readBoardSettings } from "@terminal-board/sdk/config"
+import { readBoardSettings } from "@agent-board/sdk/config"
 import { widthOf, type Color } from "tui"
 import { hostAliasWidth, plain } from "./host-aliases.js"
 

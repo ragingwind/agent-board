@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto"
 import { createConnection } from "node:net"
 import { setTimeout as sleep } from "node:timers/promises"
-import type { BoardSnapshot, BoardSourceInfo, BoardTask } from "@terminal-board/sdk"
+import type { BoardSnapshot, BoardSourceInfo, BoardTask } from "@agent-board/sdk"
 import type { BoardSource } from "../source.js"
 
 type JsonObject = Record<string, unknown>
@@ -32,7 +32,7 @@ const topologyEvents = [
   "pane.agent_detected",
 ].map(type => ({ type }))
 
-const requestId = "terminal-board"
+const requestId = "agent-board"
 const requestTimeoutMs = 5_000
 const maxLineLength = 8 * 1024 * 1024
 

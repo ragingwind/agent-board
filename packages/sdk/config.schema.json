@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "Terminal Board configuration",
+  "title": "Agent Board configuration",
   "type": "object",
   "additionalProperties": false,
   "properties": {
@@ -16,7 +16,7 @@
     },
     "board": {
       "type": "object",
-      "description": "Settings for the Terminal Board server.",
+      "description": "Settings for the Agent Board server.",
       "default": {}
     }
   }

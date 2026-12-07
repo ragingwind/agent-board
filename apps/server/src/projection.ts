@@ -1,4 +1,4 @@
-import type { BoardUpdate, Task } from "@terminal-board/sdk"
+import type { BoardUpdate, Task } from "@agent-board/sdk"
 import {
   projectTasks,
   type BoardSnapshot as RexSnapshot,

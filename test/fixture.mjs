@@ -37,7 +37,7 @@ export function fixtureSnapshot(state, owner) {
 }
 
 export function fixture(t) {
-  const dir = mkdtempSync(join(tmpdir(), "terminal-board-test-"))
+  const dir = mkdtempSync(join(tmpdir(), "agent-board-test-"))
   const file = name => join(dir, name)
   let stop
   t.after(async () => {
@@ -95,10 +95,10 @@ export function statusEvent(name = "program_status_changed") {
   return { type: "session_event", payload: { event: { type: "block_event", payload: { name } } } }
 }
 
-export async function startTerminalBoard(t, env, args = []) {
+export async function startAgentBoard(t, env, args = []) {
   const entry = fileURLToPath(new URL("../apps/server/dist/index.js", import.meta.url))
   const child = spawn(process.execPath, [entry, ...args], {
-    env: { ...process.env, ...env, TERMINAL_BOARD_PORT: "0" },
+    env: { ...process.env, ...env, AGENT_BOARD_PORT: "0" },
     stdio: ["ignore", "pipe", "pipe"],
   })
   let stderr = ""
@@ -114,7 +114,7 @@ export async function startTerminalBoard(t, env, args = []) {
   return Promise.race([
     once(child.stdout, "data").then(([chunk]) => new URL(chunk.toString().trim()).href),
     once(child, "exit").then(() => {
-      throw new Error(`Terminal Board server exited: ${stderr}`)
+      throw new Error(`Agent Board server exited: ${stderr}`)
     }),
   ])
 }

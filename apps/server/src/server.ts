@@ -8,7 +8,7 @@ import {
   type HostConnection,
   type SourcedBoardTask,
   defaultBoardPort,
-} from "@terminal-board/sdk"
+} from "@agent-board/sdk"
 import type { BoardSource, SourceScope } from "./source.js"
 import { trackTaskTiming } from "./task-timing.js"
 
@@ -184,7 +184,7 @@ export async function startBoardServer(sources: readonly BoardSource[], port = d
           if (!response.destroyed) json(response, 502, { error: (error as Error).message })
         }
       } else {
-        json(response, 404, { error: "Unknown Terminal Board endpoint" })
+        json(response, 404, { error: "Unknown Agent Board endpoint" })
       }
     } catch (error) {
       if (response.headersSent) response.destroy()
@@ -195,7 +195,7 @@ export async function startBoardServer(sources: readonly BoardSource[], port = d
   server.listen(port, "127.0.0.1")
   await once(server, "listening")
   const address = server.address()
-  if (!address || typeof address === "string") throw new Error("Terminal Board server has no TCP address")
+  if (!address || typeof address === "string") throw new Error("Agent Board server has no TCP address")
 
   const heartbeat = setInterval(() => {
     for (const response of allSubscribers.keys()) response.write(": keepalive\n\n")

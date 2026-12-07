@@ -6,7 +6,7 @@ import type { BoardSourceId } from "./types.js"
 type BoardEnvKey = "URL" | "PORT" | "REFRESH_INTERVAL_MS" | "HERDR_SOCKET"
 
 export function readBoardEnv(key: BoardEnvKey, env: NodeJS.ProcessEnv = process.env): string | undefined {
-  return env[`TERMINAL_BOARD_${key}`] ?? env[`AGENT_BOARD_${key}`]
+  return env[`AGENT_BOARD_${key}`] ?? env[`TERMINAL_BOARD_${key}`]
 }
 
 export function detectBoardSource(env: NodeJS.ProcessEnv = process.env): BoardSourceId | undefined {
@@ -26,8 +26,8 @@ function section(value: unknown, name: string): Record<string, unknown> | undefi
 
 export function readBoardSettings(env: NodeJS.ProcessEnv = process.env) {
   const root = configRoot(env)
-  const primary = join(root, "terminal-board", "config.json")
-  for (const path of [primary, join(root, "agent-board", "config.json"), join(root, "rex-board", "config.json")]) {
+  const primary = join(root, "agent-board", "config.json")
+  for (const path of [primary, join(root, "terminal-board", "config.json"), join(root, "rex-board", "config.json")]) {
     try {
       const data: unknown = JSON.parse(readFileSync(path, "utf8"))
       if (!data || typeof data !== "object" || Array.isArray(data)) throw new Error("Expected a JSON object")

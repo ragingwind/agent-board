@@ -4,7 +4,7 @@ import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:f
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import test from "node:test"
-import { fixture, fixtureSnapshot, startTerminalBoard, until } from "./fixture.mjs"
+import { fixture, fixtureSnapshot, startAgentBoard, until } from "./fixture.mjs"
 
 test("the customized TUI example uses the packed HTTP SDK outside the workspace", async t => {
   const fake = fixture(t)
@@ -15,19 +15,19 @@ test("the customized TUI example uses the packed HTTP SDK outside the workspace"
     updatedAt: new Date(Date.now() - 150_000).toISOString(),
   })
   fake.write("snapshot", snapshot)
-  const url = await startTerminalBoard(t, fake.env, ["--current-server"])
+  const url = await startAgentBoard(t, fake.env, ["--current-server"])
   await until(async () => {
     const response = await fetch(new URL("/v1/tasks", url))
     await response.body?.cancel()
     return response.ok
-  }, "a snapshot from the Terminal Board server")
-  const dir = mkdtempSync(join(tmpdir(), "terminal-board-template-"))
+  }, "a snapshot from the Agent Board server")
+  const dir = mkdtempSync(join(tmpdir(), "agent-board-template-"))
   t.after(() => rmSync(dir, { recursive: true, force: true }))
   for (const file of ["dashboard.mjs", "package.json"]) {
     cpSync(new URL(`../examples/tui/${file}`, import.meta.url), join(dir, file))
   }
   const [packed] = JSON.parse(
-    execFileSync("npm", ["pack", "--workspace", "@terminal-board/sdk", "--pack-destination", dir, "--json"], {
+    execFileSync("npm", ["pack", "--workspace", "@agent-board/sdk", "--pack-destination", dir, "--json"], {
       encoding: "utf8",
     }),
   )
@@ -39,7 +39,7 @@ test("the customized TUI example uses the packed HTTP SDK outside the workspace"
   })
   const output = execFileSync("npm", ["start", "--", "--snapshot", "--current-server"], {
     cwd: dir,
-    env: { ...process.env, TERMINAL_BOARD_URL: url, REX_BIN: "missing-rex-for-client-test", REX_BLOCK: "" },
+    env: { ...process.env, AGENT_BOARD_URL: url, REX_BIN: "missing-rex-for-client-test", REX_BLOCK: "" },
     encoding: "utf8",
   })
   assert.match(output, /^Status {2}Team task {2}Message {2}Source {2}Age$/m)

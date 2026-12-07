@@ -1,5 +1,5 @@
-import { BoardClient } from "@terminal-board/sdk"
-import { detectBoardSource, readBoardEnv } from "@terminal-board/sdk/config"
+import { BoardClient } from "@agent-board/sdk"
+import { detectBoardSource, readBoardEnv } from "@agent-board/sdk/config"
 import { matchesShortcut, runApp, text, truncate } from "tui"
 
 const columns = [

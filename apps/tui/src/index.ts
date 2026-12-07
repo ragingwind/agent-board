@@ -1,12 +1,12 @@
-import { BoardClient, defaultBoardPort } from "@terminal-board/sdk"
-import { detectBoardSource, readBoardEnv } from "@terminal-board/sdk/config"
+import { BoardClient, defaultBoardPort } from "@agent-board/sdk"
+import { detectBoardSource, readBoardEnv } from "@agent-board/sdk/config"
 import { colorDepthOf, runApp } from "tui"
 import { acceptsGraphicsQuery, graphicsQuery } from "./agent-icons.js"
 import { type DashboardConfig, loadConfig } from "./config.js"
 import { createDashboard } from "./dashboard.js"
 import { layoutKeyInput, layoutKeyOutput } from "./terminal-keys.js"
 
-const usage = `Usage: terminal-board [--current-server]\nConnects to TERMINAL_BOARD_URL (default http://127.0.0.1:${defaultBoardPort}).\n`
+const usage = `Usage: agent-board [--current-server]\nConnects to AGENT_BOARD_URL (default http://127.0.0.1:${defaultBoardPort}).\n`
 
 function parseArgs(args: readonly string[]) {
   let primaryOnly = false
@@ -24,7 +24,7 @@ async function main() {
   try {
     args = parseArgs(process.argv.slice(2))
   } catch (error) {
-    process.stderr.write(`Terminal Board: ${(error as Error).message}\n${usage}`)
+    process.stderr.write(`Agent Board: ${(error as Error).message}\n${usage}`)
     process.exitCode = 2
     return
   }
@@ -33,7 +33,7 @@ async function main() {
     return
   }
   if (!process.stdin.isTTY || !process.stdout.isTTY) {
-    process.stderr.write("Open Terminal Board inside an interactive terminal.\n")
+    process.stderr.write("Open Agent Board inside an interactive terminal.\n")
     process.exitCode = 1
     return
   }
@@ -41,7 +41,7 @@ async function main() {
   try {
     config = loadConfig()
   } catch (error) {
-    process.stderr.write(`Terminal Board: ${(error as Error).message}\n`)
+    process.stderr.write(`Agent Board: ${(error as Error).message}\n`)
     process.exitCode = 1
     return
   }

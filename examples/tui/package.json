@@ -1,5 +1,5 @@
 {
-  "name": "my-terminal-board",
+  "name": "my-agent-board",
   "private": true,
   "type": "module",
   "engines": {

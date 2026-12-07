@@ -1,4 +1,4 @@
-import type { BoardTask, BoardUpdate } from "@terminal-board/sdk"
+import type { BoardTask, BoardUpdate } from "@agent-board/sdk"
 import {
   Input,
   center,
@@ -316,7 +316,7 @@ function drawQuitDialog(frame: Frame, choice: "cancel" | "quit"): void {
   const content =
     bounds.rows >= 3 && bounds.columns >= 18
       ? drawBox(frame.cells, bounds, {
-          title: "Quit Terminal Board?",
+          title: "Quit Agent Board?",
           style: frame.styles.style(frame.theme.border),
           titleStyle: frame.styles.style(frame.theme.heading),
         })

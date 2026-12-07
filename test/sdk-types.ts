@@ -1,10 +1,4 @@
-import {
-  BoardClient,
-  type BoardClientOptions,
-  type BoardSourceId,
-  type BoardTask,
-  type Task,
-} from "@terminal-board/sdk"
+import { BoardClient, type BoardClientOptions, type BoardSourceId, type BoardTask, type Task } from "@agent-board/sdk"
 
 function expectType<T>(_value: T) {}
 

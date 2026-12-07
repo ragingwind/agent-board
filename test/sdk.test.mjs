@@ -13,7 +13,7 @@ test("snapshot normalizes empty Rex arrays and reports missing binaries", async 
   assert.deepEqual(await board.snapshot(), { sessions: [] })
   fake.write("snapshot", { invalid: true })
   await assert.rejects(board.snapshot(), /Invalid Rex snapshot/)
-  const missing = new RexBoard({ env: fake.env, rexPath: "terminal-board-missing-cli-for-test" })
+  const missing = new RexBoard({ env: fake.env, rexPath: "agent-board-missing-cli-for-test" })
   await assert.rejects(missing.snapshot(), /Rex CLI not found/)
 })
 

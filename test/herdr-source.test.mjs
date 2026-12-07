@@ -6,12 +6,12 @@ import { createConnection, createServer } from "node:net"
 import { join } from "node:path"
 import { createInterface } from "node:readline"
 import test from "node:test"
-import { BoardClient } from "@terminal-board/sdk"
+import { BoardClient } from "@agent-board/sdk"
 import { createHerdrSource } from "../apps/server/dist/sources/herdr.js"
-import { startTerminalBoard } from "./fixture.mjs"
+import { startAgentBoard } from "./fixture.mjs"
 
 async function socketDirectory(t) {
-  const directory = await mkdtemp("/tmp/terminal-board-herdr-")
+  const directory = await mkdtemp("/tmp/agent-board-herdr-")
   t.after(() => rm(directory, { recursive: true, force: true }))
   return directory
 }
@@ -219,10 +219,10 @@ async function nativeRequest(path, method, params, signal) {
 }
 
 test("isolated native Herdr publishes lifecycle and focuses the selected pane", {
-  skip: process.env.TERMINAL_BOARD_TEST_NATIVE_HERDR !== "1",
+  skip: process.env.AGENT_BOARD_TEST_NATIVE_HERDR !== "1",
   timeout: 10_000,
 }, async t => {
-  const directory = await mkdtemp("/tmp/terminal-board-herdr-")
+  const directory = await mkdtemp("/tmp/agent-board-herdr-")
   const path = join(directory, "herdr.sock")
   const config = join(directory, "config.toml")
   await writeFile(config, "")
@@ -243,12 +243,12 @@ test("isolated native Herdr publishes lifecycle and focuses the selected pane", 
   const controller = new AbortController()
   const signal = AbortSignal.any([controller.signal, t.signal])
   const request = (method, params = {}) => nativeRequest(path, method, params, signal)
-  const url = await startTerminalBoard(t, {
+  const url = await startAgentBoard(t, {
     XDG_CONFIG_HOME: directory,
     HERDR_ENV: "1",
     HERDR_SOCKET_PATH: path,
-    TERMINAL_BOARD_HERDR_SOCKET: "",
-    TERMINAL_BOARD_REFRESH_INTERVAL_MS: "60000",
+    AGENT_BOARD_HERDR_SOCKET: "",
+    AGENT_BOARD_REFRESH_INTERVAL_MS: "60000",
   })
   const board = new BoardClient({ url, source: "herdr" })
   assert.deepEqual(
@@ -267,9 +267,9 @@ test("isolated native Herdr publishes lifecycle and focuses the selected pane", 
 
   try {
     assert.deepEqual(await live(tasks => tasks.length === 0), [])
-    const created = await request("workspace.create", { cwd: directory, label: "Terminal Board test" })
+    const created = await request("workspace.create", { cwd: directory, label: "Agent Board test" })
     const pane_id = created.root_pane.pane_id
-    const source = "custom:terminal-board-fixture"
+    const source = "custom:agent-board-fixture"
     await request("pane.report_agent", { pane_id, source, agent: "codex", state: "working" })
     await request("pane.report_metadata", {
       pane_id,
