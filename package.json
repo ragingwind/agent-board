@@ -23,7 +23,11 @@
     "test:server": "npm run build && node --test test/server.test.mjs",
     "test:tui": "npm run build && node --test test/tui.test.mjs test/source-cli.test.mjs",
     "test:template": "npm run build && node --test test/template.test.mjs",
-    "test:rex": "npm run build && node --test test/rex.test.mjs"
+    "test:rex": "npm run build && node --test test/rex.test.mjs",
+    "test:sources": "npm run build && node --test test/vercel-source.test.mjs"
+  },
+  "overrides": {
+    "@vercel/cli-config": "0.3.6"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.10",
