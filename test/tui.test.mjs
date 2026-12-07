@@ -87,7 +87,8 @@ test("shows empty, disconnected and open-failure states", async () => {
   const app = createTestApp({ view: dashboard.view, keys: dashboard.keys, columns: 120, rows: 12 })
   dashboard.update({ state: "live", snapshot: { sessions: [] }, changes: [] })
   app.settle()
-  assert.match(app.screen()[0], /^\[all\(a\) 0\]  idle\(i\) 0  working\(w\) 0  blocked\(b\) 0  done\(d\) 0  error\(e\) 0  search \(\/\)\s+0 tasks$/)
+  assert.match(app.screen()[0], /^\[all\(a\) 0\]  idle\(i\) 0  working\(w\) 0  blocked\(b\) 0  done\(d\) 0  error\(e\) 0\s+0 tasks$/)
+  assert.match(app.screen().at(-1), /^Search \/ /)
   assert.match(app.screen().join("\n"), /No tasks reported/)
   app.press("right")
   assert.match(app.screen()[0], /\[idle\(i\) 0\]/)
@@ -199,7 +200,7 @@ test("q quits the main board and Escape leaves it open", () => {
     quit() { quits++ },
   })
   const app = createTestApp({ view: dashboard.view, keys: dashboard.keys })
-  assert.match(app.screen().at(-1), /q\/F10 Quit/)
+  assert.match(app.screen().at(-1), /q Quit/)
   app.press("escape")
   app.press("escape")
   assert.equal(quits, 0)
@@ -207,7 +208,7 @@ test("q quits the main board and Escape leaves it open", () => {
   assert.equal(quits, 1)
 })
 
-test("accepts Korean jamo and function keys for details and quit", () => {
+test("accepts Korean jamo for More and quit without binding function keys", () => {
   let quits = 0
   const dashboard = createDashboard({
     async open() {},
@@ -224,13 +225,13 @@ test("accepts Korean jamo and function keys for details and quit", () => {
   app.input("\x1b[109;1;12641u")
   assert.doesNotMatch(app.screen().join("\n"), /│ More/)
   app.press("f2")
-  assert.match(app.screen().join("\n"), /│ More/)
-  app.input("ᅳ")
   assert.doesNotMatch(app.screen().join("\n"), /│ More/)
+  app.input("ᅳ")
+  assert.match(app.screen().join("\n"), /│ More/)
+  app.press("f10")
+  assert.equal(quits, 0)
   app.input("ㅂ")
   assert.equal(quits, 1)
-  app.press("f10")
-  assert.equal(quits, 2)
 })
 
 test("animates the working icon in the table and details, and stops when no working task is visible", () => {
@@ -428,7 +429,7 @@ test("uses verbatim Rex states and matching counts in filters and rows, includin
     { ...root, id: "future", state: "waiting-review", title: "Future task" },
   )
   dashboard.update({ state: "live", snapshot: data, changes: [] })
-  assert.match(app.screen()[0], /^\[all\(a\) 7\].*idle\(i\) 1.*working\(w\) 2.*blocked\(b\) 1.*done\(d\) 1.*error\(e\) 1.*search \(\/\).*waiting-review 1.*7 tasks$/)
+  assert.match(app.screen()[0], /^\[all\(a\) 7\].*idle\(i\) 1.*working\(w\) 2.*blocked\(b\) 1.*done\(d\) 1.*error\(e\) 1.*waiting-review 1.*7 tasks$/)
   for (const [label, shortcut, titles] of [
     ["idle", "i", ["first"]], ["working", "w", ["Work A", "Work B"]], ["blocked", "b", ["second"]],
     ["done", "d", ["Completed task"]], ["error", "e", ["Failed task"]], ["waiting-review", "tab", ["Future task"]],
@@ -473,7 +474,7 @@ test("fuzzy search edits the bottom prompt and combines with status shortcuts", 
   assert.match(app.screen().join("\n"), /No matching tasks/)
   app.press("backspace")
   app.press("enter")
-  assert.match(app.screen().at(-1), /^\/RBD\s+/)
+  assert.match(app.screen().at(-1), /^Search \/RBD\s+/)
 
   app.press("d")
   assert.match(app.screen()[0], /\[done\(d\) 0\]/)
@@ -482,7 +483,7 @@ test("fuzzy search edits the bottom prompt and combines with status shortcuts", 
   app.press("/")
   app.input("x")
   app.press("escape")
-  assert.match(app.screen().at(-1), /^\/RBD\s+/)
+  assert.match(app.screen().at(-1), /^Search \/RBD\s+/)
   assert.match(app.screen().join("\n"), /Root build/)
   app.press("/")
   app.press("ctrl+u")
@@ -554,7 +555,7 @@ test("loads user settings and applies margins, spacing, style, case and status i
   dashboard.update({ state: "live", snapshot: snapshot("working", "idle"), changes: [] })
   const screen = app.screen()
   assert.equal(screen[0], "")
-  assert.match(screen[1], /^  \[ALL\(a\) 2\].*IDLE\(i\) 1.*WORKING\(w\) 1.*BLOCKED\(b\) 0.*DONE\(d\) 0.*ERROR\(e\) 0.*SEARCH \(\/\)\s+2 tasks$/)
+  assert.match(screen[1], /^  \[ALL\(a\) 2\].*IDLE\(i\) 1.*WORKING\(w\) 1.*BLOCKED\(b\) 0.*DONE\(d\) 0.*ERROR\(e\) 0\s+2 tasks$/)
   assert.match(screen[3], /^    TASK {9}STATUS\s+AGENT\s+HOST$/)
   assert.match(screen[4], /^  › first {8}⚙️ WORKING\s+codex\s+This Mac$/)
   assert.equal(screen[5], "")

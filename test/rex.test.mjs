@@ -247,7 +247,7 @@ test("the dashboard reads its config file and shows a saved host backed by a sec
     await until(() => {
       const output = capture()
       return /^  \[ALL\(a\) 1\] +IDLE\(i\) 0 +WORKING\(w\) 1.*1 task · 2\/2 hosts/m.test(output) &&
-        /ERROR\(e\) 0 +SEARCH \(\/\)/.test(output) &&
+        /ERROR\(e\) 0/.test(output) && /Search \//.test(output) &&
         /^    TASK\s+STATUS\s+HOST$/m.test(output) &&
         /Remote tab\s+◎ WORKING\s+test-builder$/.test(output.split("\n").find(line => line.includes("Remote tab")) ?? "") &&
         !/codex/.test(output)
@@ -263,7 +263,7 @@ test("the dashboard reads its config file and shows a saved host backed by a sec
   local.cli("send-key", "-b", pane, "escape")
   await until(() => {
     const output = capture()
-    return /m\/F2 More/.test(output) && !/│ MORE|AGENT: codex/.test(output)
+    return /m More/.test(output) && !/│ MORE|AGENT: codex/.test(output)
   }, "Escape to close Task details and leave the main board open")
   local.cli("send", "-b", pane, "ㅡ")
   await until(() => /│ MORE/.test(capture()), "Korean ㅡ to open More")
@@ -271,7 +271,7 @@ test("the dashboard reads its config file and shows a saved host backed by a sec
   await until(() => {
     const view = local.json("session", "inspect", created.session_id, "--json")
     return !view.windows?.some(window => window.window_id === created.initial_windows[0].window_id) ||
-      !/q\/F10 Quit/.test(capture())
+      !/q Quit/.test(capture())
   }, "Korean ㅂ to leave the TUI screen")
   t.diagnostic("Rex PTY rendered configured columns and icon and opened and closed the remote Task details")
 })

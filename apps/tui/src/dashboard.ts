@@ -32,15 +32,13 @@ const flexibleColumnWeights: Partial<Record<ColumnId, number>> = { task: 2, mess
 const maxHostWidth = 20
 const workingIcons = ["○", "◎", "◉", "●"] as const
 const workingIconStepMs = 250
-const commandKeys = { m: { hangul: "ᅳ", fallback: "f2" }, q: { hangul: "ᄇ", fallback: "f10" } } as const
+const commandKeys = { m: "ᅳ", q: "ᄇ" } as const
 
 function matchesCommandKey(key: Key, letter: keyof typeof commandKeys): boolean {
   if (!key.alone || key.event !== "press") return false
-  const { hangul, fallback } = commandKeys[letter]
-  if (matchesShortcut(key, fallback)) return true
   if (key.name !== "char" || key.ctrl || key.alt || key.shift) return false
   const typed = key.text.normalize("NFKC")
-  return key.base === letter || typed === letter || typed === hangul
+  return key.base === letter || typed === letter || typed === commandKeys[letter]
 }
 
 function withFont(base: StyleInput, style: FontStyle): StyleInput {
@@ -290,14 +288,12 @@ export function createDashboard(options: DashboardOptions) {
     const connection = update?.state === "live"
       ? taskCount + count
       : update?.state === "reconnecting" ? label("Reconnecting") : label("Connecting…")
-    const available = availableFilters()
-    const tabs = available.map(option => {
+    const tabs = availableFilters().map(option => {
       const name = label(option ?? "all")
       const shortcut = filterShortcuts.get(option)
       const value = `${name}${shortcut ? `(${shortcut})` : ""} ${option === undefined ? matchingRows.length : counts.get(option) ?? 0}`
       return { active: option === filter, value: option === filter ? `[${value}]` : value }
     })
-    tabs.splice(available.indexOf("error") + 1, 0, { active: queryBeforeEditing !== undefined, value: `${label("search")} (/)` })
     const tabSpan = (items: typeof tabs, gap: number) => widthOf(items.map(tab => tab.value).join(" ".repeat(gap)))
     const tabGap = tabSpan(tabs, 2) + widthOf(connection) + 3 <= width ? 2 : 1
     const summaryWidth = Math.min(widthOf(connection), Math.max(0, width - widthOf(tabs[0].value) - 3))
@@ -408,9 +404,8 @@ export function createDashboard(options: DashboardOptions) {
         onSubmit: () => { queryBeforeEditing = undefined },
       }, root => Input.Field(root, { x: left + 1, y, columns: width - 1, rows: 1 }))
     } else {
-      const moreShortcut = detailsOpen ? "m/F2/Esc Close More" : "m/F2 More"
-      const search = query ? `/${query}  ` : ""
-      draw(height - 1, `${search}Tab Filter  ↑↓ Select  p Pin  Enter Open  ${moreShortcut}  q/F10 Quit`, frame.theme.muted)
+      const moreShortcut = detailsOpen ? "m/Esc Close More" : "m More"
+      draw(height - 1, `Search /${query}  Tab Filter  ↑↓ Select  p Pin  Enter Open  ${moreShortcut}  q Quit`, frame.theme.muted)
     }
   }
 

@@ -11,20 +11,20 @@ npm ci
 npm start
 ```
 
-필터와 행은 Rex가 보고한 상태 값을 그대로 사용합니다. 상단에는 `all(a)`, `idle(i)`, `working(w)`, `blocked(b)`, `done(d)`, `error(e)`와 `search (/)`가 나타납니다. 기본 상태는 0건일 때도 표시합니다. 오른쪽에는 전체 Task 수와 호스트 연결 상태가 표시됩니다.
+필터와 행은 Rex가 보고한 상태 값을 그대로 사용합니다. 상단에는 `all(a)`, `idle(i)`, `working(w)`, `blocked(b)`, `done(d)`, `error(e)`가 나타납니다. 기본 상태는 0건일 때도 표시합니다. 오른쪽에는 전체 Task 수와 호스트 연결 상태가 표시됩니다.
 
 상태 옆 단축키, Tab, 왼쪽·오른쪽 방향키로 필터를 고릅니다. `/`를 누르면 하단 검색줄에서 제목, 상태, 메시지, 에이전트, 호스트를 입력한 글자 순서대로 찾습니다. Enter로 검색을 유지하고 Esc로 입력을 취소합니다. 다시 `/`를 누른 뒤 Ctrl+U와 Enter를 누르면 검색을 지웁니다.
 
-위·아래 방향키로 행을 선택하고 Enter로 Rex 탭을 엽니다. `m`, `ㅡ`, F2로 오른쪽 More를 열고 닫습니다. Esc로도 닫을 수 있습니다. `q`, `ㅂ`, F10으로 종료합니다. F2와 F10은 문자 조합 없이 동작하므로 다른 언어로 입력할 때도 사용할 수 있습니다.
+위·아래 방향키로 행을 선택하고 Enter로 Rex 탭을 엽니다. `m` 또는 `ㅡ`로 오른쪽 More를 열고 닫습니다. Esc로도 닫을 수 있습니다. `q` 또는 `ㅂ`으로 종료합니다.
 
 `p`로 선택한 작업을 목록 상단에 고정하거나 해제합니다. 고정한 작업은 `*`로 표시하며 필터와 검색을 바꿔도 표시합니다. 고정은 대시보드를 실행하는 동안 유지됩니다.
 
-입력 언어와 상관없이 M과 Q의 물리 키를 쓰려면 Rex의 `init.lua`에 아래처럼 1회용 키 모드를 설정할 수 있습니다. 대시보드 pane에서 Cmd+Shift+B를 누른 뒤 물리 M 또는 Q를 누르면 Rex가 F2 또는 F10을 보냅니다. [Rex 물리 키](https://www.superlogical.com/rex/docs/customize/keyboard-shortcuts#writing-keys) · [Rex 키 모드](https://www.superlogical.com/rex/docs/customize/key-modes#entering-and-leaving-a-mode)
+입력 언어와 상관없이 M과 Q의 물리 키를 쓰려면 Rex의 `init.lua`에 아래처럼 1회용 키 모드를 설정할 수 있습니다. 대시보드 pane에서 Cmd+Shift+B를 누른 뒤 물리 M 또는 Q를 누르면 Rex가 `m` 또는 `q`를 보냅니다. [Rex 물리 키](https://www.superlogical.com/rex/docs/customize/keyboard-shortcuts#writing-keys) · [Rex 키 모드](https://www.superlogical.com/rex/docs/customize/key-modes#entering-and-leaving-a-mode)
 
 ```lua
 rex.bind("cmd+shift+b", "client.mode.enter", { name = "board", once = true })
-rex.bind("board/[KeyM]", "pane.send_key", { key = "f2" })
-rex.bind("board/[KeyQ]", "pane.send_key", { key = "f10" })
+rex.bind("board/[KeyM]", "pane.send_key", { key = "m" })
+rex.bind("board/[KeyQ]", "pane.send_key", { key = "q" })
 ```
 
 기본 열 순서는 Status, Task, Message, Agent, Host입니다. Status에는 `◉ working`처럼 아이콘과 상태를 표시합니다. Message에는 원문과 진행률, 소유자 변경·재연결 정보를 왼쪽에 정렬합니다. Agent는 Rex 상태 레코드의 프로그램 이름을 표시합니다. 갱신된 행은 그 행을 선택할 때까지 글자색으로 표시합니다. Host는 호스트 이름을 최대 20터미널 셀에 오른쪽 정렬합니다. macOS의 로컬 서버는 `This Mac`, 저장된 원격 호스트는 Rex의 이름으로 표시합니다. 상세에서 전체 호스트 이름과 Rex 경로, Agent, Owner를 확인할 수 있습니다. Rex가 레코드를 지우거나 pane을 닫으면 Task가 목록에서 사라집니다.
