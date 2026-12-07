@@ -99,7 +99,7 @@ SDK에서 제공하는 [설정 스키마](packages/sdk/config.schema.json)는 �
 - `columns` 배열 순서대로 열을 표시합니다. Status의 기본 폭은 아이콘을 포함한 가장 긴 상태 표시에 맞추고, 다음 열과는 두 칸을 띄웁니다. Task, Message, Age의 기본 너비는 각각 22, 75, 4터미널 셀입니다. Source는 아이콘과 호스트 표시에 필요한 너비만 사용하고, Status와 Source에서 아낀 공간은 기본 Message 폭에 더합니다. 항목에 `"width": 24`를 지정해 너비를 바꾸거나 `"hidden": true`로 숨길 수 있습니다. 좁은 화면에서는 폭에 맞게 열을 줄이고 긴 값을 `…`로 표시합니다. 기존 `location` 설정은 `source`로 읽습니다. 둘 다 지정하면 `source`가 적용됩니다. 기존 `{ "id": "agent", "hidden": true }` 설정은 Source에서 호스트만 표시합니다.
 - `refreshIntervalMs`는 새 이벤트 없이도 서버가 상태와 메시지를 다시 읽는 간격입니다. 서버를 재실행하면 적용합니다. `AGENT_BOARD_REFRESH_INTERVAL_MS`로 우선 지정할 수 있으며 기본값은 10초입니다. Codex·Claude Code의 `working`과 `done` 작업은 같은 pane의 마지막 답변을 우선 사용합니다. 새 내용이 없으면 이전 메시지를 유지합니다.
 
-## SDK와 템플릿
+## SDK와 TUI 예제
 
 ```ts
 import { BoardClient } from "@agent-board/sdk"
@@ -119,7 +119,7 @@ console.log(snapshot.tasks.map(task => [task.title, task.state]))
 ```sh
 npm run build
 destination=$(mktemp -d)
-cp -R templates/dashboard/. "$destination"
+cp -R examples/tui/. "$destination"
 npm pack --workspace @agent-board/sdk --pack-destination "$destination"
 (cd "$destination" && npm install ./agent-board-sdk-0.1.0.tgz)
 printf '%s\n' "$destination"

@@ -6,7 +6,7 @@ import { join } from "node:path"
 import test from "node:test"
 import { fixture, fixtureSnapshot, startAgentBoard, until } from "./fixture.mjs"
 
-test("a customized template uses the packed HTTP SDK outside the workspace", async t => {
+test("the customized TUI example uses the packed HTTP SDK outside the workspace", async t => {
   const fake = fixture(t)
   fake.write("snapshot", fixtureSnapshot("blocked"))
   const url = await startAgentBoard(t, fake.env, ["--current-server"])
@@ -17,7 +17,7 @@ test("a customized template uses the packed HTTP SDK outside the workspace", asy
   }, "a snapshot from the Agent Board server")
   const dir = mkdtempSync(join(tmpdir(), "agent-board-template-"))
   t.after(() => rmSync(dir, { recursive: true, force: true }))
-  cpSync(new URL("../templates/dashboard", import.meta.url), dir, { recursive: true })
+  cpSync(new URL("../examples/tui", import.meta.url), dir, { recursive: true })
   const [packed] = JSON.parse(
     execFileSync("npm", ["pack", "--workspace", "@agent-board/sdk", "--pack-destination", dir, "--json"], {
       encoding: "utf8",
