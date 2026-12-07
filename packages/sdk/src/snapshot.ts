@@ -1,9 +1,34 @@
 import type { BoardSnapshot } from "./types.js"
 
-export const snapshotScript = `
+export function snapshotScript(includeConversation: boolean): string {
+  return `
 local function require_reply(value, err)
   if value == nil then error(err, 0) end
   return value
+end
+
+local assistant_markers = { codex = "•", ["claude-code"] = "⏺", claude = "⏺" }
+local function recent_reply(session, block, marker)
+  local screen = rex.call("com.superlogical.terminal.format", {
+    session_id = session, block_id = block, args = { format = "text", trim = true, unwrap = true, max_bytes = 32768 }
+  })
+  if not screen then return nil end
+  local content = screen.content
+  if screen.id then
+    if not screen.total then return nil end
+    local tail = rex.call("com.superlogical.terminal.blob_read", {
+      session_id = session, block_id = block,
+      args = { id = screen.id, offset = math.max(0, screen.total - 8192) }
+    })
+    if not tail or not tail.eof then return nil end
+    content = tail.data
+  end
+  local latest
+  for line in content:gmatch("[^" .. string.char(10) .. "]+") do
+    local reply = line:match("^%s*" .. marker .. "%s+(.+)")
+    if reply then latest = reply end
+  end
+  return latest
 end
 
 local attached = require_reply(rex.call("session.attach_all", { event_scope = "session" }))
@@ -26,8 +51,13 @@ for _, listed in ipairs(attached.sessions or {}) do
             })
             if status then
               for _, record in ipairs(status.records or {}) do
+                local app = record.effective_app or record.app
+                local marker = assistant_markers[app]
+                if ${includeConversation} and (not record.id or record.id == "") and not record.msg and marker then
+                  pane.recentReply = recent_reply(view.session_id, block.block_id, marker)
+                end
                 table.insert(pane.programs, {
-                  id = record.id or "", state = record.state, app = record.effective_app or record.app,
+                  id = record.id or "", state = record.state, app = app,
                   title = record.title, message = record.msg, kind = record.kind,
                   progress = record.progress, updatedAt = record.updated_at
                 })
@@ -46,6 +76,7 @@ for _, listed in ipairs(attached.sessions or {}) do
 end
 return snapshot
 `
+}
 
 function asArray<T>(value: readonly T[] | Record<string, never> | null | undefined): readonly T[] {
   if (Array.isArray(value)) return value

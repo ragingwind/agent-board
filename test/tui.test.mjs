@@ -325,7 +325,7 @@ test("keeps every column in view and truncates long task names without moving an
     changes: [{ blockId: "block:alpha", statusChanged: true, ownerChanged: false }],
   })
   screen = app.screen()
-  assert.match(screen[3], /› ◕ blocked\s+Verify build\s+permission · 0% · Child message\s+This Mac$/)
+  assert.match(screen[3], /› ◕ blocked\s+Verify build\s+Child message · permission · 0%\s+This Mac$/)
   assert.match(screen[4], /^\s+○ working\s+東京/)
   app.press("enter")
   assert.deepEqual(opened, [{ server: undefined, sessionId: "session:work", windowId: "window:app", blockId: "block:alpha" }])
@@ -337,7 +337,7 @@ test("keeps every column in view and truncates long task names without moving an
   assert.doesNotMatch(app.screen().join("\n"), /東京|Root message/)
   app.resize(65, 14)
   screen = app.screen()
-  assert.match(screen[3], /› ◕ blocked\s+Verify build\s+permission · 0%.*…\s+This Mac/)
+  assert.match(screen[3], /› ◕ blocked\s+Verify build\s+Child message.*…\s+This Mac/)
   assert.equal(screen[4], "")
   dashboard.update({ state: "live", snapshot: data, changes: [] })
   assert.match(app.screen()[0], /^All 2  idle 1  working 1  \[blocked 0\]  done 0  error 0\s+2 tasks$/)
@@ -374,6 +374,39 @@ test("keeps the cached remote task marked until its server returns an empty snap
   screen = app.screen()
   assert.match(screen[3], /› ○ working\s+first.*Local host/)
   assert.doesNotMatch(screen.join("\n"), /Remote task|Reconnecting/)
+})
+
+test("shows the newest reported message across states and forgets it when the Rex record disappears", () => {
+  const dashboard = createDashboard({
+    async open() {},
+    redraw: () => { app.frame.redraw(); app.settle() },
+    quit() {},
+  })
+  const app = createTestApp({ view: dashboard.view, keys: dashboard.keys, columns: 120, rows: 15 })
+  function update(state, message) {
+    const data = snapshot(state, "idle")
+    const [first, second] = data.sessions[0].windows[0].panes
+    if (state === undefined) first.programs = []
+    else if (message !== undefined) first.programs[0].message = message
+    second.programs[0].message = "other pane"
+    dashboard.update({ state: "live", snapshot: data, changes: [] })
+  }
+
+  update("working", "Starting checks")
+  assert.match(app.screen()[3], /working\s+first\s+Starting checks/)
+  update("working", "Checks finished")
+  for (const state of ["done", "idle", "blocked", "error"]) {
+    update(state)
+    assert.match(app.screen()[3], new RegExp(`${state}\\s+first\\s+Checks finished`))
+    assert.match(app.screen()[4], /idle\s+second\s+other pane/)
+  }
+  app.press("d")
+  assert.match(app.screen().join("\n"), /Message: Checks finished/)
+  app.press("escape")
+  update(undefined)
+  update("working")
+  assert.match(app.screen()[3], /working\s+first\s+This Mac/)
+  assert.doesNotMatch(app.screen().join("\n"), /Checks finished/)
 })
 
 test("uses verbatim Rex states and matching counts in filters and rows, including new states", () => {

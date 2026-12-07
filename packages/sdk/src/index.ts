@@ -41,11 +41,11 @@ function changesSince(before: BoardSnapshot, after: BoardSnapshot): PaneChange[]
   })
 }
 
-async function readSnapshot(source: Source, signal?: AbortSignal): Promise<BoardSnapshot> {
-  return normalizeSnapshot(await source.cli.json(["do", "-e", snapshotScript, "--json"], signal), source.label)
+async function readSnapshot(source: Source, script: string, signal?: AbortSignal): Promise<BoardSnapshot> {
+  return normalizeSnapshot(await source.cli.json(["do", "-e", script, "--json"], signal), source.label)
 }
 
-async function* watchSource(source: Source, refreshIntervalMs: number, signal?: AbortSignal): AsyncGenerator<BoardUpdate> {
+async function* watchSource(source: Source, script: string, refreshIntervalMs: number, signal?: AbortSignal): AsyncGenerator<BoardUpdate> {
   let snapshot: BoardSnapshot | undefined
   let retry = 300
   while (!signal?.aborted) {
@@ -54,7 +54,7 @@ async function* watchSource(source: Source, refreshIntervalMs: number, signal?: 
       let first = true
       while (!signal?.aborted && !events.error) {
         const revision = events.revision
-        const current = await readSnapshot(source, signal)
+        const current = await readSnapshot(source, script, signal)
         if (signal?.aborted || events.error) break
         if (first || JSON.stringify(snapshot) !== JSON.stringify(current)) {
           const changes = snapshot ? changesSince(snapshot, current) : []
@@ -109,6 +109,7 @@ export class RexBoard {
   private readonly primary: Source
   private readonly client?: string
   private readonly refreshIntervalMs: number
+  private readonly script: string
 
   constructor(private readonly options: RexBoardOptions = {}) {
     const cli = rexCli(options)
@@ -116,17 +117,18 @@ export class RexBoard {
     this.primary = { server, label: defaultHostLabel(server), cli }
     this.client = (options.client ?? cli.env.REX_CLIENT) || undefined
     this.refreshIntervalMs = options.refreshIntervalMs ?? 10_000
+    this.script = snapshotScript(options.includeConversation ?? false)
     if (!Number.isSafeInteger(this.refreshIntervalMs) || this.refreshIntervalMs < 1 || this.refreshIntervalMs > 2_147_483_647) {
       throw new RangeError("refreshIntervalMs must be an integer from 1 to 2147483647")
     }
   }
 
   async snapshot(signal?: AbortSignal): Promise<BoardSnapshot> {
-    if (!this.options.hosts) return readSnapshot(this.primary, signal)
+    if (!this.options.hosts) return readSnapshot(this.primary, this.script, signal)
     const { sources, warning } = await discoverSources(this.options, this.primary, signal)
     const updates = await Promise.all(sources.map(async (source): Promise<[Source, BoardUpdate]> => {
       try {
-        return [source, { state: "live", snapshot: await readSnapshot(source, signal), changes: [] }]
+        return [source, { state: "live", snapshot: await readSnapshot(source, this.script, signal), changes: [] }]
       } catch (error) {
         if (signal?.aborted) throw error
         return [source, { state: "reconnecting", error: (error as Error).message }]
@@ -137,7 +139,7 @@ export class RexBoard {
 
   async *watch(signal?: AbortSignal): AsyncGenerator<BoardUpdate> {
     if (!this.options.hosts) {
-      yield* watchSource(this.primary, this.refreshIntervalMs, signal)
+      yield* watchSource(this.primary, this.script, this.refreshIntervalMs, signal)
       return
     }
 
@@ -162,7 +164,7 @@ export class RexBoard {
     }
     runSignal.addEventListener("abort", notify, { once: true })
     const watchers = sources.map(async source => {
-      for await (const update of watchSource(source, this.refreshIntervalMs, runSignal)) {
+      for await (const update of watchSource(source, this.script, this.refreshIntervalMs, runSignal)) {
         updates.set(source, update)
         notify()
       }

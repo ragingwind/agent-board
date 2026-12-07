@@ -22,6 +22,7 @@ async function main() {
   const board = new RexBoard({
     hosts: process.argv.includes("--current-server") ? undefined : "saved",
     refreshIntervalMs: config.refreshIntervalMs,
+    includeConversation: true,
   })
   const dashboard = createDashboard({
     config,

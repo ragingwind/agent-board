@@ -4,6 +4,7 @@ export interface RexBoardOptions {
   client?: string
   hosts?: "saved" | readonly RexHost[]
   refreshIntervalMs?: number
+  includeConversation?: boolean
   env?: NodeJS.ProcessEnv
 }
 
@@ -34,6 +35,7 @@ export interface Pane {
   id: string
   label: string
   owner?: string
+  recentReply?: string
   programs: readonly ProgramStatus[]
 }
 

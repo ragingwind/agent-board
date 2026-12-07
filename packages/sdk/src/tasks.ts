@@ -13,6 +13,7 @@ export interface Task {
   window: string
   pane: string
   paneOwner?: string
+  recentReply?: string
   reconnecting: boolean
 }
 
@@ -30,6 +31,7 @@ export function projectTasks(snapshot: BoardSnapshot): Task[] {
       window: window.label || window.id,
       pane: pane.label,
       paneOwner: pane.owner,
+      recentReply: program.id === "" ? pane.recentReply : undefined,
       reconnecting: offline.has(session.server),
     })))))
 }

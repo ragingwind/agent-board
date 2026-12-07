@@ -116,6 +116,11 @@ SDK 단독 실행 중 Rex fixture 프로세스보다 임시 디렉터리를 먼�
 - `npm run test:tui`에서 `ㅇ`과 F2가 상세를 열고, `ㅂ`과 F10이 종료하는지 검사한다. 붙여넣은 자모는 단축키 동작을 호출하지 않는다.
 - `npm run test:rex`에서 Rex PTY에 `ㅇ`과 `ㅂ`을 보내 상세 열기와 종료를 확인한다.
 
+### RB-19 · 상태 레코드의 마지막 메시지와 답변 줄 표시
+
+- `npm run test:tui`에서 working, done, idle, blocked, error로 상태를 바꿔도 같은 레코드의 마지막 메시지를 유지하는지 확인한다. 레코드를 제거한 뒤 다시 만들면 이전 메시지는 사라진다.
+- `npm run test:rex`에서 Rex 상태 보고 없이 Codex 또는 Claude Code 형식의 답변 줄이 바뀌면 설정된 갱신 주기에 반영되는지 확인한다.
+
 ## 실행과 검증
 
 저장소 루트에서 Node 24와 npm으로 `npm ci`를 실행한다.

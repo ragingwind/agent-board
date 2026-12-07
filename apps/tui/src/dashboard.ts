@@ -16,6 +16,7 @@ interface Row {
   unread: boolean
   ownerChanged: boolean
   reconnecting: boolean
+  lastMessage?: string
 }
 
 const filterOrder = ["idle", "working", "blocked", "done", "error"]
@@ -71,11 +72,11 @@ function plain(value: string): string {
   return value.replace(/[\p{Cc}\u202a-\u202e\u2066-\u2069]/gu, " ")
 }
 
-function statusChanged(before: Task | undefined, task: Task): boolean {
-  const old = before?.program
+function statusChanged(before: Row | undefined, task: Task, lastMessage: string | undefined): boolean {
+  const old = before?.task.program
   const current = task.program
   return !old || old.state !== current.state || old.title !== current.title || old.app !== current.app ||
-    old.message !== current.message || old.kind !== current.kind || old.progress !== current.progress
+    before?.lastMessage !== lastMessage || old.kind !== current.kind || old.progress !== current.progress
 }
 
 function drawLine(
@@ -104,12 +105,12 @@ function statusText(state: TaskState, config: Readonly<DashboardConfig>, frame?:
 function messageText(row: Row, config: Readonly<DashboardConfig>): string {
   const { program } = row.task
   return [
+    row.lastMessage,
     row.reconnecting ? applyCase("Reconnecting", config.labelCase) : undefined,
     row.ownerChanged ? applyCase("Owner changed", config.labelCase) : undefined,
     program.kind,
     program.progress === undefined ? undefined : `${program.progress}%`,
-    program.message,
-  ].filter(Boolean).join(" · ") || "—"
+  ].filter(Boolean).join(" · ")
 }
 
 function cellsFor(row: Row, config: Readonly<DashboardConfig>, frame?: Frame): Record<ColumnId, string> {
@@ -164,6 +165,7 @@ function drawDetails(
     return
   }
   const { task } = row
+  const message = messageText(row, config)
   const fields = [
     { name: "Task", value: task.title },
     { name: "Status", value: statusText(task.state, config, rows > 2 && !row.reconnecting ? frame : undefined) },
@@ -171,7 +173,7 @@ function drawDetails(
     { name: "Agent", value: task.program.app, multiline: true },
     { name: "Owner", value: task.paneOwner, multiline: true },
     { name: "Rex", value: [task.session, task.window, task.pane].filter(Boolean).join(" / "), multiline: true },
-    { name: "Message", value: messageText(row, config), multiline: true },
+    ...(message ? [{ name: "Message", value: message, multiline: true }] : []),
   ]
   let offset = 1
   for (const { name, value, multiline } of fields) {
@@ -401,11 +403,13 @@ export function createDashboard(options: DashboardOptions) {
           .map(task => {
             const old = previous.get(task.id)
             const ownerChanged = changedOwners.has(JSON.stringify([task.target.server, task.target.blockId]))
+            const lastMessage = task.program.message ?? task.recentReply ?? old?.lastMessage
             return {
               task,
-              unread: Boolean(old?.unread) || ownerChanged || (hadSnapshot && statusChanged(old?.task, task)),
+              unread: Boolean(old?.unread) || ownerChanged || (hadSnapshot && statusChanged(old, task, lastMessage)),
               ownerChanged,
               reconnecting: task.reconnecting || next.state === "reconnecting",
+              lastMessage,
             }
           })
         counts = new Map()

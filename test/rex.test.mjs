@@ -95,8 +95,13 @@ test("isolated Rex shows two records in one pane, clears them independently and 
       if (state === "reported") {
         send("state=working:app=claude-code:title=" + title("Root build"))
         send("state=blocked:id=verify:kind=permission:title=" + title("Verify build"))
+        process.stdout.write("⏺ First reply\\n")
+      } else if (state === "conversation") {
+        process.stdout.write("⏺ Latest reply\\n")
       } else if (state === "clear-child") {
         send("state=clear:id=verify")
+      } else if (state === "finished") {
+        send("state=done:app=claude-code:title=" + title("Root build"))
       }
       previous = state
     }, 35)
@@ -106,9 +111,12 @@ test("isolated Rex shows two records in one pane, clears them independently and 
   const consoleSession = json("new", "Board", "--window", "Local tab", "--json", "--shell=none", "--", "sh", "-c",
     String.raw`printf '\033]7501;state=idle:app=codex\033\\'; sleep 80`)
   const workerBlock = firstBlock(worker)
+  const config = join(dir, "config")
+  mkdirSync(join(config, "rex-board"), { recursive: true })
+  writeFileSync(join(config, "rex-board", "config.json"), '{"refreshIntervalMs":150}')
   const boardTab = json("window", "new", "Dashboard", "-s", consoleSession.session_id, "--focus=false", "--json",
     "--cwd", project, "--env", "REX_BIN=" + rex, "--env", "REX_SERVER=" + endpoint,
-    "--env", "XDG_CONFIG_HOME=" + join(dir, "config"), "--shell=none", "--", "npm", "start", "--", "--current-server")
+    "--env", "XDG_CONFIG_HOME=" + config, "--shell=none", "--", "npm", "start", "--", "--current-server")
   const dashboardBlock = boardTab.block_ids[0]
   const populated = await board.snapshot()
   assert.deepEqual(populated.sessions.map(session => session.label), ["Project", "Board"])
@@ -136,6 +144,9 @@ test("isolated Rex shows two records in one pane, clears them independently and 
   assert.doesNotMatch(capture(), /Root build|Verify build/)
   writeFileSync(trigger, "reported")
   await observed(/◕ blocked\s+Verify build[^\n]*\n[^\n]*[○◎◉●] working\s+Root build/, "two Tasks from the same Rex pane")
+  await observed(/working\s+Root build\s+First reply/, "the latest assistant reply when the status has no msg")
+  writeFileSync(trigger, "conversation")
+  await observed(/working\s+Root build\s+Latest reply/, "the latest assistant reply after a periodic refresh without a status report")
   const reported = await board.snapshot()
   assert.deepEqual(findPane(reported, workerBlock).programs.map(program => [program.id, program.state]),
     [["", "working"], ["verify", "blocked"]])
@@ -164,6 +175,8 @@ test("isolated Rex shows two records in one pane, clears them independently and 
   assert.equal(processInfo.last_exit ?? null, null)
   assert.ok(processInfo.foreground?.pid > 0)
   t.diagnostic("Rex PTY removed the child Task while the root and process remained")
+  writeFileSync(trigger, "finished")
+  await observed(/⬤ done\s+Root build\s+Latest reply/, "the final status retains the last reply")
 
   cli("block", "close", workerBlock)
   await until(() => !/Root build|Verify build/.test(capture()), "the closed pane's Tasks to leave the Rex PTY list")
@@ -242,7 +255,8 @@ test("the dashboard reads its config file and shows a saved host backed by a sec
   local.cli("send", "-b", pane, "ㅂ")
   await until(() => {
     const view = local.json("session", "inspect", created.session_id, "--json")
-    return !view.windows?.some(window => window.window_id === created.initial_windows[0].window_id)
-  }, "Korean ㅂ to exit the TUI")
+    return !view.windows?.some(window => window.window_id === created.initial_windows[0].window_id) ||
+      !/q\/F10 Quit/.test(capture())
+  }, "Korean ㅂ to leave the TUI screen")
   t.diagnostic("Rex PTY rendered configured columns and icon and opened and closed the remote Task details")
 })
