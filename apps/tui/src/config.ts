@@ -1,11 +1,11 @@
-import { readFileSync } from "node:fs"
 import { homedir } from "node:os"
-import { dirname, isAbsolute, join, resolve } from "node:path"
+import { dirname, join, resolve } from "node:path"
+import { parseBoardSources, readBoardSettings } from "@agent-board/sdk/config"
 import { widthOf, type Color } from "tui"
 
 const fontStyles = ["normal", "bold", "italic", "bold-italic", "underline", "dim"] as const
 const labelCases = ["preserve", "upper", "lower"] as const
-const columnIds = ["status", "task", "message", "agent", "location"] as const
+const columnIds = ["status", "task", "message", "agent", "source", "location"] as const
 export type FontStyle = (typeof fontStyles)[number]
 export type ColumnId = (typeof columnIds)[number]
 
@@ -116,9 +116,10 @@ function parseColumns(value: unknown): DashboardConfig["columns"] {
     return { id: column, width, hidden }
   })
   const hostIndex = columns.findIndex(column => column.id === "location")
-  if (hostIndex >= 0 && !seen.has("agent")) {
-    columns.splice(hostIndex, 0, { id: "agent" })
-    seen.add("agent")
+  if (hostIndex >= 0) {
+    const additions = (["agent", "source"] as const).filter(id => !seen.has(id))
+    columns.splice(hostIndex, 0, ...additions.map(id => ({ id })))
+    for (const id of additions) seen.add(id)
   }
   return [...columns, ...defaultColumns.filter(column => !seen.has(column.id))]
 }
@@ -157,7 +158,9 @@ function parseConfig(value: unknown, directory: string): DashboardConfig {
   if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("Expected a JSON object")
   const settings = value as Record<string, unknown>
   for (const key of Object.keys(settings)) {
-    if (key !== "refreshIntervalMs" && !Object.hasOwn(defaultConfig, key)) throw new Error(`Unknown setting ${key}`)
+    if (key !== "refreshIntervalMs" && key !== "boardSources" && !Object.hasOwn(defaultConfig, key)) {
+      throw new Error(`Unknown setting ${key}`)
+    }
   }
   const showIcons = Object.hasOwn(settings, "showIcons") ? settings.showIcons : defaultConfig.showIcons
   if (typeof showIcons !== "boolean") throw new Error("showIcons must be true or false")
@@ -178,17 +181,12 @@ function parseConfig(value: unknown, directory: string): DashboardConfig {
 }
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Readonly<DashboardConfig> {
-  const xdg = env.XDG_CONFIG_HOME
-  const root = xdg && isAbsolute(xdg) ? xdg : join(homedir(), ".config")
-  for (const directory of ["agent-board", "rex-board"]) {
-    const path = join(root, directory, "config.json")
-    try {
-      return parseConfig(JSON.parse(readFileSync(path, "utf8")), dirname(path))
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
-        throw new Error(`${path}: ${(error as Error).message}`, { cause: error })
-      }
-    }
+  const { path, settings } = readBoardSettings(env)
+  if (Object.keys(settings).length === 0) return defaultConfig
+  try {
+    parseBoardSources(settings.boardSources)
+    return parseConfig(settings, dirname(path))
+  } catch (error) {
+    throw new Error(`${path}: ${(error as Error).message}`, { cause: error })
   }
-  return defaultConfig
 }

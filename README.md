@@ -8,29 +8,39 @@ Node.js 24 이상이 필요합니다. 서버를 시작합니다. Rex 소스를 �
 
 ```sh
 npm ci
+npm run build
 npm run start:server
 ```
 
-다른 터미널에서 `npm run build`를 실행한 뒤 소스를 골라 시작합니다. 소스를 생략하면 Rex가 열립니다. 실행 중 `s`를 누르면 서버에 설정된 소스로 전환합니다.
+다른 터미널에서 `npm exec -- agent-board`로 등록된 소스를 한 화면에서 봅니다. `npm exec -- agent-board vercel`처럼 소스를 지정하면 해당 소스로 필터링해서 시작합니다. 실행 중 `s`로 출처를 필터링합니다.
+
+## 보드 소스 설정
+
+기본 소스는 Rex입니다. `agent-browser board` 명령은 `~/.config/agent-board/config.json`의 `boardSources`를 관리합니다. `XDG_CONFIG_HOME`으로 경로를 바꿀 수 있습니다. 추가하거나 제거한 뒤 Agent Board 서버를 다시 시작합니다.
 
 ```sh
-npm exec -- agent-board rex
-npm exec -- agent-board vercel
-npm exec -- agent-board herdr
+npm exec -- agent-browser board list
+npm exec -- agent-browser board add rex
+npm exec -- agent-browser board add herdr
+npm exec -- agent-browser board add vercel --url=''
+npm exec -- agent-browser board remove herdr
 ```
 
-기본 서버 주소는 `http://127.0.0.1:4177`입니다. 서버 포트는 `AGENT_BOARD_PORT`, 클라이언트가 접속할 주소는 `AGENT_BOARD_URL`로 지정합니다. Vercel과 Herdr 연결은 서버를 시작할 때 설정합니다.
+빈 Vercel URL은 팀 보드를 뜻합니다. 로컬 보드를 쓰려면 `vb serve`가 출력한 주소를 `--url`에 넣습니다. 동일한 `add vercel --url=...` 명령으로 주소를 바꿀 수 있습니다. 팀 보드 로그인이나 `BOARD_TOKEN`은 공식 SDK가 사용합니다. 스레드 열기 주소는 `{id}`가 들어간 `AGENT_BOARD_VERCEL_THREAD_URL`로 지정합니다. [Vercel Board SDK](https://vercel.com/docs/board/sdk#authentication)
 
-- Vercel Board는 `BOARD_URL`로 연결할 보드 URL을 지정합니다. Vercel 팀 보드를 쓰려면 `AGENT_BOARD_VERCEL=1`을 지정합니다. 로컬 Vercel 로그인이나 `BOARD_TOKEN`은 공식 SDK가 읽습니다. Enter로 스레드를 열려면 `AGENT_BOARD_VERCEL_THREAD_URL`에 `{id}`가 들어간 HTTP(S) URL 패턴을 지정합니다. [Vercel Board SDK 인증과 로컬 보드](https://vercel.com/docs/board/sdk)
-- Herdr는 `AGENT_BOARD_HERDR_SOCKET`에 연결할 서버의 소켓 경로를 지정합니다. Herdr pane에서 Agent Board 서버를 시작하면 상속된 `HERDR_SOCKET_PATH`도 사용할 수 있습니다. Enter는 선택한 에이전트의 pane으로 이동합니다. [Herdr 소켓 경로](https://herdr.dev/tui/docs/socket-api/#socket-paths)
+Herdr는 기본 소켓 `~/.config/herdr/herdr.sock`을 사용합니다. `AGENT_BOARD_HERDR_SOCKET`으로 다른 소켓을 지정할 수 있고, Herdr pane에서 실행하면 상속된 `HERDR_SOCKET_PATH`를 쓸 수 있습니다. [Herdr 소켓 경로](https://herdr.dev/tui/docs/socket-api/#socket-paths)
 
-필터와 행은 연결한 소스가 보고한 상태를 사용합니다. 각 필터 옆에 상태별 작업 수를 표시하며 작업이 0건인 상태도 표시합니다. 검색 중에는 검색에 일치하는 작업을 집계합니다. 오른쪽에는 전체 작업 수와 호스트 연결 상태가 표시됩니다.
+`boardSources`를 저장하기 전에는 `BOARD_URL`, `AGENT_BOARD_VERCEL=1`, Herdr 소켓 환경변수로 추가 소스를 켤 수 있습니다. 기본 서버 주소는 `http://127.0.0.1:4177`입니다. 서버 포트는 `AGENT_BOARD_PORT`, 클라이언트 주소는 `AGENT_BOARD_URL`로 지정합니다.
+
+## 대시보드
+
+각 행은 소스가 보고한 상태를 표시합니다. 필터는 `claimed`를 `working`에, `completed`를 `done`에, `failed`를 `error`에 합산합니다. 같은 이슈가 여러 소스에 있어도 각각의 행에서 열 수 있습니다. 작업이 0건인 필터도 표시하고, 검색 중에는 일치하는 작업을 집계합니다. 한 소스가 끊기면 해당 소스의 마지막 행을 표시하면서 연결된 소스의 갱신을 계속 받습니다.
 
 상태 옆 단축키, Tab, 왼쪽·오른쪽 방향키 또는 Vim의 `h`·`l`로 필터를 고릅니다. 터미널이 물리 키 정보를 보내면 상태 단축키에는 입력 언어와 관계없이 같은 물리 키를 사용할 수 있습니다. `/`를 누르면 하단 검색줄에서 제목, 상태, 메시지, 에이전트, 호스트를 입력한 글자 순서대로 찾습니다. Enter로 검색을 유지하고 Esc로 입력을 취소합니다. 다시 `/`를 누른 뒤 Ctrl+U와 Enter를 누르면 검색을 지웁니다.
 
 위·아래 방향키나 Vim의 `k`·`j`로 행을 선택하고 Enter로 연결된 탭, pane 또는 스레드를 엽니다. `m` 또는 `ㅡ`로 오른쪽 More를 열고 닫습니다. Esc로도 닫을 수 있습니다. `q` 또는 `ㅂ`으로 종료 확인창을 열면 Quit이 기본 선택됩니다. Enter로 보드를 닫고 Esc로 취소합니다. 방향키, `h`·`l`, Tab으로 선택을 바꿀 수 있습니다.
 
-`p`로 선택한 작업을 목록 상단에 고정하거나 해제합니다. 고정한 작업은 `*`로 표시하며 필터와 검색을 바꿔도 표시합니다. 소스를 전환하거나 대시보드를 종료하면 고정이 해제됩니다.
+`p`로 선택한 작업을 목록 상단에 고정하거나 해제합니다. 고정한 작업은 `*`로 표시하며 상태 필터와 검색을 바꿔도 표시합니다. 출처 필터를 고르면 해당 소스의 고정 작업을 표시합니다. 고정은 대시보드를 종료할 때까지 유지됩니다.
 
 입력 언어와 상관없이 M과 Q의 물리 키를 쓰려면 Rex의 `init.lua`에 아래처럼 1회용 키 모드를 설정할 수 있습니다. 대시보드 pane에서 Cmd+Shift+B를 누른 뒤 물리 M 또는 Q를 누르면 Rex가 `m` 또는 `q`를 보냅니다. [Rex 물리 키](https://www.superlogical.com/rex/docs/customize/keyboard-shortcuts#writing-keys) · [Rex 키 모드](https://www.superlogical.com/rex/docs/customize/key-modes#entering-and-leaving-a-mode)
 
@@ -40,7 +50,7 @@ rex.bind("board/[KeyM]", "pane.send_key", { key = "m" })
 rex.bind("board/[KeyQ]", "pane.send_key", { key = "q" })
 ```
 
-기본 열 순서는 Status, Task, Message, Agent, Host입니다. Status에는 `◉ working`처럼 아이콘과 상태를 표시합니다. Message에는 원문과 진행률, 소유자 변경·재연결 정보를 왼쪽에 정렬합니다. Agent는 `claude`, `codex` 같은 짧은 이름을 표시합니다. 갱신된 행은 그 행을 선택할 때까지 글자색으로 표시합니다. Host는 호스트 이름을 최대 20터미널 셀에 오른쪽 정렬합니다. macOS의 로컬 서버는 `This Mac`, 저장된 원격 호스트는 Rex의 이름으로 표시합니다. More에서 전체 호스트 이름과 Rex 경로, 원래 프로그램 이름, Owner를 확인할 수 있습니다. Rex가 레코드를 지우거나 pane을 닫으면 Task가 목록에서 사라집니다.
+기본 열 순서는 Status, Task, Message, Agent, Source, Host입니다. Source는 여러 소스를 함께 볼 때 표시합니다. Host에는 Rex 호스트 이름이나 `Vercel team`, `Vercel local`, `Vercel remote`를 표시합니다. Vercel Agent는 예약·배정된 작업 주체 또는 수집한 완료·실패 이벤트의 프로필을 표시합니다. 해당 정보가 없으면 `미지정`을 표시합니다. More에서 전체 호스트 이름, Agent, Owner와 pane 경로를 확인할 수 있습니다.
 
 하위 작업 행은 Rex가 보고한 상태를 표시합니다. Task에는 같은 pane의 상위 작업 제목을, Message에는 하위 작업 제목과 상태 메시지를 표시합니다. 상위 작업 제목이 없으면 Rex 탭 이름을 사용합니다.
 
@@ -70,6 +80,7 @@ rex.bind("board/[KeyQ]", "pane.send_key", { key = "q" })
     { "id": "task", "hidden": false },
     { "id": "message", "hidden": false },
     { "id": "agent", "hidden": false },
+    { "id": "source", "hidden": false },
     { "id": "location", "hidden": false }
   ],
   "refreshIntervalMs": 10000
@@ -90,13 +101,13 @@ rex.bind("board/[KeyQ]", "pane.send_key", { key = "q" })
 ```ts
 import { BoardClient } from "@agent-board/sdk"
 
-const board = new BoardClient({ url: process.env.AGENT_BOARD_URL })
+const board = new BoardClient({ url: process.env.AGENT_BOARD_URL, source: "all" })
 console.log((await board.sources()).map(source => source.id))
 const snapshot = await board.snapshot()
 console.log(snapshot.tasks.map(task => [task.title, task.state]))
 ```
 
-`sources()`는 `GET /v1/sources`로 서버에 설정된 소스와 상태를 읽습니다. `new BoardClient({ source: "vercel" })`처럼 소스를 지정하면 작업·이벤트·열기 요청에 `?source=vercel`이 붙습니다. 생략하면 Rex입니다. `snapshot()`은 `GET /v1/tasks`를 사용하며 `watch(signal)`은 `GET /v1/events`에서 SSE로 갱신을 받습니다. `open(taskId)`는 `POST /v1/open`으로 이동을 요청합니다. 웹 링크가 필요한 클라이언트는 `openAction(taskId)`에서 URL을 받아 직접 엽니다. Rex 안에서 이동을 요청하려면 클라이언트 생성 시 `origin: { blockId: process.env.REX_BLOCK, clientId: process.env.REX_CLIENT }`를 넘길 수 있습니다.
+`sources()`는 `GET /v1/sources`로 서버에 설정된 소스를 읽습니다. `source: "all"`을 쓰면 `snapshot()`과 `watch(signal)`이 합쳐진 목록과 소스별 연결 상태를 받습니다. 반환된 작업 ID를 그대로 `open(taskId)` 또는 `openAction(taskId)`에 넘깁니다. 단일 소스를 지정하면 해당 소스의 기존 작업 ID를 사용합니다. SDK에서 `source`를 생략하면 Rex입니다. Rex에서 이동할 앱을 찾도록 `origin: { blockId: process.env.REX_BLOCK, clientId: process.env.REX_CLIENT }`를 전달할 수 있습니다.
 
 저장소 루트에서 아래 명령으로 편집 가능한 대시보드를 만듭니다. `mktemp`가 새 디렉터리를 만들고 마지막 명령이 그 위치를 출력합니다.
 

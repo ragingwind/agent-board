@@ -45,6 +45,41 @@ function snapshot(alpha, beta) {
   }
 }
 
+test("the combined board counts common states and displays native states and source", () => {
+  const dashboard = createView({
+    aggregate: {},
+    async open() {},
+    redraw: () => app.frame.redraw(),
+    quit() {},
+  })
+  const app = createTestApp({ view: dashboard.view, keys: dashboard.keys, columns: 170, rows: 14 })
+  const sources = [
+    { id: "rex", label: "Rex", state: "live", states: [{ id: "working" }] },
+    {
+      id: "vercel",
+      label: "Vercel Board",
+      state: "live",
+      states: [{ id: "ready" }, { id: "claimed" }, { id: "completed" }],
+    },
+    { id: "herdr", label: "Herdr", state: "live", states: [{ id: "idle" }] },
+  ]
+  const tasks = [
+    { id: "rex:issue", source: "rex", title: "Shared issue", state: "working", host: "This Mac" },
+    { id: "vercel:issue", source: "vercel", title: "Shared issue", state: "claimed", host: "Vercel team" },
+    { id: "herdr:other", source: "herdr", title: "Herdr task", state: "idle", host: "Herdr" },
+  ]
+  dashboard.update({ state: "live", snapshot: { tasks, sources }, ownerChangedIds: [] })
+  app.settle()
+  assert.match(app.screen()[0], /working\(w\) 2.*done\(d\) 0.*ready\(r\) 0/)
+  assert.match(app.screen()[2], /Source\s+Host$/)
+  assert.match(app.screen().join("\n"), /claimed\s+Shared issue.*미지정\s+Vercel\s+Vercel team/)
+  app.press("w")
+  const filtered = app.screen().join("\n")
+  assert.match(filtered, /\[working\(w\) 2\]/)
+  assert.equal(filtered.match(/Shared issue/g)?.length, 2)
+  assert.doesNotMatch(filtered, /Herdr task/)
+})
+
 test("an unfocused update stays colored until the row is selected, without moving focus or opening a tab", async () => {
   const opened = []
   const dashboard = createDashboard({
