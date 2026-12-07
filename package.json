@@ -2,10 +2,19 @@
   "name": "rex-board",
   "private": true,
   "type": "module",
-  "engines": { "node": ">=24" },
-  "workspaces": ["packages/sdk", "apps/tui"],
+  "engines": {
+    "node": ">=24"
+  },
+  "workspaces": [
+    "packages/sdk",
+    "apps/tui"
+  ],
   "scripts": {
     "build": "tsc -b packages/sdk apps/tui",
+    "check": "biome check --error-on-warnings --diagnostic-level=warn . && npm run build",
+    "lint": "biome lint --error-on-warnings --diagnostic-level=warn .",
+    "format": "biome format --write .",
+    "format:check": "biome format .",
     "start": "npm run build --silent && node apps/tui/dist/index.js",
     "test": "npm run build && node --test test/sdk.test.mjs test/tui.test.mjs test/template.test.mjs",
     "test:sdk": "npm run build && node --test test/sdk.test.mjs",
@@ -14,6 +23,7 @@
     "test:rex": "npm run build && node --test test/rex.test.mjs"
   },
   "devDependencies": {
+    "@biomejs/biome": "2.6.10",
     "@types/node": "24.10.1",
     "typescript": "5.9.3"
   }

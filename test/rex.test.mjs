@@ -15,7 +15,9 @@ const localHost = process.platform === "darwin" ? "This Mac" : "Local"
 
 function findRex() {
   if (process.env.REX_BIN) return process.env.REX_BIN
-  for (const candidate of process.env.PATH.split(":").map(dir => join(dir, "rex")).concat(bundledRex)) {
+  for (const candidate of process.env.PATH.split(":")
+    .map(dir => join(dir, "rex"))
+    .concat(bundledRex)) {
     try {
       accessSync(candidate, constants.X_OK)
       return candidate
@@ -38,11 +40,15 @@ function startServer(t) {
   const endpoint = "unix://" + socket
   const config = join(dir, "init.lua")
   writeFileSync(config, "")
-  const server = spawn(rex, [
-    "server", "run", "--listen", endpoint, "--state-dir", join(dir, "state"), "--restore=false", "--config", config,
-  ], { stdio: ["ignore", "ignore", "pipe"] })
+  const server = spawn(
+    rex,
+    ["server", "run", "--listen", endpoint, "--state-dir", join(dir, "state"), "--restore=false", "--config", config],
+    { stdio: ["ignore", "ignore", "pipe"] },
+  )
   let log = ""
-  server.stderr.on("data", chunk => { log = (log + chunk).slice(-4096) })
+  server.stderr.on("data", chunk => {
+    log = (log + chunk).slice(-4096)
+  })
   const spawned = once(server, "spawn")
   t.after(async () => {
     await stop(server)
@@ -51,7 +57,9 @@ function startServer(t) {
   const base = ["-S", endpoint, "--autostart=false", "--timeout", "2s"]
   const cli = (...args) => execFileSync(rex, [...base, ...args], { encoding: "utf8", timeout: 4_000 })
   return {
-    rex, dir, endpoint,
+    rex,
+    dir,
+    endpoint,
     async ready() {
       await spawned
       await until(() => {
@@ -70,11 +78,14 @@ function firstBlock(created) {
 }
 
 function findPane(snapshot, id) {
-  return snapshot.sessions.flatMap(session => session.windows.flatMap(window => window.panes))
+  return snapshot.sessions
+    .flatMap(session => session.windows.flatMap(window => window.panes))
     .find(pane => pane.id === id)
 }
 
-test("isolated Rex shows two records in one pane, clears them independently and opens a real tab", { timeout: 30_000 }, async t => {
+test("isolated Rex shows two records in one pane, clears them independently and opens a real tab", {
+  timeout: 30_000,
+}, async t => {
   const server = startServer(t)
   await server.ready()
   const { rex, dir, endpoint, cli, json } = server
@@ -84,7 +95,9 @@ test("isolated Rex shows two records in one pane, clears them independently and 
   const trigger = join(dir, "status")
   const agent = join(dir, "agent.mjs")
   const node = process.execPath
-  writeFileSync(agent, `
+  writeFileSync(
+    agent,
+    `
     import { readFileSync } from "node:fs"
     let previous
     setInterval(() => {
@@ -107,26 +120,63 @@ test("isolated Rex shows two records in one pane, clears them independently and 
       }
       previous = state
     }, 35)
-  `)
+  `,
+  )
   writeFileSync(trigger, "idle")
   const worker = json("new", "Project", "--window", "Agent tab", "--json", "--shell=none", "--", node, agent, trigger)
-  const consoleSession = json("new", "Board", "--window", "Local tab", "--json", "--shell=none", "--", "sh", "-c",
-    String.raw`printf '\033]7501;state=idle:app=codex\033\\'; sleep 80`)
+  const consoleSession = json(
+    "new",
+    "Board",
+    "--window",
+    "Local tab",
+    "--json",
+    "--shell=none",
+    "--",
+    "sh",
+    "-c",
+    String.raw`printf '\033]7501;state=idle:app=codex\033\\'; sleep 80`,
+  )
   const workerBlock = firstBlock(worker)
   const config = join(dir, "config")
   mkdirSync(join(config, "rex-board"), { recursive: true })
   writeFileSync(join(config, "rex-board", "config.json"), '{"refreshIntervalMs":150}')
-  const boardTab = json("window", "new", "Dashboard", "-s", consoleSession.session_id, "--focus=false", "--json",
-    "--cwd", project, "--env", "REX_BIN=" + rex, "--env", "REX_SERVER=" + endpoint,
-    "--env", "NO_COLOR=",
-    "--env", "XDG_CONFIG_HOME=" + config, "--shell=none", "--", "npm", "start", "--", "--current-server")
+  const boardTab = json(
+    "window",
+    "new",
+    "Dashboard",
+    "-s",
+    consoleSession.session_id,
+    "--focus=false",
+    "--json",
+    "--cwd",
+    project,
+    "--env",
+    "REX_BIN=" + rex,
+    "--env",
+    "REX_SERVER=" + endpoint,
+    "--env",
+    "NO_COLOR=",
+    "--env",
+    "XDG_CONFIG_HOME=" + config,
+    "--shell=none",
+    "--",
+    "npm",
+    "start",
+    "--",
+    "--current-server",
+  )
   const dashboardBlock = boardTab.block_ids[0]
   const populated = await board.snapshot()
-  assert.deepEqual(populated.sessions.map(session => session.label), ["Project", "Board"])
+  assert.deepEqual(
+    populated.sessions.map(session => session.label),
+    ["Project", "Board"],
+  )
   assert.deepEqual(findPane(populated, workerBlock).programs, [])
 
   const focus = new RexBoard({
-    rexPath: rex, server: endpoint, env: { ...process.env, REX_BLOCK: firstBlock(consoleSession) },
+    rexPath: rex,
+    server: endpoint,
+    env: { ...process.env, REX_BLOCK: firstBlock(consoleSession) },
   })
   const target = { sessionId: consoleSession.session_id, windowId: boardTab.window_id, blockId: dashboardBlock }
   await focus.open(target)
@@ -143,19 +193,39 @@ test("isolated Rex shows two records in one pane, clears them independently and 
       throw new Error(`${cause.message}\n${capture()}`, { cause })
     }
   }
-  await observed(new RegExp(`◌ idle\\s+Local tab[^\\n]*${localHost}`), "initial reported TUI row with its local host label")
+  await observed(
+    new RegExp(`◌ idle\\s+Local tab[^\\n]*${localHost}`),
+    "initial reported TUI row with its local host label",
+  )
   await observed(/idle\s+Local tab[^\n]*\u{10eeee}/u, "the OpenAI PNG for Codex displayed in the Rex PTY")
   assert.doesNotMatch(capture(), /Root build|Verify bu/)
   writeFileSync(trigger, "reported")
-  await observed(/◕ blocked\s+Root build\s+Verify build[^\n]*\n[^\n]*[○◎◉●] working\s+Root build/, "two records with a shared Task title and the child title in Message")
+  await observed(
+    /◕ blocked\s+Root build\s+Verify build[^\n]*\n[^\n]*[○◎◉●] working\s+Root build/,
+    "two records with a shared Task title and the child title in Message",
+  )
   await observed(/working\s+Root build[^\n]*\u{10eeee}/u, "the Claude Code PNG displayed in the Rex PTY")
-  await observed(/blocked\s+Root build\s+Verify build[^\n]*⁕/, "a Task without a matched agent marked with ⁕ in the Rex PTY")
-  await observed(/working\s+Root build\s+First reply/, "working to show the latest assistant reply even with a status msg")
+  await observed(
+    /blocked\s+Root build\s+Verify build[^\n]*⁕/,
+    "a Task without a matched agent marked with ⁕ in the Rex PTY",
+  )
+  await observed(
+    /working\s+Root build\s+First reply/,
+    "working to show the latest assistant reply even with a status msg",
+  )
   writeFileSync(trigger, "conversation")
-  await observed(/working\s+Root build\s+Latest reply/, "the latest assistant reply after a periodic refresh without a status report")
+  await observed(
+    /working\s+Root build\s+Latest reply/,
+    "the latest assistant reply after a periodic refresh without a status report",
+  )
   const reported = await board.snapshot()
-  assert.deepEqual(findPane(reported, workerBlock).programs.map(program => [program.id, program.state]),
-    [["", "working"], ["verify", "blocked"]])
+  assert.deepEqual(
+    findPane(reported, workerBlock).programs.map(program => [program.id, program.state]),
+    [
+      ["", "working"],
+      ["verify", "blocked"],
+    ],
+  )
   t.diagnostic("Rex PTY rendered root and child Task rows from the same pane")
   const workingIcons = new Set()
   await until(() => {
@@ -164,9 +234,14 @@ test("isolated Rex shows two records in one pane, clears them independently and 
     return workingIcons.size > 1
   }, "the Rex PTY to animate a working Task without a new report")
 
-  const owner = server.spawn("do", "-s", worker.session_id, "-e",
-    'assert(rex.session.own_block({block_ids = {rex.args.block}})); rex.sleep(20)',
-    "block=" + workerBlock)
+  const owner = server.spawn(
+    "do",
+    "-s",
+    worker.session_id,
+    "-e",
+    "assert(rex.session.own_block({block_ids = {rex.args.block}})); rex.sleep(20)",
+    "block=" + workerBlock,
+  )
   try {
     await observed(/◕ blocked\s+Root build\s+Verify build · Owner/, "live Rex block owner change in the TUI")
     assert.ok(findPane(await board.snapshot(), workerBlock).owner?.startsWith("client:"))
@@ -175,8 +250,14 @@ test("isolated Rex shows two records in one pane, clears them independently and 
     await stop(owner)
   }
   writeFileSync(trigger, "clear-child")
-  await observed(/^(?![\s\S]*Verify bu)[\s\S]*working[^\n]*Root build/, "the child to leave the Rex PTY list while the root remains")
-  assert.deepEqual(findPane(await board.snapshot(), workerBlock).programs.map(program => program.id), [""])
+  await observed(
+    /^(?![\s\S]*Verify bu)[\s\S]*working[^\n]*Root build/,
+    "the child to leave the Rex PTY list while the root remains",
+  )
+  assert.deepEqual(
+    findPane(await board.snapshot(), workerBlock).programs.map(program => program.id),
+    [""],
+  )
   const processInfo = json("block", "call", "-b", workerBlock, "process")
   assert.equal(processInfo.last_exit ?? null, null)
   assert.ok(processInfo.foreground?.pid > 0)
@@ -184,7 +265,10 @@ test("isolated Rex shows two records in one pane, clears them independently and 
   writeFileSync(trigger, "finished")
   await observed(/⬤ done\s+Root build\s+Latest reply/, "done to show the latest assistant reply even with a status msg")
   writeFileSync(trigger, "final-reply")
-  await observed(/⬤ done\s+Root build\s+Final reply/, "done to pick up an assistant reply printed after the status report")
+  await observed(
+    /⬤ done\s+Root build\s+Final reply/,
+    "done to pick up an assistant reply printed after the status report",
+  )
 
   cli("send", "-b", dashboardBlock, "/")
   await observed(/^\/$/m, "the bottom search prompt")
@@ -224,19 +308,36 @@ test("isolated Rex shows two records in one pane, clears them independently and 
   t.diagnostic("Rex PTY opened the selected tab and closed the dashboard after confirming Quit")
 })
 
-test("the dashboard reads its config file and shows a saved host backed by a second Rex server", { timeout: 30_000 }, async t => {
+test("the dashboard reads its config file and shows a saved host backed by a second Rex server", {
+  timeout: 30_000,
+}, async t => {
   const local = startServer(t)
   const remote = startServer(t)
   await Promise.all([local.ready(), remote.ready()])
   const wrapper = join(local.dir, "rex-with-saved-host")
   const config = join(local.dir, "config")
   mkdirSync(join(config, "rex-board"), { recursive: true })
-  writeFileSync(join(config, "rex-board", "config.json"), JSON.stringify({
-    labelCase: "upper", showIcons: true, marginX: 2, columnGap: 2, refreshIntervalMs: 180,
-    columns: [{ id: "task", width: 14 }, { id: "status" }, { id: "agent", hidden: true }, { id: "location" }, { id: "message", hidden: true }],
-    statusIcons: { working: "◎" },
-  }))
-  writeFileSync(wrapper, `#!/usr/bin/env node
+  writeFileSync(
+    join(config, "rex-board", "config.json"),
+    JSON.stringify({
+      labelCase: "upper",
+      showIcons: true,
+      marginX: 2,
+      columnGap: 2,
+      refreshIntervalMs: 180,
+      columns: [
+        { id: "task", width: 14 },
+        { id: "status" },
+        { id: "agent", hidden: true },
+        { id: "location" },
+        { id: "message", hidden: true },
+      ],
+      statusIcons: { working: "◎" },
+    }),
+  )
+  writeFileSync(
+    wrapper,
+    `#!/usr/bin/env node
     import { spawn } from "node:child_process"
     const args = process.argv.slice(2)
     const serverFlag = args.indexOf("-S")
@@ -248,25 +349,62 @@ test("the dashboard reads its config file and shows a saved host backed by a sec
       process.once("SIGTERM", () => child.kill())
       child.once("exit", code => { process.exitCode = code ?? 0 })
     }
-  `.replace(/\n    /g, "\n"), { mode: 0o755 })
+  `.replace(/\n {4}/g, "\n"),
+    { mode: 0o755 },
+  )
 
   const remoteStatusMessage = Buffer.from("Checking remote host").toString("base64")
-  remote.json("new", "Remote project", "--window", "Remote tab", "--json", "--shell=none", "--", "sh", "-c",
-    String.raw`printf '\033]7501;state=working:app=codex:msg=${remoteStatusMessage}\033\\'; printf '%s\n' '• Remote reply'; sleep 60`)
-  const created = local.json("new", "Local project", "--window", "Dashboard", "--json", "--cwd", project,
-    "--env", "REX_BIN=" + wrapper, "--env", "REX_SERVER=" + local.endpoint,
-    "--env", "XDG_CONFIG_HOME=" + config, "--shell=none", "--", "npm", "start")
+  remote.json(
+    "new",
+    "Remote project",
+    "--window",
+    "Remote tab",
+    "--json",
+    "--shell=none",
+    "--",
+    "sh",
+    "-c",
+    String.raw`printf '\033]7501;state=working:app=codex:msg=${remoteStatusMessage}\033\\'; printf '%s\n' '• Remote reply'; sleep 60`,
+  )
+  const created = local.json(
+    "new",
+    "Local project",
+    "--window",
+    "Dashboard",
+    "--json",
+    "--cwd",
+    project,
+    "--env",
+    "REX_BIN=" + wrapper,
+    "--env",
+    "REX_SERVER=" + local.endpoint,
+    "--env",
+    "XDG_CONFIG_HOME=" + config,
+    "--shell=none",
+    "--",
+    "npm",
+    "start",
+  )
   const pane = firstBlock(created)
   const capture = () => local.cli("capture", "-b", pane, "--trim")
   try {
-    await until(() => {
-      const output = capture()
-      return /^  \[ALL\(a\) 1\] +IDLE\(i\) 0 +WORKING\(w\) 1.*1 task · 2\/2 hosts/m.test(output) &&
-        /ERROR\(e\) 0/.test(output) && /Search \//.test(output) &&
-        /^    TASK\s+STATUS\s+HOST$/m.test(output) &&
-        /Remote tab\s+◎ WORKING\s+test-builder$/.test(output.split("\n").find(line => line.includes("Remote tab")) ?? "") &&
-        !/codex/.test(output)
-    }, "the configured Task table to show an actual remote Rex record", 8_000)
+    await until(
+      () => {
+        const output = capture()
+        return (
+          /^ {2}\[ALL\(a\) 1\] +IDLE\(i\) 0 +WORKING\(w\) 1.*1 task · 2\/2 hosts/m.test(output) &&
+          /ERROR\(e\) 0/.test(output) &&
+          /Search \//.test(output) &&
+          /^ {4}TASK\s+STATUS\s+HOST$/m.test(output) &&
+          /Remote tab\s+◎ WORKING\s+test-builder$/.test(
+            output.split("\n").find(line => line.includes("Remote tab")) ?? "",
+          ) &&
+          !/codex/.test(output)
+        )
+      },
+      "the configured Task table to show an actual remote Rex record",
+      8_000,
+    )
   } catch (cause) {
     throw new Error(`${cause.message}\n${capture()}`, { cause })
   }
@@ -277,8 +415,13 @@ test("the dashboard reads its config file and shows a saved host backed by a sec
   local.cli("send-key", "-b", pane, "m")
   await until(() => {
     const output = capture()
-    return /╭ MORE ─+╮/.test(output) && /HOST: test-builder/.test(output) && /AGENT: codex/.test(output) &&
-      /OWNER: —/.test(output) && /MESSAGE: Remote reply/.test(output)
+    return (
+      /╭ MORE ─+╮/.test(output) &&
+      /HOST: test-builder/.test(output) &&
+      /AGENT: codex/.test(output) &&
+      /OWNER: —/.test(output) &&
+      /MESSAGE: Remote reply/.test(output)
+    )
   }, "m to display the remote Task details in the Rex PTY")
   local.cli("send-key", "-b", pane, "escape")
   await until(() => {
@@ -294,8 +437,10 @@ test("the dashboard reads its config file and shows a saved host backed by a sec
   local.cli("send-key", "-b", pane, "l", "enter")
   await until(() => {
     const view = local.json("session", "inspect", created.session_id, "--json")
-    return !view.windows?.some(window => window.window_id === created.initial_windows[0].window_id) ||
+    return (
+      !view.windows?.some(window => window.window_id === created.initial_windows[0].window_id) ||
       !/Quit Rex Board\?|q Quit/.test(capture())
+    )
   }, "the confirmed quit dialog to leave the TUI screen")
   t.diagnostic("Rex PTY rendered configured columns and icon and opened and closed the remote Task details")
 })

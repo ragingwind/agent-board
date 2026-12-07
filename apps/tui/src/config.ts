@@ -6,8 +6,8 @@ import { widthOf, type Color } from "tui"
 const fontStyles = ["normal", "bold", "italic", "bold-italic", "underline", "dim"] as const
 const labelCases = ["preserve", "upper", "lower"] as const
 const columnIds = ["status", "task", "message", "agent", "location"] as const
-export type FontStyle = typeof fontStyles[number]
-export type ColumnId = typeof columnIds[number]
+export type FontStyle = (typeof fontStyles)[number]
+export type ColumnId = (typeof columnIds)[number]
 
 export interface ColumnConfig {
   id: ColumnId
@@ -33,7 +33,7 @@ export interface DashboardConfig {
   headingStyle: FontStyle
   rowStyle: FontStyle
   selectedStyle: FontStyle | Readonly<SelectedStyleConfig>
-  labelCase: typeof labelCases[number]
+  labelCase: (typeof labelCases)[number]
   showIcons: boolean
   statusIcons: Readonly<Record<string, string>>
   agentIcons: Readonly<Record<string, string>>
@@ -57,7 +57,12 @@ export const defaultConfig: Readonly<DashboardConfig> = Object.freeze({
   refreshIntervalMs: 10_000,
 })
 
-function integer(settings: Record<string, unknown>, key: keyof DashboardConfig, min = 0, max = Number.MAX_SAFE_INTEGER): number {
+function integer(
+  settings: Record<string, unknown>,
+  key: keyof DashboardConfig,
+  min = 0,
+  max = Number.MAX_SAFE_INTEGER,
+): number {
   const value = Object.hasOwn(settings, key) ? settings[key] : defaultConfig[key]
   if (typeof value !== "number" || !Number.isSafeInteger(value) || value < min || value > max) {
     throw new Error(`${key} must be an integer from ${min} to ${max}`)
@@ -65,9 +70,7 @@ function integer(settings: Record<string, unknown>, key: keyof DashboardConfig, 
   return value
 }
 
-function choice<T extends string>(
-  value: unknown, key: string, allowed: readonly T[], fallback: T,
-): T {
+function choice<T extends string>(value: unknown, key: string, allowed: readonly T[], fallback: T): T {
   if (value === undefined) return fallback
   const selected = allowed.find(option => option === value)
   if (selected === undefined) throw new Error(`${key} must be one of ${allowed.join(", ")}`)
@@ -144,10 +147,12 @@ function parseStatusIcons(value: unknown): DashboardConfig["statusIcons"] {
 function parseAgentIcons(value: unknown, directory: string): DashboardConfig["agentIcons"] {
   if (value === undefined) return defaultConfig.agentIcons
   if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("agentIcons must be an object")
-  return Object.fromEntries(Object.entries(value).map(([name, path]) => {
-    if (typeof path !== "string" || !path.trim()) throw new Error(`agentIcons.${name} must be a PNG path`)
-    return [name, path.startsWith("~/") ? join(homedir(), path.slice(2)) : resolve(directory, path)]
-  }))
+  return Object.fromEntries(
+    Object.entries(value).map(([name, path]) => {
+      if (typeof path !== "string" || !path.trim()) throw new Error(`agentIcons.${name} must be a PNG path`)
+      return [name, path.startsWith("~/") ? join(homedir(), path.slice(2)) : resolve(directory, path)]
+    }),
+  )
 }
 
 function parseConfig(value: unknown, directory: string): DashboardConfig {

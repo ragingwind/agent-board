@@ -30,7 +30,10 @@ test("uses the local device label and prefers Rex's saved host label for a remot
   fake.write("hosts", { hosts: [{ host: { label: "Build host", endpoints: [endpoint] } }] })
   const remote = new RexBoard({ hosts: "saved", server: endpoint, env: fake.env })
   const snapshot = await remote.snapshot()
-  assert.deepEqual(snapshot.hosts.map(host => host.label), ["Build host"])
+  assert.deepEqual(
+    snapshot.hosts.map(host => host.label),
+    ["Build host"],
+  )
   assert.equal(snapshot.sessions[0].host, "Build host")
 })
 
@@ -98,9 +101,16 @@ test("open focuses a same-session pane and surfaces a closed-target error", asyn
   const board = new RexBoard({ env: { ...fake.env, REX_BLOCK: "block:board" } })
   await board.open(paneTarget)
   const calls = fake.calls()
-  assert.deepEqual(calls.map(call => call.kind), ["inspect", "focus"])
+  assert.deepEqual(
+    calls.map(call => call.kind),
+    ["inspect", "focus"],
+  )
   assert.deepEqual(calls[1].args.slice(-5), [
-    "call", "-s", paneTarget.sessionId, "session.focus_block", JSON.stringify({ block_id: paneTarget.blockId }),
+    "call",
+    "-s",
+    paneTarget.sessionId,
+    "session.focus_block",
+    JSON.stringify({ block_id: paneTarget.blockId }),
   ])
   fake.touch("denied")
   await assert.rejects(board.open(paneTarget), /target block not found/)
@@ -118,7 +128,13 @@ test("open resolves an app, refuses to guess and passes exact session and tab ID
   await board.open(paneTarget)
   let call = fake.calls().findLast(entry => entry.kind === "open")
   assert.deepEqual(call.args.slice(-7), [
-    "-C", "client:one", "do", "session.select", "session_id=session:alpha", "window_id=window:tab", "--json",
+    "-C",
+    "client:one",
+    "do",
+    "session.select",
+    "session_id=session:alpha",
+    "window_id=window:tab",
+    "--json",
   ])
   await new RexBoard({ env: fake.env, client: "client:explicit" }).open(paneTarget)
   call = fake.calls().findLast(entry => entry.kind === "open")
@@ -145,14 +161,30 @@ test("saved hosts merge their sessions and open on the selected host", async t =
   fake.write("builder.clients", { clients: [app("remote")] })
   const board = new RexBoard({ hosts: "saved", env: { ...fake.env, REX_BLOCK: "block:board" } })
   const result = await board.snapshot()
-  assert.deepEqual(result.sessions.map(session => session.label), ["Build project", "Remote project"])
+  assert.deepEqual(
+    result.sessions.map(session => session.label),
+    ["Build project", "Remote project"],
+  )
   assert.equal(result.sessions[1].server, "builder")
   assert.equal(result.sessions[1].host, "builder")
   assert.match(result.hosts.find(host => host.label === "offline").error, /fixture host offline/)
   await board.open({ sessionId: remote.sessions[0].id, windowId: tab.id, blockId: tab.panes[0].id, server: "builder" })
-  assert.deepEqual(fake.calls().filter(call => ["inspect", "clients", "open"].includes(call.kind))
-    .map(call => [call.kind, call.server]), [["clients", "builder"], ["open", "builder"]])
-  assert.ok(fake.calls().findLast(call => call.kind === "open").args.includes("window_id=window:remote"))
+  assert.deepEqual(
+    fake
+      .calls()
+      .filter(call => ["inspect", "clients", "open"].includes(call.kind))
+      .map(call => [call.kind, call.server]),
+    [
+      ["clients", "builder"],
+      ["open", "builder"],
+    ],
+  )
+  assert.ok(
+    fake
+      .calls()
+      .findLast(call => call.kind === "open")
+      .args.includes("window_id=window:remote"),
+  )
 })
 
 test("host watchers publish independently and update remote program status", { timeout: 12_000 }, async t => {
@@ -181,7 +213,10 @@ test("host watchers publish independently and update remote program status", { t
   const local = (await iterator.next()).value
   assert.equal(local.state, "live")
   assert.equal(local.snapshot.hosts.find(host => host.label === "slow").state, "connecting")
-  await until(() => fake.calls().some(call => call.kind === "subscribed" && call.server === "builder"), "builder subscription")
+  await until(
+    () => fake.calls().some(call => call.kind === "subscribed" && call.server === "builder"),
+    "builder subscription",
+  )
   let update = local
   while (update.snapshot.sessions.length < 2) update = (await iterator.next()).value
   assert.equal(update.snapshot.sessions.at(-1).server, "builder")
@@ -192,8 +227,15 @@ test("host watchers publish independently and update remote program status", { t
     const next = await iterator.next()
     assert.equal(next.done, false, "watch stopped before receiving the remote status")
     update = next.value
-  } while (update.snapshot.sessions.find(session => session.server === "builder")?.windows[0].panes[0].programs[0].state !== "blocked")
-  assert.ok(update.changes.some(change => change.server === "builder" && change.blockId === "block:remote" && change.statusChanged))
+  } while (
+    update.snapshot.sessions.find(session => session.server === "builder")?.windows[0].panes[0].programs[0].state !==
+    "blocked"
+  )
+  assert.ok(
+    update.changes.some(
+      change => change.server === "builder" && change.blockId === "block:remote" && change.statusChanged,
+    ),
+  )
   assert.equal(update.snapshot.sessions.at(-1).windows[0].panes[0].programs[0].state, "blocked")
   assert.equal(update.snapshot.hosts.find(host => host.label === "slow").state, "connecting")
 })
@@ -202,22 +244,36 @@ test("a visible tab change in the same Rex session targets the app that owns the
   const fake = fixture(t)
   fake.write("origin", {
     session_id: paneTarget.sessionId,
-    windows: [{
-      window_id: "window:dashboard",
-      layers: [{ blocks: [{ block_id: "block:board", owner: "client:viewer" }] }],
-    }],
+    windows: [
+      {
+        window_id: "window:dashboard",
+        layers: [{ blocks: [{ block_id: "block:board", owner: "client:viewer" }] }],
+      },
+    ],
     clients: [app("other"), app("viewer")],
   })
   const board = new RexBoard({ env: { ...fake.env, REX_BLOCK: "block:board" } })
   await board.open(paneTarget)
   const calls = fake.calls()
-  assert.deepEqual(calls.map(call => call.kind), ["inspect", "open"])
+  assert.deepEqual(
+    calls.map(call => call.kind),
+    ["inspect", "open"],
+  )
   assert.deepEqual(calls[1].args.slice(-7), [
-    "-C", "client:viewer", "do", "session.select", "session_id=session:alpha", "window_id=window:tab", "--json",
+    "-C",
+    "client:viewer",
+    "do",
+    "session.select",
+    "session_id=session:alpha",
+    "window_id=window:tab",
+    "--json",
   ])
   fake.touch("denied")
   await assert.rejects(board.open(paneTarget), /Remote Control is disabled/)
-  assert.equal(fake.calls().some(call => call.kind === "focus"), false)
+  assert.equal(
+    fake.calls().some(call => call.kind === "focus"),
+    false,
+  )
 })
 
 test("projects each Rex status record with its stable identity, original state and current target", () => {
@@ -246,10 +302,18 @@ test("projects each Rex status record with its stable identity, original state a
   const tasks = projectTasks(snapshot)
   assert.equal(tasks.length, 12)
   assert.equal(new Set(tasks.map(task => task.id)).size, 12)
-  assert.deepEqual(tasks.slice(0, 6).map(task => task.state),
-    ["working", "blocked", "error", "idle", "done", "paused-by-provider"])
-  assert.deepEqual(tasks.slice(0, 3).map(task => task.title), ["Build tab", "approval", "Run tests"])
-  assert.deepEqual(tasks.slice(0, 3).map(task => task.rootTitle), [undefined, "Build tab", "Build tab"])
+  assert.deepEqual(
+    tasks.slice(0, 6).map(task => task.state),
+    ["working", "blocked", "error", "idle", "done", "paused-by-provider"],
+  )
+  assert.deepEqual(
+    tasks.slice(0, 3).map(task => task.title),
+    ["Build tab", "approval", "Run tests"],
+  )
+  assert.deepEqual(
+    tasks.slice(0, 3).map(task => task.rootTitle),
+    [undefined, "Build tab", "Build tab"],
+  )
   assert.equal(tasks[0].program.id, "")
   assert.equal(tasks[1].program.kind, "permission")
   assert.equal(tasks[1].program.progress, 70)
@@ -264,7 +328,10 @@ test("projects each Rex status record with its stable identity, original state a
   assert.equal(moved.id, tasks[1].id)
   assert.equal(moved.state, "done")
   assert.deepEqual(moved.target, {
-    server: "local", sessionId: "session:moved", windowId: "window:moved", blockId: pane.id,
+    server: "local",
+    sessionId: "session:moved",
+    windowId: "window:moved",
+    blockId: pane.id,
   })
 
   pane.programs.splice(1, 1)

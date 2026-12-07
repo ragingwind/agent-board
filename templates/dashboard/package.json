@@ -2,7 +2,13 @@
   "name": "my-rex-dashboard",
   "private": true,
   "type": "module",
-  "engines": { "node": ">=24" },
-  "scripts": { "start": "node dashboard.mjs" },
-  "dependencies": { "tui": "0.2.1" }
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "start": "node dashboard.mjs"
+  },
+  "dependencies": {
+    "tui": "0.2.1"
+  }
 }

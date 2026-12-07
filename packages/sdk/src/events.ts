@@ -7,13 +7,19 @@ interface RexEvent {
 }
 
 const layoutEvents = new Set([
-  "block_created", "block_closed", "block_owner_changed",
-  "session_view_changed", "session_label_changed",
-  "window_created", "window_closed", "window_label_changed",
+  "block_created",
+  "block_closed",
+  "block_owner_changed",
+  "session_view_changed",
+  "session_label_changed",
+  "window_created",
+  "window_closed",
+  "window_label_changed",
 ])
 
 function changed(event: RexEvent): boolean {
-  if (event.type === "session_created" || event.type === "session_destroyed" || event.type === "session_moved") return true
+  if (event.type === "session_created" || event.type === "session_destroyed" || event.type === "session_moved")
+    return true
   const nested = event.payload?.event
   if (!nested?.type) return false
   if (layoutEvents.has(nested.type)) return true
@@ -68,8 +74,12 @@ export function watchEvents(cli: RexCli, signal?: AbortSignal) {
   if (signal?.aborted) close()
 
   return {
-    get revision() { return revision },
-    get error() { return error },
+    get revision() {
+      return revision
+    },
+    get error() {
+      return error
+    },
     async wait(current: number, refreshIntervalMs: number) {
       if (current !== revision || signal?.aborted) return
       await new Promise<void>(resolve => {

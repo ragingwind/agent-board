@@ -12,27 +12,36 @@ import { createLayoutKeyDecoder } from "../apps/tui/dist/terminal-keys.js"
 function snapshot(alpha, beta) {
   const program = (state, title) => ({ id: "", state, title, app: "codex", updatedAt: "2026-12-07T00:00:00Z" })
   return {
-    sessions: [{
-      id: "session:work",
-      label: "Project",
-      host: "This Mac",
-      windows: [{
-        id: "window:app",
-        label: "Agent",
-        panes: [
-          { id: "block:alpha", label: "first", programs: [program(alpha, "first")] },
-          { id: "block:beta", label: "second", programs: [program(beta, "second")] },
+    sessions: [
+      {
+        id: "session:work",
+        label: "Project",
+        host: "This Mac",
+        windows: [
+          {
+            id: "window:app",
+            label: "Agent",
+            panes: [
+              { id: "block:alpha", label: "first", programs: [program(alpha, "first")] },
+              { id: "block:beta", label: "second", programs: [program(beta, "second")] },
+            ],
+          },
         ],
-      }],
-    }],
+      },
+    ],
   }
 }
 
 test("an unfocused update stays colored until the row is selected, without moving focus or opening a tab", async () => {
   const opened = []
   const dashboard = createDashboard({
-    async open(target) { opened.push(target) },
-    redraw: () => { app.frame.redraw(); app.settle() },
+    async open(target) {
+      opened.push(target)
+    },
+    redraw: () => {
+      app.frame.redraw()
+      app.settle()
+    },
     quit() {},
   })
   const app = createTestApp({ view: dashboard.view, keys: dashboard.keys, columns: 200, rows: 12 })
@@ -56,7 +65,9 @@ test("an unfocused update stays colored until the row is selected, without movin
   assert.match(output[4], /› ○ working\s+first/)
   assert.deepEqual(opened, [])
   app.press("enter")
-  assert.deepEqual(opened, [{ server: undefined, sessionId: "session:work", windowId: "window:app", blockId: "block:alpha" }])
+  assert.deepEqual(opened, [
+    { server: undefined, sessionId: "session:work", windowId: "window:app", blockId: "block:alpha" },
+  ])
   await new Promise(resolve => setImmediate(resolve))
 
   app.press("up")
@@ -82,14 +93,23 @@ test("an unfocused update stays colored until the row is selected, without movin
 test("shows empty, disconnected and open-failure states", async () => {
   let deny
   const dashboard = createDashboard({
-    open: () => new Promise((_, reject) => { deny = reject }),
-    redraw: () => { app.frame.redraw(); app.settle() },
+    open: () =>
+      new Promise((_, reject) => {
+        deny = reject
+      }),
+    redraw: () => {
+      app.frame.redraw()
+      app.settle()
+    },
     quit() {},
   })
   const app = createTestApp({ view: dashboard.view, keys: dashboard.keys, columns: 120, rows: 12 })
   dashboard.update({ state: "live", snapshot: { sessions: [] }, changes: [] })
   app.settle()
-  assert.match(app.screen()[0], /^\[all\(a\) 0\]  idle\(i\) 0  working\(w\) 0  blocked\(b\) 0  done\(d\) 0  error\(e\) 0\s+0 tasks$/)
+  assert.match(
+    app.screen()[0],
+    /^\[all\(a\) 0\] {2}idle\(i\) 0 {2}working\(w\) 0 {2}blocked\(b\) 0 {2}done\(d\) 0 {2}error\(e\) 0\s+0 tasks$/,
+  )
   assert.match(app.screen().at(-1), /^Search \/ /)
   assert.match(app.screen().join("\n"), /No tasks reported/)
   app.press("right")
@@ -114,8 +134,13 @@ test("shows empty, disconnected and open-failure states", async () => {
 test("Enter opens the newly selected tab when the terminal batches it with Down", () => {
   const opened = []
   const dashboard = createDashboard({
-    async open(target) { opened.push(target) },
-    redraw: () => { app.frame.redraw(); app.settle() },
+    async open(target) {
+      opened.push(target)
+    },
+    redraw: () => {
+      app.frame.redraw()
+      app.settle()
+    },
     quit() {},
   })
   const app = createTestApp({ view: dashboard.view, keys: dashboard.keys, columns: 75, rows: 12 })
@@ -123,14 +148,21 @@ test("Enter opens the newly selected tab when the terminal batches it with Down"
   app.input("\x1b[200~\x1b[B\r\x1b[201~")
   assert.deepEqual(opened, [])
   app.input("\x1b[B\r")
-  assert.deepEqual(opened, [{ server: undefined, sessionId: "session:work", windowId: "window:app", blockId: "block:beta" }])
+  assert.deepEqual(opened, [
+    { server: undefined, sessionId: "session:work", windowId: "window:app", blockId: "block:beta" },
+  ])
 })
 
 test("remote panes show their host and pass it to tab navigation even if another host is offline", () => {
   const opened = []
   const dashboard = createDashboard({
-    async open(target) { opened.push(target) },
-    redraw: () => { app.frame.redraw(); app.settle() },
+    async open(target) {
+      opened.push(target)
+    },
+    redraw: () => {
+      app.frame.redraw()
+      app.settle()
+    },
     quit() {},
   })
   const app = createTestApp({ view: dashboard.view, keys: dashboard.keys, columns: 215, rows: 12 })
@@ -149,7 +181,9 @@ test("remote panes show their host and pass it to tab navigation even if another
   assert.match(screen, /codex\s+Build host$/m)
   assert.match(screen, /Offline host reconnecting/)
   app.press("enter")
-  assert.deepEqual(opened, [{ server: "builder", sessionId: "session:work", windowId: "window:app", blockId: "block:alpha" }])
+  assert.deepEqual(opened, [
+    { server: "builder", sessionId: "session:work", windowId: "window:app", blockId: "block:alpha" },
+  ])
 })
 
 test("centers the Agent heading, icons and fallback text", () => {
@@ -159,23 +193,40 @@ test("centers the Agent heading, icons and fallback text", () => {
   const dashboard = createDashboard({
     config: {
       ...defaultConfig,
-      columns: defaultConfig.columns.map(column => column.id === "agent" ? { ...column, width: agentWidth } : column),
+      columns: defaultConfig.columns.map(column => (column.id === "agent" ? { ...column, width: agentWidth } : column)),
       agentIcons: {
         bespoke: fileURLToPath(new URL("../apps/tui/assets/agents/chatgpt.png", import.meta.url)),
         "broken-icon": fileURLToPath(new URL("../apps/tui/assets/agents/", import.meta.url)),
       },
     },
     async open() {},
-    redraw: () => { app.frame.redraw(); app.settle() },
+    redraw: () => {
+      app.frame.redraw()
+      app.settle()
+    },
     quit() {},
   })
   const app = createTestApp({ view: dashboard.view, keys: dashboard.keys, columns, rows: 21, graphics: true })
   const data = snapshot("working", "idle")
   const pane = data.sessions[0].windows[0].panes[1]
-  const matched = ["CHATGPT", "codex", "openai-codex", "claude-code", "gemini", "fx", "grok", "antigravity", "gemini-cli", "bespoke"]
+  const matched = [
+    "CHATGPT",
+    "codex",
+    "openai-codex",
+    "claude-code",
+    "gemini",
+    "fx",
+    "grok",
+    "antigravity",
+    "gemini-cli",
+    "bespoke",
+  ]
   const unmatched = ["cursor", "unmapped-agent", undefined]
   pane.programs = [...matched, ...unmatched, "broken-icon"].map((app, index) => ({
-    ...pane.programs[0], id: String(index), title: `Row ${index}`, app,
+    ...pane.programs[0],
+    id: String(index),
+    title: `Row ${index}`,
+    app,
   }))
   dashboard.update({ state: "live", snapshot: data, changes: [] })
   const screen = app.screen()
@@ -187,17 +238,22 @@ test("centers the Agent heading, icons and fallback text", () => {
     assert.equal(row?.indexOf(marker), agentStart + 5, `Row ${index}`)
   }
   assert.equal(screen.find(line => line.includes("Row 13 "))?.indexOf("broke…"), agentStart + 3)
-  assert.equal(app.graphics().match(/\x1b_Ga=t,f=32,/g)?.length, 7)
+  assert.equal(app.graphics().split("\x1b_Ga=t,f=32,").length - 1, 7)
   app.press("down")
-  assert.doesNotMatch(app.graphics(), /\x1b_Ga=t/)
+  assert.ok(!app.graphics().includes("\x1b_Ga=t"))
 })
 
 test("opens the selected task's More pane on the right and closes it with m or Escape", () => {
   let quits = 0
   const dashboard = createDashboard({
     async open() {},
-    redraw: () => { app.frame.redraw(); app.settle() },
-    quit() { quits++ },
+    redraw: () => {
+      app.frame.redraw()
+      app.settle()
+    },
+    quit() {
+      quits++
+    },
   })
   const app = createTestApp({ view: dashboard.view, keys: dashboard.keys, columns: 110, rows: 15 })
   const data = snapshot("working", "idle")
@@ -240,9 +296,16 @@ test("q opens a quit dialog with Quit selected and requires explicit confirmatio
   let quits = 0
   const opened = []
   const dashboard = createDashboard({
-    async open(target) { opened.push(target) },
-    redraw: () => { app.frame.redraw(); app.settle() },
-    quit() { quits++ },
+    async open(target) {
+      opened.push(target)
+    },
+    redraw: () => {
+      app.frame.redraw()
+      app.settle()
+    },
+    quit() {
+      quits++
+    },
   })
   const app = createTestApp({ view: dashboard.view, keys: dashboard.keys })
   dashboard.update({ state: "live", snapshot: snapshot("working", "idle"), changes: [] })
@@ -282,7 +345,10 @@ test("q opens a quit dialog with Quit selected and requires explicit confirmatio
 test("Vim keys move through rows and filters and type normally during search", () => {
   const dashboard = createDashboard({
     async open() {},
-    redraw: () => { app.frame.redraw(); app.settle() },
+    redraw: () => {
+      app.frame.redraw()
+      app.settle()
+    },
     quit() {},
   })
   const app = createTestApp({ view: dashboard.view, keys: dashboard.keys, columns: 120, rows: 15 })
@@ -306,8 +372,13 @@ test("accepts Korean jamo for More and quit without binding function keys", () =
   let quits = 0
   const dashboard = createDashboard({
     async open() {},
-    redraw: () => { app.frame.redraw(); app.settle() },
-    quit() { quits++ },
+    redraw: () => {
+      app.frame.redraw()
+      app.settle()
+    },
+    quit() {
+      quits++
+    },
   })
   const app = createTestApp({ view: dashboard.view, keys: dashboard.keys })
   dashboard.update({ state: "live", snapshot: snapshot("working", "idle"), changes: [] })
@@ -337,7 +408,10 @@ test("accepts Korean jamo for More and quit without binding function keys", () =
 test("animates the working icon in the table and details, and stops when no working task is visible", () => {
   const dashboard = createDashboard({
     async open() {},
-    redraw: () => { app.frame.redraw(); app.settle() },
+    redraw: () => {
+      app.frame.redraw()
+      app.settle()
+    },
     quit() {},
   })
   const app = createTestApp({ view: dashboard.view, keys: dashboard.keys, columns: 110, rows: 15 })
@@ -358,15 +432,26 @@ test("animates the working icon in the table and details, and stops when no work
 test("shows reported tasks and hides plain shell panes", () => {
   const dashboard = createDashboard({
     async open() {},
-    redraw: () => { app.frame.redraw(); app.settle() },
+    redraw: () => {
+      app.frame.redraw()
+      app.settle()
+    },
     quit() {},
   })
   const app = createTestApp({ view: dashboard.view, keys: dashboard.keys, columns: 80, rows: 12 })
   const data = snapshot("working", "idle")
   data.sessions[0].windows[0].panes[1].programs = []
-  const shell = { id: "session:shells", label: "Shells", windows: [{
-    id: "window:shell", label: "Plain tab", panes: [{ id: "block:shell", label: "shell", programs: [] }],
-  }] }
+  const shell = {
+    id: "session:shells",
+    label: "Shells",
+    windows: [
+      {
+        id: "window:shell",
+        label: "Plain tab",
+        panes: [{ id: "block:shell", label: "shell", programs: [] }],
+      },
+    ],
+  }
   data.sessions.push(shell)
   dashboard.update({ state: "live", snapshot: data, changes: [] })
   const screen = app.screen().join("\n")
@@ -381,8 +466,13 @@ test("shows reported tasks and hides plain shell panes", () => {
 test("keeps every column in view and truncates long task names without moving any column", async () => {
   const opened = []
   const dashboard = createDashboard({
-    async open(target) { opened.push(target) },
-    redraw: () => { app.frame.redraw(); app.settle() },
+    async open(target) {
+      opened.push(target)
+    },
+    redraw: () => {
+      app.frame.redraw()
+      app.settle()
+    },
     quit() {},
   })
   const app = createTestApp({ view: dashboard.view, keys: dashboard.keys, columns: 240, rows: 16 })
@@ -393,10 +483,17 @@ test("keeps every column in view and truncates long task names without moving an
   root.title = "Root plan"
   root.app = "claude-code"
   root.message = "Root message"
-  window.panes[0].programs.push({ ...root, id: "verify", title: "Verify build", state: "idle", app: "codex", message: "Child message" })
+  window.panes[0].programs.push({
+    ...root,
+    id: "verify",
+    title: "Verify build",
+    state: "idle",
+    app: "codex",
+    message: "Child message",
+  })
   dashboard.update({ state: "live", snapshot: data, changes: [] })
   let screen = app.screen()
-  assert.match(screen[2], /^  Status {6}Task\s+Message\s+Agent\s+Host$/)
+  assert.match(screen[2], /^ {2}Status {6}Task\s+Message\s+Agent\s+Host$/)
   const taskColumn = screen[2].indexOf("Task")
   const messageColumn = screen[2].indexOf("Message")
   const agentColumn = screen[2].indexOf("Agent")
@@ -425,14 +522,17 @@ test("keeps every column in view and truncates long task names without moving an
   blocked.sessions[0].windows[0].panes[0].programs[1].progress = 0
   blocked.sessions[0].windows[0].panes[0].owner = "client:owner"
   dashboard.update({
-    state: "live", snapshot: blocked,
+    state: "live",
+    snapshot: blocked,
     changes: [{ blockId: "block:alpha", statusChanged: true, ownerChanged: false }],
   })
   screen = app.screen()
   assert.match(screen[3], /› ◕ blocked\s+東京 .*…\s+Verify build · Child message · permission · 0%\s+codex\s+This Mac$/)
   assert.match(screen[4], /^\s+○ working\s+東京/)
   app.press("enter")
-  assert.deepEqual(opened, [{ server: undefined, sessionId: "session:work", windowId: "window:app", blockId: "block:alpha" }])
+  assert.deepEqual(opened, [
+    { server: undefined, sessionId: "session:work", windowId: "window:app", blockId: "block:alpha" },
+  ])
   await new Promise(resolve => setImmediate(resolve))
 
   assert.match(app.screen()[0], /^\[all\(a\) 2\].*working\(w\) 1.*blocked\(b\) 1.*2 tasks$/)
@@ -450,7 +550,10 @@ test("keeps every column in view and truncates long task names without moving an
 test("keeps the cached remote task marked until its server returns an empty snapshot", () => {
   const dashboard = createDashboard({
     async open() {},
-    redraw: () => { app.frame.redraw(); app.settle() },
+    redraw: () => {
+      app.frame.redraw()
+      app.settle()
+    },
     quit() {},
   })
   const app = createTestApp({ view: dashboard.view, keys: dashboard.keys, columns: 125, rows: 16 })
@@ -482,7 +585,10 @@ test("keeps the cached remote task marked until its server returns an empty snap
 test("shows recent replies and preserves the last message across empty updates", () => {
   const dashboard = createDashboard({
     async open() {},
-    redraw: () => { app.frame.redraw(); app.settle() },
+    redraw: () => {
+      app.frame.redraw()
+      app.settle()
+    },
     quit() {},
   })
   const app = createTestApp({ view: dashboard.view, keys: dashboard.keys, columns: 120, rows: 15 })
@@ -524,7 +630,10 @@ test("shows recent replies and preserves the last message across empty updates",
 test("uses verbatim Rex states and matching counts in filters and rows, including new states", () => {
   const dashboard = createDashboard({
     async open() {},
-    redraw: () => { app.frame.redraw(); app.settle() },
+    redraw: () => {
+      app.frame.redraw()
+      app.settle()
+    },
     quit() {},
   })
   const app = createTestApp({ view: dashboard.view, keys: dashboard.keys, columns: 130, rows: 14 })
@@ -539,15 +648,24 @@ test("uses verbatim Rex states and matching counts in filters and rows, includin
     { ...root, id: "future", state: "waiting-review", title: "Future task" },
   )
   dashboard.update({ state: "live", snapshot: data, changes: [] })
-  assert.match(app.screen()[0], /^\[all\(a\) 7\].*idle\(i\) 1.*working\(w\) 2.*blocked\(b\) 1.*done\(d\) 1.*error\(e\) 1.*waiting-review 1.*7 tasks$/)
+  assert.match(
+    app.screen()[0],
+    /^\[all\(a\) 7\].*idle\(i\) 1.*working\(w\) 2.*blocked\(b\) 1.*done\(d\) 1.*error\(e\) 1.*waiting-review 1.*7 tasks$/,
+  )
   for (const [label, shortcut, titles] of [
-    ["idle", "i", ["first"]], ["working", "w", ["Work A", "Work B"]], ["blocked", "b", ["second"]],
-    ["done", "d", ["Completed task"]], ["error", "e", ["Failed task"]], ["waiting-review", "tab", ["Future task"]],
+    ["idle", "i", ["first"]],
+    ["working", "w", ["Work A", "Work B"]],
+    ["blocked", "b", ["second"]],
+    ["done", "d", ["Completed task"]],
+    ["error", "e", ["Failed task"]],
+    ["waiting-review", "tab", ["Future task"]],
   ]) {
     app.press(shortcut)
     const tabLabel = shortcut === "tab" ? label : `${label}(${shortcut})`
     assert.ok(app.screen()[0].includes(`[${tabLabel} ${titles.length}]`))
-    titles.forEach((title, index) => assert.match(app.screen()[3 + index], new RegExp(`${label}\\s+(?:first\\s+)?${title}\\s`)))
+    titles.forEach((title, index) => {
+      assert.match(app.screen()[3 + index], new RegExp(`${label}\\s+(?:first\\s+)?${title}\\s`))
+    })
     assert.equal(app.screen()[3 + titles.length], "")
   }
   app.resize(46, 14)
@@ -561,8 +679,13 @@ test("fuzzy search edits the bottom prompt and combines with status shortcuts", 
   let quits = 0
   const dashboard = createDashboard({
     async open() {},
-    redraw: () => { app.frame.redraw(); app.settle() },
-    quit() { quits++ },
+    redraw: () => {
+      app.frame.redraw()
+      app.settle()
+    },
+    quit() {
+      quits++
+    },
   })
   const app = createTestApp({ view: dashboard.view, keys: dashboard.keys, columns: 120, rows: 15 })
   const data = snapshot("working", "done")
@@ -606,15 +729,22 @@ test("fuzzy search edits the bottom prompt and combines with status shortcuts", 
 test("uses base-layout status keys while preserving typed characters during search", () => {
   const dashboard = createDashboard({
     async open() {},
-    redraw: () => { app.frame.redraw(); app.settle() },
+    redraw: () => {
+      app.frame.redraw()
+      app.settle()
+    },
     quit() {},
   })
   const app = createTestApp({ view: dashboard.view, keys: dashboard.keys, columns: 120, rows: 15 })
   dashboard.update({ state: "live", snapshot: snapshot("working", "idle"), changes: [] })
   const decode = createLayoutKeyDecoder()
   for (const [key, status, unicode] of [
-    ["i", "idle", "ш"], ["w", "working", "ς"], ["b", "blocked", "ㅠ"],
-    ["d", "done", "в"], ["e", "error", "ק"], ["a", "all", "ф"],
+    ["i", "idle", "ш"],
+    ["w", "working", "ς"],
+    ["b", "blocked", "ㅠ"],
+    ["d", "done", "в"],
+    ["e", "error", "ק"],
+    ["a", "all", "ф"],
   ]) {
     const event = `\x1b[${unicode.codePointAt(0)}::${key.charCodeAt(0)};1;${unicode.codePointAt(0)}u`
     app.input(decode(Buffer.from(event.slice(0, 8))))
@@ -632,7 +762,10 @@ test("uses base-layout status keys while preserving typed characters during sear
 test("pinned tasks stay above the filtered and scrolling rows until unpinned", () => {
   const dashboard = createDashboard({
     async open() {},
-    redraw: () => { app.frame.redraw(); app.settle() },
+    redraw: () => {
+      app.frame.redraw()
+      app.settle()
+    },
     quit() {},
   })
   const app = createTestApp({ view: dashboard.view, keys: dashboard.keys, columns: 120, rows: 9 })
@@ -672,30 +805,46 @@ test("loads user settings and applies margins, spacing, style, case and status i
   assert.deepEqual(loadConfig(env), defaultConfig)
   mkdirSync(target)
   const path = join(target, "config.json")
-  writeFileSync(path, JSON.stringify({
-    marginX: 2, marginY: 1, rowGap: 1, columnGap: 5, labelCase: "upper", showIcons: true,
-    headingStyle: "underline", rowStyle: "italic", refreshIntervalMs: 240,
-    selectedStyle: { font: "bold-italic", foreground: "#ff0000", background: 4 },
-    columns: [{ id: "task", width: 8 }, { id: "message", hidden: true }, { id: "status" }],
-    agentIcons: { codex: "icons/codex.png" },
-    statusIcons: { working: "⚙️" },
-  }))
+  writeFileSync(
+    path,
+    JSON.stringify({
+      marginX: 2,
+      marginY: 1,
+      rowGap: 1,
+      columnGap: 5,
+      labelCase: "upper",
+      showIcons: true,
+      headingStyle: "underline",
+      rowStyle: "italic",
+      refreshIntervalMs: 240,
+      selectedStyle: { font: "bold-italic", foreground: "#ff0000", background: 4 },
+      columns: [{ id: "task", width: 8 }, { id: "message", hidden: true }, { id: "status" }],
+      agentIcons: { codex: "icons/codex.png" },
+      statusIcons: { working: "⚙️" },
+    }),
+  )
   const config = loadConfig(env)
   assert.equal(config.refreshIntervalMs, 240)
   assert.equal(config.agentIcons.codex, join(target, "icons/codex.png"))
   const dashboard = createDashboard({
     config,
     async open() {},
-    redraw: () => { app.frame.redraw(); app.settle() },
+    redraw: () => {
+      app.frame.redraw()
+      app.settle()
+    },
     quit() {},
   })
   const app = createTestApp({ view: dashboard.view, keys: dashboard.keys, columns: 130, rows: 15 })
   dashboard.update({ state: "live", snapshot: snapshot("working", "idle"), changes: [] })
   const screen = app.screen()
   assert.equal(screen[0], "")
-  assert.match(screen[1], /^  \[ALL\(a\) 2\].*IDLE\(i\) 1.*WORKING\(w\) 1.*BLOCKED\(b\) 0.*DONE\(d\) 0.*ERROR\(e\) 0\s+2 tasks$/)
-  assert.match(screen[3], /^    TASK {9}STATUS\s+AGENT\s+HOST$/)
-  assert.match(screen[4], /^  › first {8}⚙️ WORKING\s+codex\s+This Mac$/)
+  assert.match(
+    screen[1],
+    /^ {2}\[ALL\(a\) 2\].*IDLE\(i\) 1.*WORKING\(w\) 1.*BLOCKED\(b\) 0.*DONE\(d\) 0.*ERROR\(e\) 0\s+2 tasks$/,
+  )
+  assert.match(screen[3], /^ {4}TASK {9}STATUS\s+AGENT\s+HOST$/)
+  assert.match(screen[4], /^ {2}› first {8}⚙️ WORKING\s+codex\s+This Mac$/)
   assert.equal(screen[5], "")
   assert.match(screen[6], /second\s+◌ IDLE\s+codex\s+This Mac/)
   assert.equal(app.frame.animating, false)
@@ -718,8 +867,8 @@ test("rejects invalid settings and keeps omitted settings at defaults", t => {
   mkdirSync(target)
   const path = join(target, "config.json")
   for (const [input, message] of [
-    ['{', /config\.json:/],
-    ['[]', /JSON object/],
+    ["{", /config\.json:/],
+    ["[]", /JSON object/],
     ['{"rowGap":-1}', /rowGap must be an integer/],
     ['{"refreshIntervalMs":0}', /refreshIntervalMs must be an integer/],
     ['{"refreshIntervalMs":2147483648}', /refreshIntervalMs must be an integer/],

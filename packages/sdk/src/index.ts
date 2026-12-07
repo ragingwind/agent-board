@@ -8,13 +8,23 @@ import type { BoardSnapshot, BoardUpdate, Pane, PaneChange, RexBoardOptions, Rex
 export { projectTasks, type Task, type TaskState } from "./tasks.js"
 
 export type {
-  BoardSnapshot, BoardUpdate, HostConnection, Pane, PaneChange, ProgramStatus,
-  RexBoardOptions, RexHost, RexTarget, Session, Window,
+  BoardSnapshot,
+  BoardUpdate,
+  HostConnection,
+  Pane,
+  PaneChange,
+  ProgramStatus,
+  RexBoardOptions,
+  RexHost,
+  RexTarget,
+  Session,
+  Window,
 } from "./types.js"
 
 function listPanes(snapshot: BoardSnapshot) {
-  return snapshot.sessions.flatMap(session => session.windows.flatMap(window =>
-    window.panes.map(pane => ({ server: session.server, pane }))))
+  return snapshot.sessions.flatMap(session =>
+    session.windows.flatMap(window => window.panes.map(pane => ({ server: session.server, pane }))),
+  )
 }
 
 function paneKey(server: string | undefined, blockId: string): string {
@@ -32,12 +42,14 @@ function changesSince(before: BoardSnapshot, after: BoardSnapshot): PaneChange[]
     const statusChanged = describeStatus(old) !== describeStatus(pane)
     const ownerChanged = old?.owner !== pane.owner
     if (!statusChanged && !ownerChanged) return []
-    return [{
-      ...(server === undefined ? {} : { server }),
-      blockId: pane.id,
-      statusChanged,
-      ownerChanged,
-    }]
+    return [
+      {
+        ...(server === undefined ? {} : { server }),
+        blockId: pane.id,
+        statusChanged,
+        ownerChanged,
+      },
+    ]
   })
 }
 
@@ -45,7 +57,12 @@ async function readSnapshot(source: Source, script: string, signal?: AbortSignal
   return normalizeSnapshot(await source.cli.json(["do", "-e", script, "--json"], signal), source.label)
 }
 
-async function* watchSource(source: Source, script: string, refreshIntervalMs: number, signal?: AbortSignal): AsyncGenerator<BoardUpdate> {
+async function* watchSource(
+  source: Source,
+  script: string,
+  refreshIntervalMs: number,
+  signal?: AbortSignal,
+): AsyncGenerator<BoardUpdate> {
   let snapshot: BoardSnapshot | undefined
   let retry = 300
   while (!signal?.aborted) {
@@ -118,7 +135,11 @@ export class RexBoard {
     this.client = (options.client ?? cli.env.REX_CLIENT) || undefined
     this.refreshIntervalMs = options.refreshIntervalMs ?? 10_000
     this.script = snapshotScript(options.includeConversation ?? false)
-    if (!Number.isSafeInteger(this.refreshIntervalMs) || this.refreshIntervalMs < 1 || this.refreshIntervalMs > 2_147_483_647) {
+    if (
+      !Number.isSafeInteger(this.refreshIntervalMs) ||
+      this.refreshIntervalMs < 1 ||
+      this.refreshIntervalMs > 2_147_483_647
+    ) {
       throw new RangeError("refreshIntervalMs must be an integer from 1 to 2147483647")
     }
   }
@@ -126,14 +147,16 @@ export class RexBoard {
   async snapshot(signal?: AbortSignal): Promise<BoardSnapshot> {
     if (!this.options.hosts) return readSnapshot(this.primary, this.script, signal)
     const { sources, warning } = await discoverSources(this.options, this.primary, signal)
-    const updates = await Promise.all(sources.map(async (source): Promise<[Source, BoardUpdate]> => {
-      try {
-        return [source, { state: "live", snapshot: await readSnapshot(source, this.script, signal), changes: [] }]
-      } catch (error) {
-        if (signal?.aborted) throw error
-        return [source, { state: "reconnecting", error: (error as Error).message }]
-      }
-    }))
+    const updates = await Promise.all(
+      sources.map(async (source): Promise<[Source, BoardUpdate]> => {
+        try {
+          return [source, { state: "live", snapshot: await readSnapshot(source, this.script, signal), changes: [] }]
+        } catch (error) {
+          if (signal?.aborted) throw error
+          return [source, { state: "reconnecting", error: (error as Error).message }]
+        }
+      }),
+    )
     return mergeSnapshots(sources, new Map(updates), warning)
   }
 
@@ -146,7 +169,7 @@ export class RexBoard {
     const controller = new AbortController()
     const runSignal = signal ? AbortSignal.any([signal, controller.signal]) : controller.signal
     if (runSignal.aborted) return
-    let discovery
+    let discovery: Awaited<ReturnType<typeof discoverSources>>
     try {
       discovery = await discoverSources(this.options, this.primary, runSignal)
     } catch (error) {
@@ -172,7 +195,10 @@ export class RexBoard {
 
     try {
       while (!runSignal.aborted) {
-        if (!dirty) await new Promise<void>(resolve => { wake = resolve })
+        if (!dirty)
+          await new Promise<void>(resolve => {
+            wake = resolve
+          })
         wake = undefined
         if (runSignal.aborted) break
         dirty = false
@@ -205,16 +231,23 @@ export class RexBoard {
     const cli = remote ? hostCli(this.options, origin, remote) : origin
     const currentBlock = remote ? undefined : origin.env.REX_BLOCK
     const current = currentBlock
-      ? await cli.json(["session", "inspect", currentBlock, "--json"], signal) as SessionInspection
+      ? ((await cli.json(["session", "inspect", currentBlock, "--json"], signal)) as SessionInspection)
       : undefined
     const originApps = appClients(current?.clients ?? [])
-    const originPane = current?.windows?.flatMap(tab => (tab.layers ?? []).flatMap(layer =>
-      (layer.blocks ?? []).map(block => ({ ...block, windowId: tab.window_id }))))
+    const originPane = current?.windows
+      ?.flatMap(tab =>
+        (tab.layers ?? []).flatMap(layer => (layer.blocks ?? []).map(block => ({ ...block, windowId: tab.window_id }))),
+      )
       .find(block => block.block_id === currentBlock)
 
-    if (current?.session_id === sessionId &&
-        (originPane?.windowId === windowId || (!this.client && originApps.length === 0))) {
-      await cli.json(["api", "call", "-s", sessionId, "session.focus_block", JSON.stringify({ block_id: blockId })], signal)
+    if (
+      current?.session_id === sessionId &&
+      (originPane?.windowId === windowId || (!this.client && originApps.length === 0))
+    ) {
+      await cli.json(
+        ["api", "call", "-s", sessionId, "session.focus_block", JSON.stringify({ block_id: blockId })],
+        signal,
+      )
       return
     }
 
@@ -222,7 +255,7 @@ export class RexBoard {
     if (!client) {
       let apps = originApps
       if (apps.length === 0) {
-        const { clients } = await cli.json(["client", "ls", "--json"], signal) as { clients: RexClient[] }
+        const { clients } = (await cli.json(["client", "ls", "--json"], signal)) as { clients: RexClient[] }
         apps = appClients(clients)
       }
       if (apps.length !== 1) {
@@ -231,6 +264,9 @@ export class RexBoard {
       }
       client = apps[0].client_id
     }
-    await cli.run(["-C", client, "do", "session.select", `session_id=${sessionId}`, `window_id=${windowId}`, "--json"], signal)
+    await cli.run(
+      ["-C", client, "do", "session.select", `session_id=${sessionId}`, `window_id=${windowId}`, "--json"],
+      signal,
+    )
   }
 }

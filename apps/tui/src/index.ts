@@ -1,7 +1,7 @@
 import { RexBoard } from "@rex-board/sdk"
 import { colorDepthOf, runApp } from "tui"
 import { acceptsGraphicsQuery, graphicsQuery } from "./agent-icons.js"
-import { loadConfig } from "./config.js"
+import { type DashboardConfig, loadConfig } from "./config.js"
 import { createDashboard } from "./dashboard.js"
 import { layoutKeyInput, layoutKeyOutput } from "./terminal-keys.js"
 
@@ -11,7 +11,7 @@ async function main() {
     process.exitCode = 1
     return
   }
-  let config
+  let config: Readonly<DashboardConfig>
   try {
     config = loadConfig()
   } catch (error) {
@@ -34,8 +34,11 @@ async function main() {
     redraw: () => app.redraw(),
     quit: onSignal,
   })
-  const probeGraphics = config.showIcons && config.columns.some(column => column.id === "agent" && !column.hidden) &&
-    colorDepthOf(process.env) === "truecolor" && process.env.TERM?.toLowerCase() !== "dumb"
+  const probeGraphics =
+    config.showIcons &&
+    config.columns.some(column => column.id === "agent" && !column.hidden) &&
+    colorDepthOf(process.env) === "truecolor" &&
+    process.env.TERM?.toLowerCase() !== "dumb"
   const app = runApp({
     view: dashboard.view,
     keys(key, frame) {

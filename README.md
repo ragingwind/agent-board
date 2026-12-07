@@ -100,8 +100,11 @@ printf '%s\n' "$destination"
 ## 검증
 
 ```sh
+npm run check
 npm test
 npm run test:rex
 ```
+
+`npm run check`는 Biome으로 lint와 포맷을 검사하고 TypeScript를 빌드합니다. `npm run lint`로 lint만 검사하거나 `npm run format`으로 포맷을 적용할 수 있습니다. `npm run format:check`는 파일을 수정하지 않고 포맷을 검사합니다.
 
 `npm test`는 SDK, TUI, 패키지 설치를 검사합니다. Rex 통합 테스트는 임시 소켓과 상태 디렉터리에 별도 서버를 시작합니다.

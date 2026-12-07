@@ -13,20 +13,26 @@ export const paneTarget = {
 
 export function fixtureSnapshot(state, owner) {
   return {
-    sessions: [{
-      id: paneTarget.sessionId,
-      label: "Build project",
-      windows: [{
-        id: paneTarget.windowId,
-        label: "Build tab",
-        panes: [{
-          id: paneTarget.blockId,
-          label: "First pane",
-          owner,
-          programs: state ? [{ id: "", state, app: "codex", updatedAt: "2026-12-07T00:00:00Z" }] : [],
-        }],
-      }],
-    }],
+    sessions: [
+      {
+        id: paneTarget.sessionId,
+        label: "Build project",
+        windows: [
+          {
+            id: paneTarget.windowId,
+            label: "Build tab",
+            panes: [
+              {
+                id: paneTarget.blockId,
+                label: "First pane",
+                owner,
+                programs: state ? [{ id: "", state, app: "codex", updatedAt: "2026-12-07T00:00:00Z" }] : [],
+              },
+            ],
+          },
+        ],
+      },
+    ],
   }
 }
 
@@ -60,14 +66,27 @@ export function fixture(t) {
       REX_CLIENT: "",
     },
     write,
-    stopBeforeCleanup(callback) { stop = callback },
-    touch(name) { writeFileSync(file(name), "") },
-    remove(name) { rmSync(file(name), { force: true }) },
+    stopBeforeCleanup(callback) {
+      stop = callback
+    },
+    touch(name) {
+      writeFileSync(file(name), "")
+    },
+    remove(name) {
+      rmSync(file(name), { force: true })
+    },
     event(event, server) {
-      appendFileSync(file(server ? server + ".events" : "events"), (typeof event === "string" ? event : JSON.stringify(event)) + "\n")
+      appendFileSync(
+        file(server ? server + ".events" : "events"),
+        (typeof event === "string" ? event : JSON.stringify(event)) + "\n",
+      )
     },
     calls() {
-      return readFileSync(file("calls"), "utf8").trim().split("\n").filter(Boolean).map(line => JSON.parse(line))
+      return readFileSync(file("calls"), "utf8")
+        .trim()
+        .split("\n")
+        .filter(Boolean)
+        .map(line => JSON.parse(line))
     },
   }
 }

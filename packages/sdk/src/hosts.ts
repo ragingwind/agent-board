@@ -30,12 +30,15 @@ export async function discoverSources(options: RexBoardOptions, primary: Source,
     let configured = options.hosts
     let warning: string | undefined
     if (configured === "saved") {
-      const reply = await primary.cli.json(["hosts", "--json"], signal) as RexHostsReply
+      const reply = (await primary.cli.json(["hosts", "--json"], signal)) as RexHostsReply
       const saved = reply.hosts ?? []
-      const current = saved.find(({ host }) => host.label === primary.server ||
-        (primary.server !== undefined && host.endpoints.includes(primary.server)))
+      const current = saved.find(
+        ({ host }) =>
+          host.label === primary.server || (primary.server !== undefined && host.endpoints.includes(primary.server)),
+      )
       if (current) sources[0] = { ...primary, label: current.host.label }
-      configured = saved.filter(entry => entry !== current)
+      configured = saved
+        .filter(entry => entry !== current)
         .map(({ host }) => ({ server: host.label, label: host.label }))
       warning = reply.warnings?.join(" · ") || undefined
     }

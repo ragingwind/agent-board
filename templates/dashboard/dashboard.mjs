@@ -11,8 +11,9 @@ const columns = [
 
 function list(snapshot) {
   const ownServer = snapshot.hosts ? process.env.REX_SERVER || undefined : undefined
-  return projectTasks(snapshot).filter(task => task.target.blockId !== process.env.REX_BLOCK ||
-    task.target.server !== ownServer)
+  return projectTasks(snapshot).filter(
+    task => task.target.blockId !== process.env.REX_BLOCK || task.target.server !== ownServer,
+  )
 }
 
 const board = new RexBoard({ hosts: process.argv.includes("--current-server") ? undefined : "saved" })

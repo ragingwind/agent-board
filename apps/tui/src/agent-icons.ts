@@ -2,14 +2,25 @@ import { readFileSync, statSync } from "node:fs"
 import { PNG } from "pngjs"
 import { createImage, type Image, type Key } from "tui"
 
-const bundled = new Map(["chatgpt", "claude", "gemini", "fx", "grok", "antigravity"].map(name => [
-  name, new URL(`../assets/agents/${name}.png`, import.meta.url),
-]))
+const bundled = new Map(
+  ["chatgpt", "claude", "gemini", "fx", "grok", "antigravity"].map(name => [
+    name,
+    new URL(`../assets/agents/${name}.png`, import.meta.url),
+  ]),
+)
 const aliases = new Map([
-  ["claude-code", "claude"], ["claudecode", "claude"], ["openai-codex", "codex"],
-  ["gemini-cli", "gemini"], ["geminicli", "gemini"], ["open-code", "opencode"],
-  ["github-copilot", "copilot"], ["githubcopilot", "copilot"], ["copilot-cli", "copilot"],
-  ["cursor-agent", "cursor"], ["pi-coding-agent", "pi"], ["grokbot", "grok"],
+  ["claude-code", "claude"],
+  ["claudecode", "claude"],
+  ["openai-codex", "codex"],
+  ["gemini-cli", "gemini"],
+  ["geminicli", "gemini"],
+  ["open-code", "opencode"],
+  ["github-copilot", "copilot"],
+  ["githubcopilot", "copilot"],
+  ["copilot-cli", "copilot"],
+  ["cursor-agent", "cursor"],
+  ["pi-coding-agent", "pi"],
+  ["grokbot", "grok"],
 ])
 
 function readIcon(path: string | URL): Image | undefined {
@@ -25,9 +36,9 @@ function readIcon(path: string | URL): Image | undefined {
     if (scale === 1) return createImage(png.data, width, height)
     const pixels = new Uint8Array(width * height * 4)
     for (let y = 0; y < height; y++) {
-      const sourceY = Math.floor((y + 0.5) * png.height / height)
+      const sourceY = Math.floor(((y + 0.5) * png.height) / height)
       for (let x = 0; x < width; x++) {
-        const sourceX = Math.floor((x + 0.5) * png.width / width)
+        const sourceX = Math.floor(((x + 0.5) * png.width) / width)
         const offset = (sourceY * png.width + sourceX) * 4
         pixels.set(png.data.subarray(offset, offset + 4), (y * width + x) * 4)
       }

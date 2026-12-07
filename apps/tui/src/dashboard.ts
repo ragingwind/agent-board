@@ -1,5 +1,21 @@
 import { projectTasks, type BoardUpdate, type RexTarget, type Task, type TaskState } from "@rex-board/sdk"
-import { Input, center, drawBox, drawImage, inset, matchesShortcut, paint, text, truncate, widthOf, wrap, type AppOptions, type Frame, type Key, type StyleInput } from "tui"
+import {
+  Input,
+  center,
+  drawBox,
+  drawImage,
+  inset,
+  matchesShortcut,
+  paint,
+  text,
+  truncate,
+  widthOf,
+  wrap,
+  type AppOptions,
+  type Frame,
+  type Key,
+  type StyleInput,
+} from "tui"
 import { agentIconLookup } from "./agent-icons.js"
 import { defaultConfig, type ColumnId, type DashboardConfig, type FontStyle } from "./config.js"
 
@@ -23,11 +39,20 @@ interface Row {
 const filterOrder = ["idle", "working", "blocked", "done", "error"]
 type Filter = TaskState | undefined
 const filterShortcuts = new Map<Filter, string>([
-  [undefined, "a"], ["idle", "i"], ["working", "w"], ["blocked", "b"], ["done", "d"], ["error", "e"],
+  [undefined, "a"],
+  ["idle", "i"],
+  ["working", "w"],
+  ["blocked", "b"],
+  ["done", "d"],
+  ["error", "e"],
 ])
 
 const columnLabels: Record<ColumnId, string> = {
-  status: "Status", task: "Task", message: "Message", agent: "Agent", location: "Host",
+  status: "Status",
+  task: "Task",
+  message: "Message",
+  agent: "Agent",
+  location: "Host",
 }
 const flexibleColumnWeights: Partial<Record<ColumnId, number>> = { task: 2, message: 3 }
 const maxHostWidth = 20
@@ -36,7 +61,12 @@ const minTaskWidth = 10
 const workingIcons = ["○", "◎", "◉", "●"] as const
 const workingIconStepMs = 250
 const commandKeys = { m: "ᅳ", q: "ᄇ" } as const
-const vimDirections = new Map([["h", "left"], ["j", "down"], ["k", "up"], ["l", "right"]])
+const vimDirections = new Map([
+  ["h", "left"],
+  ["j", "down"],
+  ["k", "up"],
+  ["l", "right"],
+])
 
 function matchesCommandKey(key: Key, letter: keyof typeof commandKeys): boolean {
   if (!key.alone || key.event !== "press") return false
@@ -58,9 +88,10 @@ function withFont(base: StyleInput, style: FontStyle): StyleInput {
 function selectedRowStyle(highlight: StyleInput, style: DashboardConfig["selectedStyle"]): StyleInput {
   if (typeof style === "string") return withFont(highlight, style)
   const { foreground, background } = style
-  const base = foreground !== undefined || background !== undefined
-    ? { ...highlight, inverse: false, fg: foreground ?? highlight.fg, bg: background ?? highlight.bg }
-    : highlight
+  const base =
+    foreground !== undefined || background !== undefined
+      ? { ...highlight, inverse: false, fg: foreground ?? highlight.fg, bg: background ?? highlight.bg }
+      : highlight
   return withFont(base, style.font ?? "bold")
 }
 
@@ -68,7 +99,13 @@ function applyCase(label: string, mode: DashboardConfig["labelCase"]): string {
   if (mode === "upper") return label.toUpperCase()
   return mode === "lower" ? label.toLowerCase() : label
 }
-const priorities = new Map([["blocked", 0], ["error", 1], ["done", 2], ["working", 3], ["idle", 4]])
+const priorities = new Map([
+  ["blocked", 0],
+  ["error", 1],
+  ["done", 2],
+  ["working", 3],
+  ["idle", 4],
+])
 
 function priority(state: TaskState): number {
   return priorities.get(state) ?? priorities.size
@@ -118,13 +155,25 @@ function latestMessage(task: Task, previous: Row | undefined): string | undefine
 function statusChanged(before: Row | undefined, task: Task, lastMessage: string | undefined): boolean {
   const old = before?.task.program
   const current = task.program
-  return !old || old.state !== current.state || old.title !== current.title || old.app !== current.app ||
-    before?.task.rootTitle !== task.rootTitle || before?.lastMessage !== lastMessage ||
-    old.kind !== current.kind || old.progress !== current.progress
+  return (
+    !old ||
+    old.state !== current.state ||
+    old.title !== current.title ||
+    old.app !== current.app ||
+    before?.task.rootTitle !== task.rootTitle ||
+    before?.lastMessage !== lastMessage ||
+    old.kind !== current.kind ||
+    old.progress !== current.progress
+  )
 }
 
 function drawLine(
-  frame: Frame, x: number, y: number, columns: number, value: string, style?: Parameters<typeof text>[4],
+  frame: Frame,
+  x: number,
+  y: number,
+  columns: number,
+  value: string,
+  style?: Parameters<typeof text>[4],
 ): void {
   if (columns > 0 && y >= 0 && y < frame.rect.rows) {
     text(frame, x, y, truncate(plain(value), columns), style)
@@ -155,7 +204,9 @@ function messageText(row: Row, config: Readonly<DashboardConfig>): string {
     row.ownerChanged ? applyCase("Owner changed", config.labelCase) : undefined,
     program.kind,
     program.progress === undefined ? undefined : `${program.progress}%`,
-  ].filter(Boolean).join(" · ")
+  ]
+    .filter(Boolean)
+    .join(" · ")
 }
 
 function cellsFor(row: Row, config: Readonly<DashboardConfig>, frame?: Frame): Record<ColumnId, string> {
@@ -169,7 +220,11 @@ function cellsFor(row: Row, config: Readonly<DashboardConfig>, frame?: Frame): R
   }
 }
 
-function tableLayout(columns: readonly { width?: number; weight: number }[], availableWidth: number, gapPreference: number) {
+function tableLayout(
+  columns: readonly { width?: number; weight: number }[],
+  availableWidth: number,
+  gapPreference: number,
+) {
   const gaps = Math.max(0, columns.length - 1)
   const minCellSpace = 36
   const gap = gaps ? Math.min(gapPreference, Math.max(0, Math.floor((availableWidth - minCellSpace) / gaps))) : 0
@@ -179,9 +234,9 @@ function tableLayout(columns: readonly { width?: number; weight: number }[], ava
   if (minimumTotal > cellSpace) {
     let minimumWidthSoFar = 0
     const widths = minimumWidths.map(width => {
-      const start = Math.round(minimumWidthSoFar * cellSpace / minimumTotal)
+      const start = Math.round((minimumWidthSoFar * cellSpace) / minimumTotal)
       minimumWidthSoFar += width
-      return Math.round(minimumWidthSoFar * cellSpace / minimumTotal) - start
+      return Math.round((minimumWidthSoFar * cellSpace) / minimumTotal) - start
     })
     return { widths, gap }
   }
@@ -190,7 +245,7 @@ function tableLayout(columns: readonly { width?: number; weight: number }[], ava
   const widths = minimumWidths.map((width, index) => {
     const { weight } = columns[index]
     if (weight === 0) return width
-    const extra = Math.round(remainingWidth * weight / remainingWeight)
+    const extra = Math.round((remainingWidth * weight) / remainingWeight)
     remainingWidth -= extra
     remainingWeight -= weight
     return width + extra
@@ -199,15 +254,20 @@ function tableLayout(columns: readonly { width?: number; weight: number }[], ava
 }
 
 function drawDetails(
-  frame: Frame, bounds: { x: number; y: number; columns: number; rows: number }, row: Row | undefined,
+  frame: Frame,
+  bounds: { x: number; y: number; columns: number; rows: number },
+  row: Row | undefined,
   config: Readonly<DashboardConfig>,
 ): void {
   const label = (name: string) => applyCase(name, config.labelCase)
-  const { x, y, columns, rows } = inset(drawBox(frame.cells, bounds, {
-    title: label("More"),
-    style: frame.styles.style(frame.theme.muted),
-    titleStyle: frame.styles.style(withFont(frame.theme.heading, config.headingStyle)),
-  }), [0, 1])
+  const { x, y, columns, rows } = inset(
+    drawBox(frame.cells, bounds, {
+      title: label("More"),
+      style: frame.styles.style(frame.theme.muted),
+      titleStyle: frame.styles.style(withFont(frame.theme.heading, config.headingStyle)),
+    }),
+    [0, 1],
+  )
   if (columns <= 0 || rows <= 0) return
   if (!row) {
     drawLine(frame, x, y, columns, "No task selected", frame.theme.muted)
@@ -239,13 +299,14 @@ function drawDetails(
 function drawQuitDialog(frame: Frame, choice: "cancel" | "quit"): void {
   const bounds = center(frame.rect, 28, 3)
   paint(frame, bounds)
-  const content = bounds.rows >= 3 && bounds.columns >= 18
-    ? drawBox(frame.cells, bounds, {
-      title: "Quit Rex Board?",
-      style: frame.styles.style(frame.theme.border),
-      titleStyle: frame.styles.style(frame.theme.heading),
-    })
-    : bounds
+  const content =
+    bounds.rows >= 3 && bounds.columns >= 18
+      ? drawBox(frame.cells, bounds, {
+          title: "Quit Rex Board?",
+          style: frame.styles.style(frame.theme.border),
+          titleStyle: frame.styles.style(frame.theme.heading),
+        })
+      : bounds
   const choices = choice === "cancel" ? "[Cancel]   Quit " : " Cancel   [Quit]"
   const padding = Math.max(0, Math.floor((content.columns - widthOf(choices)) / 2))
   drawLine(frame, content.x + padding, content.y, content.columns - padding, choices, frame.theme.heading)
@@ -259,7 +320,10 @@ export function createDashboard(options: DashboardOptions) {
   const autoTaskColumn = visibleColumns.findIndex(column => column.id === "task" && column.width === undefined)
   const autoMessageColumn = visibleColumns.findIndex(column => column.id === "message" && column.width === undefined)
   const header = visibleColumns.map(column => applyCase(columnLabels[column.id], config.labelCase))
-  const defaultStatusWidth = Math.max(widthOf(columnLabels.status), ...filterOrder.map(state => widthOf(statusText(state, config))))
+  const defaultStatusWidth = Math.max(
+    widthOf(columnLabels.status),
+    ...filterOrder.map(state => widthOf(statusText(state, config))),
+  )
   let rows: Row[] = []
   let matchingRows: Row[] = []
   const pinnedIds = new Set<string>()
@@ -280,7 +344,9 @@ export function createDashboard(options: DashboardOptions) {
   }
 
   function visibleRows(): Row[] {
-    const matches = matchingRows.filter(row => !pinnedIds.has(row.task.id) && (filter === undefined || row.task.state === filter))
+    const matches = matchingRows.filter(
+      row => !pinnedIds.has(row.task.id) && (filter === undefined || row.task.state === filter),
+    )
     return pinnedIds.size ? [...rows.filter(row => pinnedIds.has(row.task.id)), ...matches] : matches
   }
 
@@ -296,11 +362,18 @@ export function createDashboard(options: DashboardOptions) {
   function applyQuery(value: string): void {
     query = value
     const terms = searchText(value).trim().split(/\s+/).filter(Boolean)
-    matchingRows = terms.length === 0 ? rows : rows.filter(row => {
-      const { task } = row
-      const data = searchText([task.rootTitle ?? task.title, task.state, task.program.app, hostOf(task), messageText(row, config)].join(" "))
-      return terms.every(term => containsSubsequence(data, term))
-    })
+    matchingRows =
+      terms.length === 0
+        ? rows
+        : rows.filter(row => {
+            const { task } = row
+            const data = searchText(
+              [task.rootTitle ?? task.title, task.state, task.program.app, hostOf(task), messageText(row, config)].join(
+                " ",
+              ),
+            )
+            return terms.every(term => containsSubsequence(data, term))
+          })
     counts = new Map()
     for (const { task } of matchingRows) counts.set(task.state, (counts.get(task.state) ?? 0) + 1)
     keepSelection(visibleRows())
@@ -328,13 +401,16 @@ export function createDashboard(options: DashboardOptions) {
     const hosts = update?.snapshot?.hosts
     const count = hosts ? ` · ${hosts.filter(host => host.state === "live").length}/${hosts.length} hosts` : ""
     const taskCount = `${rows.length} task${rows.length === 1 ? "" : "s"}`
-    const connection = update?.state === "live"
-      ? taskCount + count
-      : update?.state === "reconnecting" ? label("Reconnecting") : label("Connecting…")
+    const connection =
+      update?.state === "live"
+        ? taskCount + count
+        : update?.state === "reconnecting"
+          ? label("Reconnecting")
+          : label("Connecting…")
     const tabs = availableFilters().map(option => {
       const name = label(option ?? "all")
       const shortcut = filterShortcuts.get(option)
-      const value = `${name}${shortcut ? `(${shortcut})` : ""} ${option === undefined ? matchingRows.length : counts.get(option) ?? 0}`
+      const value = `${name}${shortcut ? `(${shortcut})` : ""} ${option === undefined ? matchingRows.length : (counts.get(option) ?? 0)}`
       return { active: option === filter, value: option === filter ? `[${value}]` : value }
     })
     const tabSpan = (items: typeof tabs, gap: number) => widthOf(items.map(tab => tab.value).join(" ".repeat(gap)))
@@ -351,12 +427,24 @@ export function createDashboard(options: DashboardOptions) {
         x = 0
       }
       if (tabRow >= Math.max(1, height - 1)) break
-      drawLine(frame, left + x, top + tabRow, tabSpace - x, tab.value,
-        tab.active ? withFont(frame.theme.highlight, config.headingStyle) : heading)
+      drawLine(
+        frame,
+        left + x,
+        top + tabRow,
+        tabSpace - x,
+        tab.value,
+        tab.active ? withFont(frame.theme.highlight, config.headingStyle) : heading,
+      )
       x += span + tabGap
     }
-    drawLine(frame, left + width - summaryWidth, top, summaryWidth, connection,
-      update?.state === "reconnecting" ? frame.theme.destructive : frame.theme.muted)
+    drawLine(
+      frame,
+      left + width - summaryWidth,
+      top,
+      summaryWidth,
+      connection,
+      update?.state === "reconnecting" ? frame.theme.destructive : frame.theme.muted,
+    )
     const tableTop = tabRow + 2
     if (height >= tableTop + 3) draw(tabRow + 1, "─".repeat(width), frame.theme.muted)
 
@@ -372,7 +460,10 @@ export function createDashboard(options: DashboardOptions) {
     scroll = Math.min(scroll, Math.max(0, visible.length - listHeight))
     if (scrollSelection >= 0 && scrollSelection < scroll) scroll = scrollSelection
     if (scrollHeight > 0 && scrollSelection >= scroll + scrollHeight) scroll = scrollSelection - scrollHeight + 1
-    const displayedRows = [...visible.slice(0, pinnedSlots), ...visible.slice(pinnedSlots + scroll, listHeight + scroll)]
+    const displayedRows = [
+      ...visible.slice(0, pinnedSlots),
+      ...visible.slice(pinnedSlots + scroll, listHeight + scroll),
+    ]
 
     const detailsWidth = detailsOpen ? (width < 50 ? width : Math.min(48, Math.round(width * 0.4))) : 0
     const panelGap = detailsWidth > 0 && detailsWidth < width ? 2 : 0
@@ -384,10 +475,14 @@ export function createDashboard(options: DashboardOptions) {
     }
     const hostWidth = Math.min(maxHostWidth, Math.max(widthOf(columnLabels.location), Math.floor(tableWidth / 4)))
     const agentWidth = Math.min(6, Math.max(widthOf(columnLabels.agent), Math.floor(tableWidth / 7)))
-    const defaultWidths: Partial<Record<ColumnId, number>> = { status: statusWidth, agent: agentWidth, location: hostWidth }
+    const defaultWidths: Partial<Record<ColumnId, number>> = {
+      status: statusWidth,
+      agent: agentWidth,
+      location: hostWidth,
+    }
     const columnSizes = visibleColumns.map(column => {
       const width = column.width ?? defaultWidths[column.id]
-      const weight = width === undefined ? flexibleColumnWeights[column.id] ?? 0 : 0
+      const weight = width === undefined ? (flexibleColumnWeights[column.id] ?? 0) : 0
       return { width, weight }
     })
     const { widths, gap } = tableLayout(columnSizes, Math.max(0, tableWidth - 2), config.columnGap)
@@ -416,7 +511,11 @@ export function createDashboard(options: DashboardOptions) {
     if (tableWidth > 0) {
       if (height >= tableTop + 3) drawTableLine(tableTop, header, heading)
       if (visible.length === 0 && update?.state === "live" && listHeight > 0) {
-        const emptyText = query ? "No matching tasks" : filter === undefined ? "No tasks reported" : "No tasks in this filter"
+        const emptyText = query
+          ? "No matching tasks"
+          : filter === undefined
+            ? "No tasks reported"
+            : "No tasks in this filter"
         drawLine(frame, left, top + tableTop + 1, tableWidth, emptyText, frame.theme.muted)
       }
       displayedRows.forEach((item, index) => {
@@ -429,41 +528,62 @@ export function createDashboard(options: DashboardOptions) {
         }
         if (isPinned || isSelected) drawLine(frame, left, top + y, tableWidth, isPinned ? "*" : "›", style)
         const cells = cellsFor(item, config, statusVisible && !item.reconnecting ? frame : undefined)
-        drawTableLine(y, visibleColumns.map(column => cells[column.id]), style, item.task)
+        drawTableLine(
+          y,
+          visibleColumns.map(column => cells[column.id]),
+          style,
+          item.task,
+        )
       })
     }
 
     if (detailsOpen) {
       const panelHeight = Math.max(0, height - tableTop - 2)
-      drawDetails(frame, { x: left + width - detailsWidth, y: top + tableTop, columns: detailsWidth, rows: panelHeight },
-        visible[selected], config)
+      drawDetails(
+        frame,
+        { x: left + width - detailsWidth, y: top + tableTop, columns: detailsWidth, rows: panelHeight },
+        visible[selected],
+        config,
+      )
     }
 
     const offline = hosts?.find(host => host.state === "reconnecting")
-    const hostError = (update?.state === "reconnecting" && `${label("Reconnecting")} · ${update.error}`) || update?.snapshot?.hostDiscoveryError ||
+    const hostError =
+      (update?.state === "reconnecting" && `${label("Reconnecting")} · ${update.error}`) ||
+      update?.snapshot?.hostDiscoveryError ||
       (offline && `${offline.label} reconnecting · ${offline.error}`)
     draw(height - 2, error || (opening ? "Opening tab…" : hostError || ""), frame.theme.destructive)
     if (queryBeforeEditing !== undefined && width > 1) {
       const y = top + height - 1
       draw(height - 1, "/", heading)
-      Input.Root(frame, {
-        id: "task-search",
-        label: "Search tasks",
-        value: query,
-        onValueChange: value => applyQuery(plain(value)),
-        onSubmit: () => { queryBeforeEditing = undefined },
-      }, root => Input.Field(root, { x: left + 1, y, columns: width - 1, rows: 1 }))
+      Input.Root(
+        frame,
+        {
+          id: "task-search",
+          label: "Search tasks",
+          value: query,
+          onValueChange: value => applyQuery(plain(value)),
+          onSubmit: () => {
+            queryBeforeEditing = undefined
+          },
+        },
+        root => Input.Field(root, { x: left + 1, y, columns: width - 1, rows: 1 }),
+      )
     } else if (quitChoice) {
       draw(height - 1, "←→/hl/Tab Select  Enter Confirm  Esc Cancel", frame.theme.muted)
       drawQuitDialog(frame, quitChoice)
     } else {
       const moreShortcut = detailsOpen ? "m/Esc Close More" : "m More"
-      draw(height - 1, `Search /${query}  Tab/hl Filter  ↑↓/jk Select  p Pin  Enter Open  ${moreShortcut}  q Quit`, frame.theme.muted)
+      draw(
+        height - 1,
+        `Search /${query}  Tab/hl Filter  ↑↓/jk Select  p Pin  Enter Open  ${moreShortcut}  q Quit`,
+        frame.theme.muted,
+      )
     }
   }
 
   const keys: NonNullable<AppOptions["keys"]> = key => {
-    const direction = key.ctrl || key.alt || key.shift ? undefined : vimDirections.get(key.base) ?? key.name
+    const direction = key.ctrl || key.alt || key.shift ? undefined : (vimDirections.get(key.base) ?? key.name)
     if (quitChoice) {
       if (key.event !== "press") return true
       if (matchesShortcut(key, "escape")) quitChoice = undefined
@@ -535,12 +655,15 @@ export function createDashboard(options: DashboardOptions) {
       if (row && !opening) {
         error = ""
         opening = true
-        void options.open(row.task.target).catch((cause: Error) => {
-          error = `${cause.message} · ${pathOf(row.task)}`
-        }).finally(() => {
-          opening = false
-          options.redraw()
-        })
+        void options
+          .open(row.task.target)
+          .catch((cause: Error) => {
+            error = `${cause.message} · ${pathOf(row.task)}`
+          })
+          .finally(() => {
+            opening = false
+            options.redraw()
+          })
       }
       return true
     }
@@ -557,8 +680,13 @@ export function createDashboard(options: DashboardOptions) {
       const snapshot = next.snapshot
       if (snapshot) {
         const ownServer = snapshot.hosts ? options.ownServer : undefined
-        const changedOwners = new Set(next.state === "live" ? next.changes.filter(change => change.ownerChanged)
-          .map(change => JSON.stringify([change.server, change.blockId])) : [])
+        const changedOwners = new Set(
+          next.state === "live"
+            ? next.changes
+                .filter(change => change.ownerChanged)
+                .map(change => JSON.stringify([change.server, change.blockId]))
+            : [],
+        )
         rows = projectTasks(snapshot)
           .filter(task => task.target.blockId !== options.ownBlock || task.target.server !== ownServer)
           .sort((a, b) => priority(a.state) - priority(b.state))

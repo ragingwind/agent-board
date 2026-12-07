@@ -14,7 +14,10 @@ export function rexCli(options: RexBoardOptions) {
   async function run(args: string[], signal?: AbortSignal): Promise<string> {
     try {
       const { stdout } = await execute(executable, [...base, ...args], {
-        env, signal, timeout: requestTimeout, maxBuffer: 16 * 1024 * 1024,
+        env,
+        signal,
+        timeout: requestTimeout,
+        maxBuffer: 16 * 1024 * 1024,
       })
       return stdout
     } catch (cause) {
@@ -35,7 +38,8 @@ export function rexCli(options: RexBoardOptions) {
     },
     events() {
       return spawn(executable, [...base, "events", "--all", "--json"], {
-        env, stdio: ["ignore", "pipe", "pipe"],
+        env,
+        stdio: ["ignore", "pipe", "pipe"],
       })
     },
   }
