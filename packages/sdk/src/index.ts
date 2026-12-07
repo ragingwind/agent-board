@@ -84,6 +84,25 @@ async function* watchSource(cli: RexCli, signal?: AbortSignal): AsyncGenerator<B
   }
 }
 
+interface RexClient {
+  client_id: string
+  info?: { kind?: string }
+  connection_state?: string
+}
+
+interface SessionInspection {
+  session_id: string
+  clients?: RexClient[]
+  windows?: {
+    window_id: string
+    layers?: { blocks?: { block_id: string; owner?: string }[] }[]
+  }[]
+}
+
+function appClients(clients: RexClient[]): RexClient[] {
+  return clients.filter(client => client.info?.kind === "app" && client.connection_state !== "lost")
+}
+
 export class RexBoard {
   private readonly primary: Source
   private readonly client?: string
@@ -92,7 +111,7 @@ export class RexBoard {
     const cli = rexCli(options)
     const server = (options.server ?? cli.env.REX_SERVER) || undefined
     this.primary = { server, label: server ? "Current" : "Local", cli }
-    this.client = options.client ?? cli.env.REX_CLIENT
+    this.client = (options.client ?? cli.env.REX_CLIENT) || undefined
   }
 
   async snapshot(signal?: AbortSignal): Promise<BoardSnapshot> {
@@ -176,20 +195,27 @@ export class RexBoard {
     const remote = target.server && target.server !== this.primary.server ? target.server : undefined
     const cli = remote ? hostCli(this.options, origin, remote) : origin
     const currentBlock = remote ? undefined : origin.env.REX_BLOCK
-    if (currentBlock) {
-      const current = await cli.json(["session", "inspect", currentBlock, "--json"], signal) as { session_id: string }
-      if (current.session_id === sessionId) {
-        await cli.json(["api", "call", "-s", sessionId, "session.focus_block", JSON.stringify({ block_id: blockId })], signal)
-        return
-      }
+    const current = currentBlock
+      ? await cli.json(["session", "inspect", currentBlock, "--json"], signal) as SessionInspection
+      : undefined
+    const originApps = appClients(current?.clients ?? [])
+    const originPane = current?.windows?.flatMap(tab => (tab.layers ?? []).flatMap(layer =>
+      (layer.blocks ?? []).map(block => ({ ...block, windowId: tab.window_id }))))
+      .find(block => block.block_id === currentBlock)
+
+    if (current?.session_id === sessionId &&
+        (originPane?.windowId === windowId || (!this.client && originApps.length === 0))) {
+      await cli.json(["api", "call", "-s", sessionId, "session.focus_block", JSON.stringify({ block_id: blockId })], signal)
+      return
     }
 
-    let client = this.client
+    let client = this.client ?? originApps.find(app => app.client_id === originPane?.owner)?.client_id
     if (!client) {
-      const { clients } = await cli.json(["client", "ls", "--json"], signal) as {
-        clients: { client_id: string; info?: { kind?: string }; connection_state?: string }[]
+      let apps = originApps
+      if (apps.length === 0) {
+        const { clients } = await cli.json(["client", "ls", "--json"], signal) as { clients: RexClient[] }
+        apps = appClients(clients)
       }
-      const apps = clients.filter(entry => entry.info?.kind === "app" && entry.connection_state !== "lost")
       if (apps.length !== 1) {
         const reason = apps.length > 1 ? "Multiple Rex apps are connected" : "No Rex app is connected"
         throw new Error(`${reason}. Set REX_CLIENT to choose the app that should open the tab.`)

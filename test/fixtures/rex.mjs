@@ -51,7 +51,8 @@ if (command >= 0) {
   }
 } else if (args.includes("inspect")) {
   log({ kind: "inspect", args })
-  reply({ session_id: "session:alpha" })
+  if (existsSync(file("origin"))) process.stdout.write(readFileSync(file("origin"), "utf8"))
+  else reply({ session_id: "session:alpha" })
 } else if (args.includes("session.focus_block")) {
   log({ kind: "focus", args })
   if (existsSync(file("denied"))) {

@@ -180,3 +180,25 @@ test("host watchers publish independently and update remote program status", { t
   assert.equal(update.snapshot.sessions.at(-1).windows[0].panes[0].programs[0].state, "blocked")
   assert.equal(update.snapshot.hosts.find(host => host.label === "slow").state, "connecting")
 })
+
+test("a visible tab change in the same Rex session targets the app that owns the dashboard", async t => {
+  const fake = fixture(t)
+  fake.write("origin", {
+    session_id: paneTarget.sessionId,
+    windows: [{
+      window_id: "window:dashboard",
+      layers: [{ blocks: [{ block_id: "block:board", owner: "client:viewer" }] }],
+    }],
+    clients: [app("other"), app("viewer")],
+  })
+  const board = new RexBoard({ env: { ...fake.env, REX_BLOCK: "block:board" } })
+  await board.open(paneTarget)
+  const calls = fake.calls()
+  assert.deepEqual(calls.map(call => call.kind), ["inspect", "open"])
+  assert.deepEqual(calls[1].args.slice(-7), [
+    "-C", "client:viewer", "do", "session.select", "session_id=session:alpha", "window_id=window:tab", "--json",
+  ])
+  fake.touch("denied")
+  await assert.rejects(board.open(paneTarget), /Remote Control is disabled/)
+  assert.equal(fake.calls().some(call => call.kind === "focus"), false)
+})
