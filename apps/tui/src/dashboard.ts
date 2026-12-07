@@ -24,6 +24,7 @@ type Filter = TaskState | undefined
 const columnLabels: Record<ColumnId, string> = {
   status: "Status", task: "Task", message: "Message", location: "Location",
 }
+const flexibleColumnWeights: Partial<Record<ColumnId, number>> = { task: 2, message: 3 }
 const maxLocationWidth = 15
 const workingIcons = ["○", "◎", "◉", "●"] as const
 const workingIconStepMs = 250
@@ -111,12 +112,12 @@ function cellsFor(row: Row, config: Readonly<DashboardConfig>, frame?: Frame): R
   }
 }
 
-function tableLayout(requestedWidths: readonly (number | undefined)[], availableWidth: number, gapPreference: number) {
-  const gaps = Math.max(0, requestedWidths.length - 1)
+function tableLayout(columns: readonly { width?: number; weight: number }[], availableWidth: number, gapPreference: number) {
+  const gaps = Math.max(0, columns.length - 1)
   const minCellSpace = 36
   const gap = gaps ? Math.min(gapPreference, Math.max(0, Math.floor((availableWidth - minCellSpace) / gaps))) : 0
   const cellSpace = availableWidth - gap * gaps
-  const minimumWidths = requestedWidths.map(width => Math.min(cellSpace, width ?? 1))
+  const minimumWidths = columns.map(column => Math.min(cellSpace, column.width ?? 1))
   const minimumTotal = minimumWidths.reduce((sum, width) => sum + width, 0)
   if (minimumTotal > cellSpace) {
     let minimumWidthSoFar = 0
@@ -128,12 +129,13 @@ function tableLayout(requestedWidths: readonly (number | undefined)[], available
     return { widths, gap }
   }
   let remainingWidth = cellSpace - minimumTotal
-  let flexibleColumnCount = requestedWidths.filter(width => width === undefined).length
+  let remainingWeight = columns.reduce((sum, column) => sum + column.weight, 0)
   const widths = minimumWidths.map((width, index) => {
-    if (requestedWidths[index] !== undefined) return width
-    const extra = Math.round(remainingWidth / flexibleColumnCount)
+    const { weight } = columns[index]
+    if (weight === 0) return width
+    const extra = Math.round(remainingWidth * weight / remainingWeight)
     remainingWidth -= extra
-    flexibleColumnCount--
+    remainingWeight -= weight
     return width + extra
   })
   return { widths, gap }
@@ -273,8 +275,12 @@ export function createDashboard(options: DashboardOptions) {
       statusWidth = Math.max(statusWidth, Math.min(Math.floor(tableWidth / 3), widthOf(statusText(state, config))))
     }
     const defaultWidths: Partial<Record<ColumnId, number>> = { status: statusWidth, location: maxLocationWidth }
-    const requestedWidths = visibleColumns.map(column => column.width ?? defaultWidths[column.id])
-    const { widths, gap } = tableLayout(requestedWidths, Math.max(0, tableWidth - 2), config.columnGap)
+    const columnSizes = visibleColumns.map(column => {
+      const width = column.width ?? defaultWidths[column.id]
+      const weight = width === undefined ? flexibleColumnWeights[column.id] ?? 0 : 0
+      return { width, weight }
+    })
+    const { widths, gap } = tableLayout(columnSizes, Math.max(0, tableWidth - 2), config.columnGap)
     const statusVisible = statusColumn >= 0 && widths[statusColumn] > 1
     const drawTableLine = (y: number, values: string[], style: StyleInput) => {
       let x = left + 2
