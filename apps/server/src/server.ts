@@ -1,15 +1,20 @@
 import { once } from "node:events"
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http"
-import { type BoardOrigin, defaultBoardPort } from "@agent-board/sdk"
-import { createBoardProjection, type ViewScope } from "./projection.js"
-import type { RexBoard } from "./rex/index.js"
+import { type BoardOrigin, type BoardUpdate, defaultBoardPort } from "@agent-board/sdk"
+import type { BoardSource, SourceScope } from "./source.js"
+
+interface SourceState {
+  source: BoardSource
+  update?: BoardUpdate
+  subscribers: Map<ServerResponse, SourceScope>
+}
 
 function json(response: ServerResponse, status: number, value: unknown): void {
   response.writeHead(status, { "Content-Type": "application/json", "Cache-Control": "no-store" })
   response.end(JSON.stringify(value))
 }
 
-function scopeOf(url: URL): ViewScope {
+function scopeOf(url: URL): SourceScope {
   return {
     primaryOnly: url.searchParams.get("scope") === "primary",
     originBlock: url.searchParams.get("originBlock") ?? undefined,
@@ -39,13 +44,24 @@ async function openRequest(request: IncomingMessage): Promise<{ taskId: string; 
   return { taskId: body.taskId, origin }
 }
 
-export async function startBoardServer(board: Pick<RexBoard, "watch" | "open">, port = defaultBoardPort) {
+export async function startBoardServer(sources: readonly BoardSource[], port = defaultBoardPort) {
   const controller = new AbortController()
-  const projection = createBoardProjection()
-  const subscribers = new Map<ServerResponse, ViewScope>()
+  const states = new Map<string, SourceState>(
+    sources.map(source => [source.info.id, { source, subscribers: new Map() }]),
+  )
 
-  function send(response: ServerResponse, scope: ViewScope): void {
-    const update = projection.view(scope)
+  function current(state: SourceState, scope: SourceScope): BoardUpdate | undefined {
+    const scoped = state.source.view?.(scope)
+    const update =
+      scoped && state.update?.state === "reconnecting"
+        ? { ...state.update, snapshot: scoped.snapshot }
+        : (scoped ?? state.update)
+    if (!update?.snapshot) return update
+    return { ...update, snapshot: { ...update.snapshot, source: state.source.info } }
+  }
+
+  function send(state: SourceState, response: ServerResponse, scope: SourceScope): void {
+    const update = current(state, scope)
     if (response.writableLength > 1024 * 1024) response.destroy()
     else if (update) response.write(`data: ${JSON.stringify(update)}\n\n`)
   }
@@ -53,17 +69,30 @@ export async function startBoardServer(board: Pick<RexBoard, "watch" | "open">, 
   const server = createServer(async (request, response) => {
     try {
       const url = new URL(request.url ?? "/", "http://localhost")
-      const scope = scopeOf(url)
+      if (request.method === "GET" && url.pathname === "/v1/sources") {
+        json(response, 200, { sources: sources.map(source => source.info) })
+        return
+      }
+      const id = url.searchParams.get("source") ?? "rex"
+      const state = states.get(id)
+      if (!state) {
+        json(response, 404, { error: `Board source ${JSON.stringify(id)} is not configured` })
+        return
+      }
+      const scope = id === "rex" ? scopeOf(url) : {}
       if (request.method === "GET" && url.pathname === "/v1/tasks") {
-        const current = projection.view(scope)
-        if (current?.snapshot) json(response, 200, current.snapshot)
-        else json(response, 503, { error: current?.state === "reconnecting" ? current.error : "Waiting for Rex data" })
+        const view = current(state, scope)
+        if (view?.snapshot) json(response, 200, view.snapshot)
+        else
+          json(response, 503, {
+            error: view?.state === "reconnecting" ? view.error : `Waiting for ${state.source.info.label} data`,
+          })
       } else if (request.method === "GET" && url.pathname === "/v1/events") {
         response.writeHead(200, { "Content-Type": "text/event-stream", "Cache-Control": "no-store" })
         response.flushHeaders()
-        subscribers.set(response, scope)
-        response.once("close", () => subscribers.delete(response))
-        send(response, scope)
+        state.subscribers.set(response, scope)
+        response.once("close", () => state.subscribers.delete(response))
+        send(state, response, scope)
       } else if (request.method === "POST" && url.pathname === "/v1/open") {
         if (request.headers["content-type"]?.split(";")[0] !== "application/json") {
           json(response, 415, { error: "Expected application/json" })
@@ -76,19 +105,26 @@ export async function startBoardServer(board: Pick<RexBoard, "watch" | "open">, 
           if (!response.destroyed) json(response, 400, { error: (error as Error).message })
           return
         }
-        const target = projection.target(payload.taskId, scope)
-        if (!target) {
+        const task = current(state, scope)?.snapshot?.tasks.find(task => task.id === payload.taskId)
+        if (!task) {
           json(response, 404, { error: "Task is no longer available" })
+          return
+        }
+        if (task.openable === false || !state.source.open) {
+          json(response, 409, { error: "This task has no open target" })
           return
         }
         const disconnected = new AbortController()
         response.once("close", () => disconnected.abort())
         try {
-          await board.open(target, AbortSignal.any([controller.signal, disconnected.signal]), {
-            blockId: projection.originBlock(target.server, payload.origin?.blockId),
-            clientId: payload.origin?.clientId,
-          })
-          response.writeHead(204).end()
+          const action = await state.source.open(
+            payload.taskId,
+            id === "rex" ? payload.origin : undefined,
+            scope,
+            AbortSignal.any([controller.signal, disconnected.signal]),
+          )
+          if (action) json(response, 200, action)
+          else response.writeHead(204).end()
         } catch (error) {
           if (!response.destroyed) json(response, 502, { error: (error as Error).message })
         }
@@ -107,21 +143,23 @@ export async function startBoardServer(board: Pick<RexBoard, "watch" | "open">, 
   if (!address || typeof address === "string") throw new Error("Agent Board server has no TCP address")
 
   const heartbeat = setInterval(() => {
-    for (const response of subscribers.keys()) response.write(": keepalive\n\n")
+    for (const state of states.values()) {
+      for (const response of state.subscribers.keys()) response.write(": keepalive\n\n")
+    }
   }, 15_000)
-  const updates = (async () => {
+  const updates = [...states.values()].map(async state => {
     try {
-      for await (const update of board.watch(controller.signal)) {
-        projection.receive(update)
-        for (const [response, scope] of subscribers) send(response, scope)
+      for await (const update of state.source.watch(controller.signal)) {
+        state.update = update
+        for (const [response, scope] of state.subscribers) send(state, response, scope)
       }
     } catch (error) {
       if (!controller.signal.aborted) {
-        projection.receive({ state: "reconnecting", error: (error as Error).message })
-        for (const [response, scope] of subscribers) send(response, scope)
+        state.update = { state: "reconnecting", snapshot: state.update?.snapshot, error: (error as Error).message }
+        for (const [response, scope] of state.subscribers) send(state, response, scope)
       }
     }
-  })()
+  })
 
   return {
     url: `http://127.0.0.1:${address.port}`,
@@ -130,7 +168,7 @@ export async function startBoardServer(board: Pick<RexBoard, "watch" | "open">, 
       clearInterval(heartbeat)
       const closed = new Promise<void>(resolve => server.close(() => resolve()))
       server.closeAllConnections()
-      await Promise.all([closed, updates])
+      await Promise.all([closed, ...updates])
     },
   }
 }

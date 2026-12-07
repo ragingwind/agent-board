@@ -5,15 +5,11 @@ import {
   type BoardUpdate as RexUpdate,
   type Task as RexTask,
 } from "./rex/index.js"
+import type { SourceScope } from "./source.js"
 
 interface ProjectedTask {
   source: RexTask
   task: Task
-}
-
-export interface ViewScope {
-  primaryOnly?: boolean
-  originBlock?: string
 }
 
 function latestMessage(source: RexTask, previous?: ProjectedTask): string | undefined {
@@ -79,7 +75,7 @@ export function createBoardProjection() {
     }
   }
 
-  function view(scope: ViewScope = {}): BoardUpdate | undefined {
+  function view(scope: SourceScope = {}): BoardUpdate | undefined {
     if (!update?.snapshot || (!scope.primaryOnly && !scope.originBlock)) return update
     const primary = raw?.hosts?.[0]
     const visible = [...tasks.values()].filter(
@@ -99,7 +95,7 @@ export function createBoardProjection() {
     return { ...update, snapshot, ownerChangedIds: update.ownerChangedIds.filter(id => visibleIds.has(id)) }
   }
 
-  function target(id: string, scope: ViewScope) {
+  function target(id: string, scope: SourceScope) {
     const source = tasks.get(id)?.source
     if (!source || (scope.primaryOnly && source.target.server !== raw?.hosts?.[0]?.server)) return undefined
     return source.target

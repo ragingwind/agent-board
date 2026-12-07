@@ -4,6 +4,7 @@ import { isAbsolute, join } from "node:path"
 import { defaultBoardPort } from "@agent-board/sdk"
 import { RexBoard } from "./rex/index.js"
 import { startBoardServer } from "./server.js"
+import { createRexSource } from "./sources/rex.js"
 
 function refreshInterval(): number | undefined {
   const env = process.env
@@ -31,7 +32,7 @@ try {
     includeConversation: true,
     refreshIntervalMs: refreshInterval(),
   })
-  const service = await startBoardServer(board, port)
+  const service = await startBoardServer([createRexSource(board)], port)
   process.stdout.write(`${service.url}\n`)
   const stop = () => void service.close()
   process.once("SIGTERM", stop)

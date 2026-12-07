@@ -1,3 +1,18 @@
+export type BoardSourceId = "rex" | "vercel" | "herdr"
+
+export interface BoardState {
+  id: string
+  shortcut?: string
+}
+
+export interface BoardSourceInfo {
+  id: BoardSourceId
+  label: string
+  states: readonly BoardState[]
+}
+
+export type BoardOpenAction = { kind: "url"; url: string }
+
 export interface Task {
   id: string
   title: string
@@ -7,10 +22,11 @@ export interface Task {
   message?: string
   kind?: string
   progress?: number
-  host: string
-  session: string
-  window: string
-  pane: string
+  host?: string
+  session?: string
+  window?: string
+  pane?: string
+  openable?: boolean
   owner?: string
   reconnecting: boolean
 }
@@ -23,6 +39,7 @@ export interface HostConnection {
 
 export interface BoardSnapshot {
   tasks: readonly Task[]
+  source?: BoardSourceInfo
   hosts?: readonly HostConnection[]
   hostDiscoveryError?: string
 }
@@ -38,6 +55,7 @@ export interface BoardOrigin {
 
 export interface BoardClientOptions {
   url?: string
+  source?: BoardSourceId
   primaryOnly?: boolean
   origin?: BoardOrigin
 }

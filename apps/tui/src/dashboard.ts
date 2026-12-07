@@ -1,4 +1,4 @@
-import type { BoardUpdate, Task } from "@agent-board/sdk"
+import type { BoardSourceId, BoardSourceInfo, BoardUpdate, Task } from "@agent-board/sdk"
 import {
   Input,
   center,
@@ -21,6 +21,11 @@ import { defaultConfig, type ColumnId, type DashboardConfig, type FontStyle } fr
 
 interface DashboardOptions {
   config?: Readonly<DashboardConfig>
+  sources?: {
+    current: BoardSourceId
+    list: () => readonly BoardSourceInfo[]
+    select: (id: BoardSourceId) => void
+  }
   open: (taskId: string) => Promise<void>
   redraw: () => void
   quit: () => void
@@ -33,17 +38,15 @@ interface Row {
   reconnecting: boolean
 }
 
-const filterOrder = ["idle", "working", "blocked", "done", "error"]
+const rexStates = [
+  { id: "idle", shortcut: "i" },
+  { id: "working", shortcut: "w" },
+  { id: "blocked", shortcut: "b" },
+  { id: "done", shortcut: "d" },
+  { id: "error", shortcut: "e" },
+]
 type TaskState = Task["state"]
 type Filter = TaskState | undefined
-const filterShortcuts = new Map<Filter, string>([
-  [undefined, "a"],
-  ["idle", "i"],
-  ["working", "w"],
-  ["blocked", "b"],
-  ["done", "d"],
-  ["error", "e"],
-])
 
 const columnLabels: Record<ColumnId, string> = {
   status: "Status",
@@ -114,7 +117,7 @@ function pathOf(task: Task): string {
 }
 
 function hostOf(task: Task): string {
-  return task.host
+  return task.host ?? "—"
 }
 
 function agentLabel(app: string | undefined): string {
@@ -307,10 +310,6 @@ export function createDashboard(options: DashboardOptions) {
   const autoTaskColumn = visibleColumns.findIndex(column => column.id === "task" && column.width === undefined)
   const autoMessageColumn = visibleColumns.findIndex(column => column.id === "message" && column.width === undefined)
   const header = visibleColumns.map(column => applyCase(columnLabels[column.id], config.labelCase))
-  const defaultStatusWidth = Math.max(
-    widthOf(columnLabels.status),
-    ...filterOrder.map(state => widthOf(statusText(state, config))),
-  )
   let rows: Row[] = []
   let matchingRows: Row[] = []
   const pinnedIds = new Set<string>()
@@ -323,11 +322,25 @@ export function createDashboard(options: DashboardOptions) {
   let opening = false
   let detailsOpen = false
   let quitChoice: "cancel" | "quit" | undefined
+  let sourceChoice: number | undefined
   let query = ""
   let queryBeforeEditing: string | undefined
 
+  function sourceStates() {
+    const source = options.sources
+    return (
+      update?.snapshot?.source?.states ??
+      source?.list().find(info => info.id === source.current)?.states ??
+      (!source || source.current === "rex" ? rexStates : [])
+    )
+  }
+
   function availableFilters(): Filter[] {
-    return [undefined, ...new Set([...filterOrder, ...rows.map(row => row.task.state)])]
+    return [undefined, ...new Set([...sourceStates().map(state => state.id), ...rows.map(row => row.task.state)])]
+  }
+
+  function shortcutFor(state: Filter): string | undefined {
+    return state === undefined ? "a" : sourceStates().find(item => item.id === state)?.shortcut
   }
 
   function visibleRows(): Row[] {
@@ -394,7 +407,7 @@ export function createDashboard(options: DashboardOptions) {
           : label("Connecting…")
     const tabs = availableFilters().map(option => {
       const name = label(option ?? "all")
-      const shortcut = filterShortcuts.get(option)
+      const shortcut = shortcutFor(option)
       const value = `${name}${shortcut ? `(${shortcut})` : ""} ${option === undefined ? matchingRows.length : (counts.get(option) ?? 0)}`
       return { active: option === filter, value: option === filter ? `[${value}]` : value }
     })
@@ -453,7 +466,10 @@ export function createDashboard(options: DashboardOptions) {
     const detailsWidth = detailsOpen ? (width < 50 ? width : Math.min(48, Math.round(width * 0.4))) : 0
     const panelGap = detailsWidth > 0 && detailsWidth < width ? 2 : 0
     const tableWidth = width - detailsWidth - panelGap
-    let statusWidth = defaultStatusWidth
+    let statusWidth = Math.max(
+      widthOf(columnLabels.status),
+      ...sourceStates().map(state => widthOf(statusText(state.id, config))),
+    )
     const displayedStates = new Set([...counts.keys(), ...visible.slice(0, pinnedIds.size).map(row => row.task.state)])
     for (const state of displayedStates) {
       statusWidth = Math.max(statusWidth, Math.min(Math.floor(tableWidth / 3), widthOf(statusText(state, config))))
@@ -557,11 +573,32 @@ export function createDashboard(options: DashboardOptions) {
     } else if (quitChoice) {
       draw(height - 1, "←→/hl/Tab Select  Enter Confirm  Esc Cancel", frame.theme.muted)
       drawQuitDialog(frame, quitChoice)
+    } else if (sourceChoice !== undefined && options.sources) {
+      const sources = options.sources.list()
+      const bounds = center(frame.rect, 28, sources.length + 2)
+      paint(frame, bounds)
+      const content = drawBox(frame.cells, bounds, {
+        title: "Board Source",
+        style: frame.styles.style(frame.theme.border),
+        titleStyle: frame.styles.style(frame.theme.heading),
+      })
+      sources.slice(0, content.rows).forEach((source, index) => {
+        const selected = index === sourceChoice
+        drawLine(
+          frame,
+          content.x + 1,
+          content.y + index,
+          content.columns - 1,
+          selected ? `› ${source.label}` : `  ${source.label}`,
+          selected ? frame.theme.highlight : rowStyle,
+        )
+      })
+      draw(height - 1, "↑↓/jk Select  Enter Open  Esc Cancel", frame.theme.muted)
     } else {
       const moreShortcut = detailsOpen ? "m/Esc Close More" : "m More"
       draw(
         height - 1,
-        `Search /${query}  Tab/hl Filter  ↑↓/jk Select  p Pin  Enter Open  ${moreShortcut}  q Quit`,
+        `Search /${query}  Tab/hl Filter  ↑↓/jk Select  p Pin  Enter Open  ${moreShortcut}  q Quit${options.sources ? "  s Source" : ""}`,
         frame.theme.muted,
       )
     }
@@ -592,6 +629,27 @@ export function createDashboard(options: DashboardOptions) {
       }
       return !matchesShortcut(key, "ctrl+c")
     }
+    if (sourceChoice !== undefined && options.sources) {
+      const sources = options.sources.list()
+      if (matchesShortcut(key, "escape")) sourceChoice = undefined
+      else if (key.event === "press" && matchesShortcut(key, "enter")) {
+        const source = sources[sourceChoice]
+        sourceChoice = undefined
+        if (source && source.id !== options.sources.current) options.sources.select(source.id)
+      } else if (direction === "up" || direction === "down") {
+        sourceChoice = Math.min(sources.length - 1, Math.max(0, sourceChoice + (direction === "up" ? -1 : 1)))
+      }
+      return !matchesShortcut(key, "ctrl+c") && !matchesShortcut(key, "ctrl+z")
+    }
+    if (options.sources && key.event === "press" && key.alone && matchesShortcut(key, "s")) {
+      const sources = options.sources.list()
+      if (sources.length > 0)
+        sourceChoice = Math.max(
+          0,
+          sources.findIndex(source => source.id === options.sources?.current),
+        )
+      return true
+    }
     if (key.event === "press" && key.name === "char" && key.text === "/" && !key.ctrl && !key.alt) {
       queryBeforeEditing = query
       return true
@@ -605,8 +663,8 @@ export function createDashboard(options: DashboardOptions) {
       return true
     }
     if (key.event === "press" && key.alone && key.name === "char" && !key.ctrl && !key.alt && !key.shift) {
-      for (const [state, shortcut] of filterShortcuts) {
-        if (key.base === shortcut) {
+      for (const state of availableFilters()) {
+        if (key.base === shortcutFor(state)) {
           selectFilter(state)
           return true
         }
@@ -637,6 +695,10 @@ export function createDashboard(options: DashboardOptions) {
     }
     if (matchesShortcut(key, "enter") && key.event === "press") {
       const row = visible[index]
+      if (row?.task.openable === false) {
+        error = "This task has no open target"
+        return true
+      }
       if (row && !opening) {
         error = ""
         opening = true

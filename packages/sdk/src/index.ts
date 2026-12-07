@@ -1,7 +1,18 @@
 import { setTimeout as delay } from "node:timers/promises"
-import type { BoardClientOptions, BoardSnapshot, BoardUpdate } from "./types.js"
+import type { BoardClientOptions, BoardOpenAction, BoardSnapshot, BoardSourceInfo, BoardUpdate } from "./types.js"
 
-export type { BoardClientOptions, BoardOrigin, BoardSnapshot, BoardUpdate, HostConnection, Task } from "./types.js"
+export type {
+  BoardClientOptions,
+  BoardOpenAction,
+  BoardOrigin,
+  BoardSnapshot,
+  BoardSourceId,
+  BoardSourceInfo,
+  BoardState,
+  BoardUpdate,
+  HostConnection,
+  Task,
+} from "./types.js"
 
 export const defaultBoardPort = 4177
 
@@ -44,9 +55,17 @@ export class BoardClient {
 
   private endpoint(path: string): URL {
     const url = new URL(path, this.url)
-    if (this.options.primaryOnly) url.searchParams.set("scope", "primary")
-    if (this.options.origin?.blockId) url.searchParams.set("originBlock", this.options.origin.blockId)
+    if (this.options.source) url.searchParams.set("source", this.options.source)
+    if (!this.options.source || this.options.source === "rex") {
+      if (this.options.primaryOnly) url.searchParams.set("scope", "primary")
+      if (this.options.origin?.blockId) url.searchParams.set("originBlock", this.options.origin.blockId)
+    }
     return url
+  }
+
+  async sources(signal?: AbortSignal): Promise<readonly BoardSourceInfo[]> {
+    const response = await checkResponse(await fetch(new URL("/v1/sources", this.url), { signal }))
+    return ((await response.json()) as { sources: BoardSourceInfo[] }).sources
   }
 
   async snapshot(signal?: AbortSignal): Promise<BoardSnapshot> {
@@ -83,13 +102,19 @@ export class BoardClient {
   }
 
   async open(taskId: string, signal?: AbortSignal): Promise<void> {
-    await checkResponse(
+    await this.openAction(taskId, signal)
+  }
+
+  async openAction(taskId: string, signal?: AbortSignal): Promise<BoardOpenAction | undefined> {
+    const origin = !this.options.source || this.options.source === "rex" ? this.options.origin : undefined
+    const response = await checkResponse(
       await fetch(this.endpoint("/v1/open"), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ taskId, origin: this.options.origin }),
+        body: JSON.stringify({ taskId, origin }),
         signal,
       }),
     )
+    if (response.status !== 204) return response.json() as Promise<BoardOpenAction>
   }
 }

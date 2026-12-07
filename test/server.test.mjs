@@ -3,6 +3,7 @@ import test from "node:test"
 import { BoardClient } from "@agent-board/sdk"
 import { RexBoard } from "../apps/server/dist/rex/index.js"
 import { startBoardServer } from "../apps/server/dist/server.js"
+import { createRexSource } from "../apps/server/dist/sources/rex.js"
 import { fixture, fixtureSnapshot, paneTarget, statusEvent } from "./fixture.mjs"
 
 test("the HTTP server shares a Rex watch and opens exact tasks with the caller's pane", {
@@ -16,7 +17,7 @@ test("the HTTP server shares a Rex watch and opens exact tasks with the caller's
     return data
   }
   fake.write("snapshot", snapshot("idle"))
-  const service = await startBoardServer(new RexBoard({ env: fake.env }), 0)
+  const service = await startBoardServer([createRexSource(new RexBoard({ env: fake.env }))], 0)
   fake.stopBeforeCleanup(() => service.close())
   const first = new BoardClient({ url: service.url, origin })
   const second = new BoardClient({ url: service.url })
@@ -64,7 +65,7 @@ test("the server resolves remote task IDs and applies the primary-only client sc
   fake.write("builder.snapshot", fixtureSnapshot("blocked"))
   fake.write("builder.clients", { clients: [{ client_id: "client:remote", info: { kind: "app" } }] })
   fake.write("hosts", { hosts: [{ host: { label: "builder", endpoints: ["ssh://builder"] } }] })
-  const service = await startBoardServer(new RexBoard({ env: fake.env, hosts: "saved" }), 0)
+  const service = await startBoardServer([createRexSource(new RexBoard({ env: fake.env, hosts: "saved" }))], 0)
   fake.stopBeforeCleanup(() => service.close())
   const client = new BoardClient({ url: service.url })
   const controller = new AbortController()
@@ -93,7 +94,7 @@ test("the server resolves remote task IDs and applies the primary-only client sc
 test("the client retains its snapshot and reconnects when the Board server restarts", { timeout: 10_000 }, async t => {
   const fake = fixture(t)
   fake.write("snapshot", fixtureSnapshot("working"))
-  let service = await startBoardServer(new RexBoard({ env: fake.env }), 0)
+  let service = await startBoardServer([createRexSource(new RexBoard({ env: fake.env }))], 0)
   fake.stopBeforeCleanup(() => service.close())
   const client = new BoardClient({ url: service.url })
   const controller = new AbortController()
@@ -107,12 +108,89 @@ test("the client retains its snapshot and reconnects when the Board server resta
     assert.equal(disconnected.snapshot.tasks[0].state, "working")
 
     fake.write("snapshot", fixtureSnapshot("done"))
-    service = await startBoardServer(new RexBoard({ env: fake.env }), port)
+    service = await startBoardServer([createRexSource(new RexBoard({ env: fake.env }))], port)
     const recovered = (await watch.next()).value
     assert.equal(recovered.state, "live")
     assert.equal(recovered.snapshot.tasks[0].state, "done")
   } finally {
     controller.abort()
     await watch.return()
+  }
+})
+
+test("source scope isolates identical task IDs across snapshots, SSE and open requests", {
+  timeout: 10_000,
+}, async () => {
+  const calls = []
+  function source(id, state) {
+    return {
+      info: { id, label: id, states: [{ id: state }] },
+      async *watch() {
+        yield {
+          state: "live",
+          snapshot: { tasks: [{ id: "same", title: id, state, reconnecting: false }] },
+          ownerChangedIds: [],
+        }
+      },
+      async open(taskId, origin, scope) {
+        calls.push({ id, taskId, origin, scope })
+        return id === "vercel" ? { kind: "url", url: "https://example.test/thread" } : undefined
+      },
+    }
+  }
+  const service = await startBoardServer([source("rex", "working"), source("vercel", "claimed")], 0)
+  const controller = new AbortController()
+  try {
+    const rex = new BoardClient({ url: service.url })
+    const vercel = new BoardClient({
+      url: service.url,
+      source: "vercel",
+      primaryOnly: true,
+      origin: { blockId: "block:rex" },
+    })
+    assert.deepEqual(
+      (await rex.sources()).map(item => item.id),
+      ["rex", "vercel"],
+    )
+    assert.equal((await rex.snapshot()).tasks[0].state, "working")
+    assert.equal((await vercel.snapshot()).tasks[0].state, "claimed")
+    const streams = [rex.watch(controller.signal), vercel.watch(controller.signal)]
+    try {
+      const updates = await Promise.all(streams.map(stream => stream.next()))
+      assert.deepEqual(
+        updates.map(update => update.value.snapshot.source.id),
+        ["rex", "vercel"],
+      )
+    } finally {
+      controller.abort()
+      await Promise.all(streams.map(stream => stream.return()))
+    }
+
+    const post = path =>
+      fetch(new URL(path, service.url), {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: '{"taskId":"same"}',
+      })
+    for (const path of ["/v1/tasks?source=bogus", "/v1/events?source=bogus"]) {
+      const response = await fetch(new URL(path, service.url))
+      assert.equal(response.status, 404)
+      assert.match((await response.json()).error, /not configured/)
+    }
+    const unknownOpen = await post("/v1/open?source=bogus")
+    assert.equal(unknownOpen.status, 404)
+    await unknownOpen.json()
+    assert.equal(calls.length, 0)
+    assert.equal((await post("/v1/open")).status, 204)
+    assert.deepEqual(await vercel.openAction("same"), { kind: "url", url: "https://example.test/thread" })
+    assert.deepEqual(
+      calls.map(call => call.id),
+      ["rex", "vercel"],
+    )
+    assert.equal(calls[1].origin, undefined)
+    assert.deepEqual(calls[1].scope, {})
+  } finally {
+    controller.abort()
+    await service.close()
   }
 })
