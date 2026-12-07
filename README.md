@@ -13,11 +13,11 @@ npm start
 
 필터와 행은 Rex가 보고한 상태 값을 그대로 사용합니다. 상단에는 `All`, `idle`, `working`, `blocked`, `done`, `error`를 0건일 때도 표시합니다. Rex가 새 상태 값을 보내면 해당 필터를 추가합니다. 필터가 한 줄에 들어가지 않으면 다음 줄에 이어집니다. 오른쪽에는 전체 Task 수와 호스트 연결 상태가 표시됩니다.
 
-Tab이나 왼쪽·오른쪽 방향키로 필터를 고르고, 위·아래 방향키로 행을 선택합니다. Enter로 Rex 탭을 열고 q로 종료합니다.
+Tab이나 왼쪽·오른쪽 방향키로 필터를 고르고, 위·아래 방향키로 행을 선택합니다. Enter로 Rex 탭을 엽니다. `s`를 누르면 선택한 Task의 오른쪽 상세가 열리고, `s` 또는 Esc로 닫습니다. `q`로 종료합니다.
 
-한 행에 상태, 작업 이름, 위치, 에이전트, 메시지와 pane owner를 표시합니다. 열은 화면 폭의 고정 비율을 사용하며 긴 값은 `…`로 줄입니다. 에이전트 열에는 Claude Code `✳`, Codex `◈` 같은 기호가 나타나고, 선택한 행의 에이전트 이름은 하단에서 확인할 수 있습니다. 최근 바뀐 상태는 Updated, pane owner 변경은 Owner changed, 연결이 끊긴 호스트의 마지막 상태는 Reconnecting으로 표시합니다. Rex가 레코드를 지우거나 pane을 닫으면 Task가 목록에서 사라집니다.
+기본 열 순서는 Status, Task, Message, Location입니다. Status에는 `◉ working`처럼 아이콘과 상태를 표시합니다. Message에는 원문과 진행률, 변경·재연결 정보를 표시합니다. Location은 호스트 이름을 15터미널 셀까지 표시합니다. 상세에서 전체 호스트 이름과 Rex 경로, Agent, Owner를 확인할 수 있습니다. Rex가 레코드를 지우거나 pane을 닫으면 Task가 목록에서 사라집니다.
 
-Rex 터미널은 보통 `rex`를 PATH에 추가합니다. 다른 경로의 바이너리를 쓰려면 `REX_BIN`을 지정합니다. 현재 Rex 터미널의 서버와 `rex hosts`에 저장된 원격 서버를 함께 표시합니다. Location 열에 호스트와 Rex 위치를 표시합니다. Mac 앱 화면에서 다른 탭을 열려면 Settings → General → Client Info에서 **Remote Control**을 켭니다.
+Rex 터미널은 보통 `rex`를 PATH에 추가합니다. 다른 경로의 바이너리를 쓰려면 `REX_BIN`을 지정합니다. 현재 Rex 터미널의 서버와 `rex hosts`에 저장된 원격 서버를 함께 표시합니다. Mac 앱 화면에서 다른 탭을 열려면 Settings → General → Client Info에서 **Remote Control**을 켭니다.
 
 대상 호스트에 Rex 앱이 여러 개 연결돼 있으면 `rex -S HOST client ls --short=false`에서 대상 앱을 확인하고 `REX_CLIENT`로 지정합니다. 여러 호스트에 공통으로 지정할 때는 앱의 라벨을 사용합니다. 현재 서버만 표시하려면 `npm start -- --current-server`를 실행합니다. [Rex 호스트와 CLI](https://www.superlogical.com/rex/docs/reference/cli#rex-hosts) · [Mac Remote Control 설정](https://www.superlogical.com/rex/docs/reference/mac-settings#client-info)
 
@@ -35,7 +35,14 @@ Rex 터미널은 보통 `rex`를 PATH에 추가합니다. 다른 경로의 바�
   "rowStyle": "normal",
   "selectedStyle": "bold",
   "labelCase": "preserve",
-  "showIcons": false,
+  "showIcons": true,
+  "statusIcons": { "done": "⬤", "idle": "◌", "working": "◉", "blocked": "◕", "error": "⊘" },
+  "columns": [
+    { "id": "status", "hidden": false },
+    { "id": "task", "hidden": false },
+    { "id": "message", "hidden": false },
+    { "id": "location", "hidden": false }
+  ],
   "refreshIntervalMs": 10000
 }
 ```
@@ -43,6 +50,8 @@ Rex 터미널은 보통 `rex`를 PATH에 추가합니다. 다른 경로의 바�
 - `marginX`, `marginY`는 좌우 열과 위아래 줄의 여백입니다. `columnGap`, `rowGap`은 열 사이 공백 수와 행 사이 빈 줄 수입니다.
 - 스타일은 `normal`, `bold`, `italic`, `bold-italic`, `underline`, `dim`을 지원합니다. 실제 글꼴과 크기는 Rex 설정에서 조정합니다.
 - `labelCase`는 헤더, 필터, 상태 라벨에 적용합니다. `preserve`, `upper`, `lower`를 지원합니다. `showIcons`는 상태 이름 옆의 아이콘을 켭니다.
+- `statusIcons`에서 상태별 아이콘을 바꿀 수 있습니다. 한두 터미널 셀을 차지하는 문자를 쓰고, 특정 상태의 아이콘을 숨기려면 `""`로 설정합니다.
+- `columns` 배열 순서대로 열을 표시합니다. 항목에 `"width": 24`처럼 터미널 셀 수를 지정하거나 `"hidden": true`로 열을 숨깁니다. 배열에서 생략한 열은 기본 순서대로 뒤에 표시합니다. 너비를 생략하면 Status는 아이콘과 상태에 맞추고, Location은 최대 15셀을 사용하며, Task와 Message는 남은 폭을 나눠 씁니다. 긴 값은 `…`로 줄입니다.
 - `refreshIntervalMs`는 이벤트가 없어도 다음 snapshot을 읽는 간격입니다. Rex 이벤트가 오면 바로 반영합니다.
 
 ## SDK와 템플릿

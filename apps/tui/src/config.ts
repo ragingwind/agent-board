@@ -1,10 +1,22 @@
 import { readFileSync } from "node:fs"
 import { homedir } from "node:os"
 import { isAbsolute, join } from "node:path"
+import { widthOf } from "tui"
 
 const fontStyles = ["normal", "bold", "italic", "bold-italic", "underline", "dim"] as const
 const labelCases = ["preserve", "upper", "lower"] as const
+const columnIds = ["status", "task", "message", "location"] as const
 export type FontStyle = typeof fontStyles[number]
+export type ColumnId = typeof columnIds[number]
+
+export interface ColumnConfig {
+  id: ColumnId
+  width?: number
+  hidden?: boolean
+}
+
+const defaultColumns = Object.freeze(columnIds.map(id => Object.freeze({ id })))
+const defaultStatusIcons = Object.freeze({ done: "⬤", idle: "◌", working: "◉", blocked: "◕", error: "⊘" })
 
 export interface DashboardConfig {
   marginX: number
@@ -16,6 +28,8 @@ export interface DashboardConfig {
   selectedStyle: FontStyle
   labelCase: typeof labelCases[number]
   showIcons: boolean
+  statusIcons: Readonly<Record<string, string>>
+  columns: readonly Readonly<ColumnConfig>[]
   refreshIntervalMs: number
 }
 
@@ -28,7 +42,9 @@ export const defaultConfig: Readonly<DashboardConfig> = Object.freeze({
   rowStyle: "normal",
   selectedStyle: "bold",
   labelCase: "preserve",
-  showIcons: false,
+  showIcons: true,
+  statusIcons: defaultStatusIcons,
+  columns: defaultColumns,
   refreshIntervalMs: 10_000,
 })
 
@@ -49,6 +65,47 @@ function choice<T extends string>(
   return selected
 }
 
+function parseColumns(value: unknown): DashboardConfig["columns"] {
+  if (value === undefined) return defaultColumns
+  if (!Array.isArray(value)) throw new Error("columns must be an array")
+  const seen = new Set<ColumnId>()
+  const columns = value.map((entry: unknown, index): ColumnConfig => {
+    const field = `columns[${index}]`
+    if (!entry || typeof entry !== "object" || Array.isArray(entry)) throw new Error(`${field} must be an object`)
+    const { id, width, hidden, ...extra } = entry as Record<string, unknown>
+    const column = columnIds.find(option => option === id)
+    if (column === undefined) throw new Error(`${field}.id must be one of ${columnIds.join(", ")}`)
+    if (seen.has(column)) throw new Error(`Duplicate column ${column}`)
+    seen.add(column)
+    if (Object.keys(extra).length) throw new Error(`Unknown setting ${field}.${Object.keys(extra)[0]}`)
+    if (width !== undefined && (typeof width !== "number" || !Number.isSafeInteger(width) || width < 1)) {
+      throw new Error(`${field}.width must be a positive integer`)
+    }
+    if (hidden !== undefined && typeof hidden !== "boolean") throw new Error(`${field}.hidden must be true or false`)
+    return { id: column, width, hidden }
+  })
+  return [...columns, ...defaultColumns.filter(column => !seen.has(column.id))]
+}
+
+function isStatusIcon(value: unknown): value is string {
+  if (typeof value !== "string" || /[\p{Cc}\u202a-\u202e\u2066-\u2069]/u.test(value)) return false
+  if (value === "") return true
+  const width = widthOf(value)
+  return Boolean(value.trim()) && width >= 1 && width <= 2
+}
+
+function parseStatusIcons(value: unknown): DashboardConfig["statusIcons"] {
+  if (value === undefined) return defaultStatusIcons
+  if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("statusIcons must be an object")
+  const entries = Object.entries(value as Record<string, unknown>).map(([state, icon]) => {
+    if (!isStatusIcon(icon)) {
+      throw new Error(`statusIcons.${state} must be empty or occupy one or two terminal cells`)
+    }
+    return [state, icon] as const
+  })
+  return { ...defaultStatusIcons, ...Object.fromEntries(entries) }
+}
+
 function parseConfig(value: unknown): DashboardConfig {
   if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("Expected a JSON object")
   const settings = value as Record<string, unknown>
@@ -67,6 +124,8 @@ function parseConfig(value: unknown): DashboardConfig {
     selectedStyle: choice(settings, "selectedStyle", fontStyles, defaultConfig.selectedStyle),
     labelCase: choice(settings, "labelCase", labelCases, defaultConfig.labelCase),
     showIcons,
+    statusIcons: parseStatusIcons(settings.statusIcons),
+    columns: parseColumns(settings.columns),
     refreshIntervalMs: integer(settings, "refreshIntervalMs", 1, 2_147_483_647),
   }
 }

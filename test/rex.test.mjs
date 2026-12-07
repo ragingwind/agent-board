@@ -131,10 +131,10 @@ test("isolated Rex shows two records in one pane, clears them independently and 
       throw new Error(`${cause.message}\n${capture()}`, { cause })
     }
   }
-  await observed(/idle\s+Local tab[^\n]*◈/, "initial reported TUI row")
+  await observed(/◌ idle\s+Local tab[^\n]*Current/, "initial reported TUI row")
   assert.doesNotMatch(capture(), /Root build|Verify build/)
   writeFileSync(trigger, "reported")
-  await observed(/blocked[^\n]*Verify build[^\n]*\n[^\n]*working[^\n]*Root build[^\n]*✳/, "two Tasks from the same Rex pane")
+  await observed(/◕ blocked\s+Verify build[^\n]*\n[^\n]*◉ working\s+Root build/, "two Tasks from the same Rex pane")
   const reported = await board.snapshot()
   assert.deepEqual(findPane(reported, workerBlock).programs.map(program => [program.id, program.state]),
     [["", "working"], ["verify", "blocked"]])
@@ -144,7 +144,7 @@ test("isolated Rex shows two records in one pane, clears them independently and 
     'assert(rex.session.own_block({block_ids = {rex.args.block}})); rex.sleep(20)',
     "block=" + workerBlock)
   try {
-    await observed(/blocked · Owner…\s+Verify build[^\n]*clie…/, "live Rex block owner change in the TUI")
+    await observed(/◕ blocked\s+Verify build\s+Owner changed/, "live Rex block owner change in the TUI")
     assert.ok(findPane(await board.snapshot(), workerBlock).owner?.startsWith("client:"))
     t.diagnostic("Rex PTY rendered the live owner change")
   } finally {
@@ -160,7 +160,7 @@ test("isolated Rex shows two records in one pane, clears them independently and 
 
   cli("block", "close", workerBlock)
   await until(() => !/Root build|Verify build/.test(capture()), "the closed pane's Tasks to leave the Rex PTY list")
-  await observed(/› idle\s+Local tab/, "same-session Task selected")
+  await observed(/› ◌ idle\s+Local tab/, "same-session Task selected")
   cli("send-key", "-b", dashboardBlock, "enter")
   const firstTab = consoleSession.initial_windows[0]
   await until(() => {
@@ -185,6 +185,8 @@ test("the dashboard reads its config file and shows a saved host backed by a sec
   mkdirSync(join(config, "rex-board"), { recursive: true })
   writeFileSync(join(config, "rex-board", "config.json"), JSON.stringify({
     labelCase: "upper", showIcons: true, marginX: 2, columnGap: 2, refreshIntervalMs: 180,
+    columns: [{ id: "task", width: 14 }, { id: "status" }, { id: "location" }, { id: "message", hidden: true }],
+    statusIcons: { working: "◎" },
   }))
   writeFileSync(wrapper, `#!/usr/bin/env node
     import { spawn } from "node:child_process"
@@ -211,11 +213,19 @@ test("the dashboard reads its config file and shows a saved host backed by a sec
     await until(() => {
       const output = capture()
       return /^  \[ALL 1\] +IDLE 0 +WORKING 1 +BLOCKED 0 +DONE 0 +ERROR 0 +1 task · 2\/2 hosts/m.test(output) &&
-        /^    STATUS\s+TASK/m.test(output) &&
-        /● WORKING(?: · \S+)?\s+Remote tab\s+test-builder…?\s+◈/.test(output)
+        /^    TASK\s+STATUS\s+LOCATION$/m.test(output) &&
+        /Remote tab\s+◎ WORKING\s+test-builder$/.test(output.split("\n").find(line => line.includes("Remote tab")) ?? "") &&
+        !/codex/.test(output)
     }, "the configured Task table to show an actual remote Rex record", 8_000)
   } catch (cause) {
     throw new Error(`${cause.message}\n${capture()}`, { cause })
   }
-  t.diagnostic("Rex PTY rendered a remote program with the configured margin, label case and status icon")
+  local.cli("send-key", "-b", pane, "s")
+  await until(() => {
+    const output = capture()
+    return /│ DETAILS/.test(output) && /LOCATION: test-builder/.test(output) && /AGENT: codex/.test(output) && /OWNER: —/.test(output)
+  }, "s to display the remote Task details in the Rex PTY")
+  local.cli("send-key", "-b", pane, "escape")
+  await until(() => !/│ DETAILS|AGENT: codex/.test(capture()), "Escape to close Task details")
+  t.diagnostic("Rex PTY rendered configured columns and icon and opened and closed the remote Task details")
 })
