@@ -146,6 +146,11 @@ SDK 단독 실행 중 Rex fixture 프로세스보다 임시 디렉터리를 먼�
 - `npm run test:tui`에서 `h`·`l`로 필터와 종료 확인창의 버튼을 고르고, `j`·`k`로 행을 이동한다. 검색 입력 중에는 네 글자가 그대로 들어간다.
 - `npm run test:rex`에서 Rex PTY에 `h`와 `l`을 보내 필터와 종료 확인창에서 동작하는지 확인한다.
 
+### RB-25 · working과 done 작업의 마지막 답변 표시
+
+- `npm run test:tui`에서 `working`과 `done`의 마지막 답변을 우선 표시하고, 새 답변이나 새 `msg`가 없으면 이전 내용을 유지하는지 확인한다.
+- `npm run test:rex`에서 `msg`가 있는 `working`과 `done` 레코드도 답변을 우선하고, `done` 보고 뒤에 출력된 답변이 다음 갱신에서 표시되는지 확인한다.
+
 ## 실행과 검증
 
 저장소 루트에서 Node 24와 npm으로 `npm ci`를 실행한다.

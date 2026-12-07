@@ -68,7 +68,7 @@ Rex 터미널은 보통 `rex`를 PATH에 추가합니다. 다른 경로의 바�
 - Kitty 그래픽을 지원하는 터미널에서 `codex`와 `chatgpt`는 OpenAI, `claude-code`는 Claude Code, `gemini`는 Gemini, `fx`는 Vercel, `grok`은 Grok Bot, `antigravity`는 Antigravity PNG를 표시합니다. `showIcons`가 켜져 있으면 매칭되지 않는 에이전트는 `⁕`로 표시합니다. 텍스트 이름은 최대 6터미널 셀로 표시하고, More에는 전체 이름을 표시합니다. `agentIcons`에 `{ "codex": "icons/codex.png" }`처럼 적어 PNG를 추가하거나 바꿀 수 있습니다. 상대 경로는 `config.json`이 있는 디렉터리를 기준으로 읽습니다. [번들 PNG 출처](apps/tui/assets/agents/SOURCES.md)
 - `working` 아이콘은 기본적으로 `○ → ◎ → ◉ → ●` 순서로 250ms마다 바뀝니다. `statusIcons.working`에 문자를 지정하면 고정 아이콘을 사용합니다. `statusIcons`에서는 한두 터미널 셀을 차지하는 문자를 쓸 수 있으며, 특정 상태의 아이콘은 `""`로 숨길 수 있습니다.
 - `columns` 배열 순서대로 열을 표시합니다. 항목에 `"width": 24`처럼 터미널 셀 수를 지정하거나 `"hidden": true`로 열을 숨깁니다. Host 열의 설정 ID는 `location`입니다. 기존 배열에 `location`만 지정했다면 생략된 `agent`는 그 앞에 들어갑니다. 그 외 생략된 열은 기본 순서대로 뒤에 표시합니다. 너비를 생략하면 Status는 아이콘과 상태에 맞추고 Host는 최대 20셀을 사용합니다. Task와 Message는 남은 폭을 약 2:3으로 나눈 뒤 Task에서 최대 10셀을 Message로 옮깁니다. 긴 값은 `…`로 줄입니다.
-- `refreshIntervalMs`는 이벤트가 없어도 상태와 메시지를 다시 읽는 간격입니다. 기본값은 10초입니다. Rex 이벤트가 오면 바로 반영합니다. 상태 보고에 `msg`가 없으면 Codex·Claude Code의 같은 pane에서 마지막으로 표시된 답변 줄을 찾아 표시합니다. 현재 읽을 수 있는 답변이 없으면 같은 상태 레코드에서 마지막으로 본 메시지를 유지합니다.
+- `refreshIntervalMs`는 이벤트가 없어도 상태와 메시지를 다시 읽는 간격입니다. 기본값은 10초입니다. Rex 이벤트가 오면 바로 반영합니다. Codex·Claude Code의 `working`과 `done` 작업은 같은 pane에 표시된 마지막 답변 줄을 우선 사용합니다. 새 답변이나 새 상태 메시지가 없으면 이전 표시를 유지합니다. 다른 상태에서는 Rex의 `msg`를 우선 사용합니다.
 
 ## SDK와 템플릿
 

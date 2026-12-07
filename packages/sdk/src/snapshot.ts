@@ -23,6 +23,7 @@ local function recent_reply(session, block, marker)
     if not tail or not tail.eof then return nil end
     content = tail.data
   end
+  if type(content) ~= "string" then return nil end
   local latest
   for line in content:gmatch("[^" .. string.char(10) .. "]+") do
     local reply = line:match("^%s*" .. marker .. "%s+(.+)")
@@ -53,7 +54,8 @@ for _, listed in ipairs(attached.sessions or {}) do
               for _, record in ipairs(status.records or {}) do
                 local app = record.effective_app or record.app
                 local marker = assistant_markers[app]
-                if ${includeConversation} and (not record.id or record.id == "") and not record.msg and marker then
+                if ${includeConversation} and (not record.id or record.id == "") and marker
+                  and (record.state == "working" or record.state == "done" or not (record.msg and record.msg:find("%S"))) then
                   pane.recentReply = recent_reply(view.session_id, block.block_id, marker)
                 end
                 table.insert(pane.programs, {

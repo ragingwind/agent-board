@@ -91,17 +91,19 @@ test("isolated Rex shows two records in one pane, clears them independently and 
       const state = readFileSync(process.argv[2], "utf8")
       if (state === previous) return
       const send = report => process.stdout.write(String.fromCharCode(27) + "]7501;" + report + String.fromCharCode(27, 92))
-      const title = name => Buffer.from(name).toString("base64")
+      const encode = text => Buffer.from(text).toString("base64")
       if (state === "reported") {
-        send("state=working:app=claude-code:title=" + title("Root build"))
-        send("state=blocked:id=verify:app=unmapped:kind=permission:title=" + title("Verify build"))
+        send("state=working:app=claude-code:title=" + encode("Root build") + ":msg=" + encode("Building"))
+        send("state=blocked:id=verify:app=unmapped:kind=permission:title=" + encode("Verify build"))
         process.stdout.write("⏺ First reply\\n")
       } else if (state === "conversation") {
         process.stdout.write("⏺ Latest reply\\n")
       } else if (state === "clear-child") {
         send("state=clear:id=verify")
       } else if (state === "finished") {
-        send("state=done:app=claude-code:title=" + title("Root build"))
+        send("state=done:app=claude-code:title=" + encode("Root build") + ":msg=" + encode("Run complete"))
+      } else if (state === "final-reply") {
+        process.stdout.write("⏺ Final reply\\n")
       }
       previous = state
     }, 35)
@@ -148,7 +150,7 @@ test("isolated Rex shows two records in one pane, clears them independently and 
   await observed(/◕ blocked\s+Verify bu(?:ild|i?…)[^\n]*\n[^\n]*[○◎◉●] working\s+Root build/, "two Tasks from the same Rex pane")
   await observed(/working\s+Root build[^\n]*\u{10eeee}/u, "the Claude Code PNG displayed in the Rex PTY")
   await observed(/blocked\s+Verify bu[^\n]*⁕/, "a Task without a matched agent marked with ⁕ in the Rex PTY")
-  await observed(/working\s+Root build\s+First reply/, "the latest assistant reply when the status has no msg")
+  await observed(/working\s+Root build\s+First reply/, "working to show the latest assistant reply even with a status msg")
   writeFileSync(trigger, "conversation")
   await observed(/working\s+Root build\s+Latest reply/, "the latest assistant reply after a periodic refresh without a status report")
   const reported = await board.snapshot()
@@ -180,7 +182,9 @@ test("isolated Rex shows two records in one pane, clears them independently and 
   assert.ok(processInfo.foreground?.pid > 0)
   t.diagnostic("Rex PTY removed the child Task while the root and process remained")
   writeFileSync(trigger, "finished")
-  await observed(/⬤ done\s+Root build\s+Latest reply/, "the final status retains the last reply")
+  await observed(/⬤ done\s+Root build\s+Latest reply/, "done to show the latest assistant reply even with a status msg")
+  writeFileSync(trigger, "final-reply")
+  await observed(/⬤ done\s+Root build\s+Final reply/, "done to pick up an assistant reply printed after the status report")
 
   cli("send", "-b", dashboardBlock, "/")
   await observed(/^\/$/m, "the bottom search prompt")
@@ -246,8 +250,9 @@ test("the dashboard reads its config file and shows a saved host backed by a sec
     }
   `.replace(/\n    /g, "\n"), { mode: 0o755 })
 
+  const remoteStatusMessage = Buffer.from("Checking remote host").toString("base64")
   remote.json("new", "Remote project", "--window", "Remote tab", "--json", "--shell=none", "--", "sh", "-c",
-    'printf "\\033]7501;state=working:app=codex\\033\\\\"; sleep 60')
+    String.raw`printf '\033]7501;state=working:app=codex:msg=${remoteStatusMessage}\033\\'; printf '%s\n' '• Remote reply'; sleep 60`)
   const created = local.json("new", "Local project", "--window", "Dashboard", "--json", "--cwd", project,
     "--env", "REX_BIN=" + wrapper, "--env", "REX_SERVER=" + local.endpoint,
     "--env", "XDG_CONFIG_HOME=" + config, "--shell=none", "--", "npm", "start")
@@ -272,7 +277,8 @@ test("the dashboard reads its config file and shows a saved host backed by a sec
   local.cli("send-key", "-b", pane, "m")
   await until(() => {
     const output = capture()
-    return /╭ MORE ─+╮/.test(output) && /HOST: test-builder/.test(output) && /AGENT: codex/.test(output) && /OWNER: —/.test(output)
+    return /╭ MORE ─+╮/.test(output) && /HOST: test-builder/.test(output) && /AGENT: codex/.test(output) &&
+      /OWNER: —/.test(output) && /MESSAGE: Remote reply/.test(output)
   }, "m to display the remote Task details in the Rex PTY")
   local.cli("send-key", "-b", pane, "escape")
   await until(() => {

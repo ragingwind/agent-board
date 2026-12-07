@@ -479,27 +479,36 @@ test("keeps the cached remote task marked until its server returns an empty snap
   assert.doesNotMatch(screen.join("\n"), /Remote task|Reconnecting/)
 })
 
-test("shows the newest reported message across states and forgets it when the Rex record disappears", () => {
+test("shows recent replies and preserves the last message across empty updates", () => {
   const dashboard = createDashboard({
     async open() {},
     redraw: () => { app.frame.redraw(); app.settle() },
     quit() {},
   })
   const app = createTestApp({ view: dashboard.view, keys: dashboard.keys, columns: 120, rows: 15 })
-  function update(state, message) {
+  function update(state, message, recentReply) {
     const data = snapshot(state, "idle")
     const [first, second] = data.sessions[0].windows[0].panes
     if (state === undefined) first.programs = []
     else if (message !== undefined) first.programs[0].message = message
+    first.recentReply = recentReply
     second.programs[0].message = "other pane"
     dashboard.update({ state: "live", snapshot: data, changes: [] })
   }
 
-  update("working", "Starting checks")
-  assert.match(app.screen()[3], /working\s+first\s+Starting checks/)
+  update("working", "Starting checks", "Previous answer")
+  assert.match(app.screen()[3], /working\s+first\s+Previous answer/)
+  update("working", "Starting checks", "  ")
+  assert.match(app.screen()[3], /working\s+first\s+Previous answer/)
+  update("done", "Run complete", "Final answer")
+  assert.match(app.screen()[3], /done\s+first\s+Final answer/)
+  update("done", "Run complete")
+  assert.match(app.screen()[3], /done\s+first\s+Final answer/)
+  update("done", "Build completed without a reply")
+  assert.match(app.screen()[3], /done\s+first\s+Build completed/)
   update("working", "Checks finished")
   for (const state of ["done", "idle", "blocked", "error"]) {
-    update(state)
+    update(state, "  ")
     assert.match(app.screen()[3], new RegExp(`${state}\\s+first\\s+Checks finished`))
     assert.match(app.screen()[4], /idle\s+second\s+other pane/)
   }

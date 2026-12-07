@@ -105,6 +105,16 @@ function containsSubsequence(text: string, term: string): boolean {
   return true
 }
 
+function latestMessage(task: Task, previous: Row | undefined): string | undefined {
+  const reply = task.recentReply?.trim()
+  const reported = task.program.message?.trim()
+  if (task.state === "working" || task.state === "done") {
+    if (reply) return reply
+    if (reported === previous?.task.program.message?.trim()) return previous?.lastMessage
+  }
+  return reported || reply || previous?.lastMessage
+}
+
 function statusChanged(before: Row | undefined, task: Task, lastMessage: string | undefined): boolean {
   const old = before?.task.program
   const current = task.program
@@ -553,7 +563,7 @@ export function createDashboard(options: DashboardOptions) {
           .map(task => {
             const old = previous.get(task.id)
             const ownerChanged = changedOwners.has(JSON.stringify([task.target.server, task.target.blockId]))
-            const lastMessage = task.program.message ?? task.recentReply ?? old?.lastMessage
+            const lastMessage = latestMessage(task, old)
             return {
               task,
               unread: Boolean(old?.unread) || ownerChanged || (hadSnapshot && statusChanged(old, task, lastMessage)),
