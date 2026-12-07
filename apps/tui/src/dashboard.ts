@@ -107,16 +107,14 @@ function priority(state: TaskState): number {
 }
 
 function pathOf(task: BoardTask): string {
-  return [task.host, task.session, task.window, task.pane].filter(Boolean).join(" / ")
+  const host = task.host && sourceText(task)
+  return [host, task.session, task.window, task.pane].filter(Boolean).join(" / ")
 }
 
-function sourceText(task: BoardTask, width = Number.POSITIVE_INFINITY): string {
-  const source = task.source ?? "rex"
-  const host = task.host
+function sourceText({ host, source = "rex" }: BoardTask): string {
+  if (source === "rex" && (host === "This Mac" || host === "Local")) return "local"
   if (!host || (source === "herdr" && host === "Herdr")) return source
-  const suffix = ` (${source})`
-  const space = width - widthOf(suffix)
-  return space > 0 ? `${truncate(plain(host), space)}${suffix}` : `${host}${suffix}`
+  return host
 }
 
 function agentLabel(app: string | undefined): string {
@@ -488,7 +486,7 @@ export function createDashboard(options: DashboardOptions) {
             const agent = showAgentIcon ? agentIcon(task.agent, width >= 2 && frame.graphics) : undefined
             if (agent?.image) drawImage(frame, { x, y: top + y, columns: 2, rows: 1 }, agent.image)
             else {
-              const value = id === "source" ? sourceText(task, width) : cells[id]
+              const value = id === "source" ? sourceText(task) : cells[id]
               drawLine(frame, x, top + y, width, showAgentIcon && !agent ? "⁕" : value, style)
             }
           }

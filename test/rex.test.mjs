@@ -12,7 +12,6 @@ import { startAgentBoard, until } from "./fixture.mjs"
 const bundledRex = "/Applications/Rex.app/Contents/Helpers/Rex Server.rex/Contents/MacOS/rex"
 const project = fileURLToPath(new URL("../", import.meta.url))
 const boardBin = join(project, "node_modules", ".bin", "agent-board")
-const localHost = process.platform === "darwin" ? "This Mac" : "Local"
 
 function findRex() {
   if (process.env.REX_BIN) return process.env.REX_BIN
@@ -195,10 +194,7 @@ test("isolated Rex shows two records in one pane, clears them independently and 
       throw new Error(`${cause.message}\n${capture()}`, { cause })
     }
   }
-  await observed(
-    new RegExp(`◌ idle\\s+Local tab[^\\n]*${localHost}`),
-    "initial reported TUI row with its local host label",
-  )
+  await observed(/◌ idle\s+Local tab[^\n]*\blocal$/m, "initial reported TUI row with its local host label")
   await observed(/idle\s+Local tab[^\n]*\u{10eeee}/u, "the OpenAI PNG for Codex displayed in the Rex PTY")
   assert.doesNotMatch(capture(), /Root build|Verify bu/)
   writeFileSync(trigger, "reported")
@@ -405,7 +401,7 @@ test("the dashboard reads its config file and shows a saved host backed by a sec
           /ERROR\(e\) 0/.test(output) &&
           /Search \//.test(output) &&
           !/^ {4}TASK\s+STATUS/m.test(output) &&
-          /Remote tab\s+◎ WORKING\s+test-builder \(rex\)$/.test(
+          /Remote tab\s+◎ WORKING\s+test-builder$/.test(
             output.split("\n").find(line => line.includes("Remote tab")) ?? "",
           ) &&
           !/codex/.test(output)
@@ -426,7 +422,7 @@ test("the dashboard reads its config file and shows a saved host backed by a sec
     const output = capture()
     return (
       /╭ MORE ─+╮/.test(output) &&
-      /SOURCE: test-builder \(rex\)/.test(output) &&
+      /SOURCE: test-builder/.test(output) &&
       /AGENT: codex/.test(output) &&
       /OWNER: —/.test(output) &&
       /MESSAGE: Remote reply/.test(output)
