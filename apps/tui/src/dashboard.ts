@@ -46,11 +46,11 @@ type Filter = TaskState | undefined
 
 const defaultWidths: Record<ColumnId, number> = {
   status: 11,
-  task: 32,
-  message: 56,
+  task: 22,
+  message: 66,
   source: 31,
 }
-const narrowWidths: Record<ColumnId, number> = { status: 10, task: 16, message: 14, source: 16 }
+const narrowWidths: Record<ColumnId, number> = { status: 10, task: 12, message: 18, source: 16 }
 const shrinkOrder: readonly ColumnId[] = ["message", "task", "source", "status"]
 const workingIcons = ["○", "◎", "◉", "●"] as const
 const workingIconStepMs = 250

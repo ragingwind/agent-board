@@ -535,8 +535,8 @@ test("keeps every column in view and truncates long task names without moving an
   const messageColumn = screen[2].indexOf("Root message")
   const sourceColumn = screen[2].indexOf("claude@")
   assert.equal(taskColumn, 16)
-  assert.equal(messageColumn - taskColumn, 35)
-  assert.equal(sourceColumn - messageColumn, 59)
+  assert.equal(messageColumn - taskColumn, 25)
+  assert.equal(sourceColumn - messageColumn, 69)
   assert.match(screen[2], /› ○ working\s+Root plan\s+Root message\s+claude@local$/)
   assert.match(screen[3], /◌ idle\s+Root plan\s+Verify build · Child message\s+codex@local$/)
   assert.equal(screen[4], "")
@@ -544,7 +544,7 @@ test("keeps every column in view and truncates long task names without moving an
   longTitle.sessions[0].windows[0].panes[0].programs[0].title = `東京 ${"/tmp/build/scratchpad ".repeat(30)}`
   dashboard.update({ state: "live", snapshot: longTitle, changes: [] })
   screen = app.screen()
-  assert.match(screen[2], /○ working\s+東京 \/tmp\/build\/scratchpad .*…\s+Root message\s+claude@local$/)
+  assert.match(screen[2], /○ working\s+東京 \/tmp\/build\/scrat…\s+Root message\s+claude@local$/)
   assert.equal(widthOf(screen[3].slice(0, screen[3].indexOf("Verify build"))), messageColumn)
   assert.equal(widthOf(screen[3].slice(0, screen[3].indexOf("codex@"))), sourceColumn)
 
@@ -573,7 +573,7 @@ test("keeps every column in view and truncates long task names without moving an
   assert.doesNotMatch(app.screen().join("\n"), /Root message/)
   app.resize(65, 14)
   screen = app.screen()
-  assert.match(screen.join("\n"), /› ◕ blocked\s+東京 .*…\s+Verify build …\s+codex@local/)
+  assert.match(screen.join("\n"), /› ◕ blocked\s+東京 \/tmp\/…\s+Verify build · Ch…\s+codex@local/)
   dashboard.update({ state: "live", snapshot: data, changes: [] })
   assert.match(app.screen().join("\n"), /\[blocked\(b\) 0\]/)
   assert.match(app.screen().join("\n"), /No tasks in this filter/)
