@@ -47,11 +47,11 @@ type Filter = TaskState | undefined
 const defaultWidths: Record<ColumnId, number> = {
   status: 11,
   task: 22,
-  message: 66,
-  source: 31,
+  message: 75,
+  source: 22,
   age: 5,
 }
-const narrowWidths: Record<ColumnId, number> = { status: 10, task: 12, message: 18, age: 3, source: 16 }
+const narrowWidths: Record<ColumnId, number> = { status: 10, task: 12, message: 20, age: 3, source: 14 }
 const shrinkOrder: readonly ColumnId[] = ["message", "task", "source", "age", "status"]
 const workingIcons = ["○", "◎", "◉", "●"] as const
 const workingIconStepMs = 250
@@ -211,10 +211,16 @@ function messageText(row: Row, config: Readonly<DashboardConfig>, width?: number
 }
 
 function tableLayout(columns: readonly ColumnConfig[], availableWidth: number, gapPreference: number) {
-  const gaps = Math.max(0, columns.length - 1)
+  const boundaries = Math.max(0, columns.length - 1)
   const minCellSpace = 36
-  const gap = gaps ? Math.min(gapPreference, Math.max(0, Math.floor((availableWidth - minCellSpace) / gaps))) : 0
-  const cellSpace = availableWidth - gap * gaps
+  const gap = boundaries
+    ? Math.min(gapPreference, Math.max(0, Math.floor((availableWidth - minCellSpace) / boundaries)))
+    : 0
+  const gaps = columns.slice(1).map(({ id }, index) => {
+    const previous = columns[index].id
+    return (previous === "source" && id === "age") || (previous === "age" && id === "source") ? Math.min(gap, 1) : gap
+  })
+  const cellSpace = availableWidth - gaps.reduce((sum, width) => sum + width, 0)
   const widths = columns.map(column => Math.min(cellSpace, column.width ?? defaultWidths[column.id]))
   let overflow = widths.reduce((sum, width) => sum + width, 0) - cellSpace
   for (const id of shrinkOrder) {
@@ -225,11 +231,12 @@ function tableLayout(columns: readonly ColumnConfig[], availableWidth: number, g
     widths[index] -= reduction
     overflow -= reduction
   }
-  if (overflow <= 0) return { widths, gap }
+  if (overflow <= 0) return { widths, gaps, spare: -overflow }
   const total = cellSpace + overflow
   let used = 0
   return {
-    gap,
+    gaps,
+    spare: 0,
     widths: widths.map(width => {
       const start = Math.round((used * cellSpace) / total)
       used += width
@@ -334,6 +341,7 @@ export function createDashboard(options: DashboardOptions) {
     task: BoardTask,
     agentHidden: boolean | undefined,
     style: StyleInput,
+    alignRight: boolean,
   ): void {
     const host = sourceText(task)
     const app = agentHidden ? undefined : task.agent?.trim()
@@ -341,14 +349,18 @@ export function createDashboard(options: DashboardOptions) {
     const imageWidth = 2
     const icon =
       app && config.showIcons ? agentIcon(app, frame.graphics && width > imageWidth + separator.length) : undefined
-    if (icon?.image) {
-      drawImage(frame, { x, y, columns: imageWidth, rows: 1 }, icon.image)
-      drawLine(frame, x + imageWidth, y, width - imageWidth, separator + host, style)
-      return
-    }
     const name = app && (config.showIcons && !icon ? "⁕" : agentLabel(app))
-    const value = name && width > widthOf(name) + separator.length ? name + separator + host : host
-    drawLine(frame, x, y, width, value, style)
+    const image = icon?.image
+    const imageCells = image ? imageWidth : 0
+    const label = image
+      ? separator + host
+      : name && width > widthOf(name) + separator.length
+        ? name + separator + host
+        : host
+    const value = truncate(plain(label), width - imageCells)
+    const start = alignRight ? x + width - imageCells - widthOf(value) : x
+    if (image) drawImage(frame, { x: start, y, columns: imageWidth, rows: 1 }, image)
+    drawLine(frame, start + imageCells, y, width - imageCells, value, style)
   }
 
   function sourceStates() {
@@ -499,8 +511,11 @@ export function createDashboard(options: DashboardOptions) {
     const detailsWidth = detailsOpen ? (width < 50 ? width : Math.min(48, Math.round(width * 0.4))) : 0
     const panelGap = detailsWidth > 0 && detailsWidth < width ? 2 : 0
     const tableWidth = width - detailsWidth - panelGap
-    const { widths, gap } = tableLayout(visibleColumns, Math.max(0, tableWidth - 2), config.columnGap)
+    const { widths, gaps, spare } = tableLayout(visibleColumns, Math.max(0, tableWidth - 2), config.columnGap)
     const statusVisible = statusColumn >= 0 && widths[statusColumn] > 1
+    const ageColumn = visibleColumns.findIndex(column => column.id === "age")
+    const ageWidth = widths[ageColumn] ?? 0
+    const ageOffset = ageColumn === visibleColumns.length - 1 ? spare : 0
 
     if (tableWidth > 0) {
       if (visible.length === 0 && update?.state === "live" && listHeight > 0) {
@@ -515,29 +530,33 @@ export function createDashboard(options: DashboardOptions) {
         const isSelected = item.task.id === selectedId
         const isPinned = pinnedIds.has(item.task.id)
         const style = isSelected ? selectedStyle : item.unread ? changedStyle : rowStyle
+        const metadataStyle = { ...style, dim: true }
         const y = tableTop + index * stride
         if (isSelected) {
           paint(frame, { x: left, y: top + y, columns: tableWidth, rows: 1 }, style)
         }
         if (isPinned || isSelected) drawLine(frame, left, top + y, tableWidth, isPinned ? "*" : "›", style)
         const { task } = item
-        const cells: Record<Exclude<ColumnId, "source">, string> = {
+        const cells: Record<Exclude<ColumnId, "source" | "age">, string> = {
           status: statusText(task.state, config, statusVisible && !item.reconnecting ? frame : undefined),
           task: task.title,
           message: messageText(item, config, widths[messageColumn]),
-          age: elapsedText(task.updatedAt, now) ?? "",
         }
+        const age = truncate(elapsedText(task.updatedAt, now) ?? "", ageWidth)
+        const agePadding = age ? ageWidth - widthOf(age) : 0
         let x = left + 2
         visibleColumns.forEach(({ id, agentHidden }, column) => {
           const width = widths[column]
           if (width > 0) {
-            if (id === "source") drawSource(frame, x, top + y, width, task, agentHidden, style)
-            else if (id === "age") {
-              const ageX = column === widths.length - 1 ? left + tableWidth - width : x
-              drawLine(frame, ageX, top + y, width, cells.age.padStart(width), style)
+            if (id === "source") {
+              const nextToAge = column + 1 === ageColumn && ageWidth > 0
+              const offset = nextToAge ? ageOffset + agePadding : 0
+              drawSource(frame, x + offset, top + y, width, task, agentHidden, metadataStyle, nextToAge)
+            } else if (id === "age") {
+              drawLine(frame, x + ageOffset + agePadding, top + y, ageWidth, age, metadataStyle)
             } else drawLine(frame, x, top + y, width, cells[id], style)
           }
-          x += width + gap
+          x += width + (gaps[column] ?? 0)
         })
       })
     }

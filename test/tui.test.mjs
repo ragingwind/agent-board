@@ -80,7 +80,7 @@ test("Herdr uses the adapter's states and shows the pane as its open target", ()
   assert.match(details, /Pane: pane-1/)
 })
 
-test("Age advances at the right edge and More keeps completed elapsed time fixed", t => {
+test("dims Source and Age, keeps them one space apart, and freezes completed durations", t => {
   const start = Date.parse("2026-12-08T00:00:00Z")
   t.mock.timers.enable({ apis: ["Date"], now: start + 125_000 })
   const dashboard = createView({
@@ -108,10 +108,18 @@ test("Age advances at the right edge and More keeps completed elapsed time fixed
   update(task)
   app.settle()
   const [, , buildRow, reviewRow] = app.screen()
-  assert.match(buildRow, /Build\s+local\s+2m$/)
-  assert.match(reviewRow, /Review\s+build-host\s+45s$/)
+  assert.match(buildRow, /Build\s+local 2m$/)
+  assert.match(reviewRow, /Review\s+build-host 45s$/)
   assert.equal(widthOf(buildRow), 170)
   assert.equal(widthOf(reviewRow), 170)
+  for (const [row, y, title, host, age] of [
+    [buildRow, 2, "Build", "local", "2m"],
+    [reviewRow, 3, "Review", "build-host", "45s"],
+  ]) {
+    assert.equal(app.cell(widthOf(row.slice(0, row.indexOf(title))), y).dim, false)
+    assert.equal(app.cell(widthOf(row.slice(0, row.indexOf(host))), y).dim, true)
+    assert.equal(app.cell(170 - age.length, y).dim, true)
+  }
   app.press("m")
   assert.match(app.screen().join("\n"), /Updated: 2m ago/)
   assert.match(app.screen().join("\n"), /Elapsed: 2m 5s/)
@@ -359,8 +367,8 @@ test("opens the selected task's More pane on the right and closes it with m or E
   dashboard.update({ state: "live", snapshot: data, changes: [] })
   let screen = app.screen().join("\n")
   assert.doesNotMatch(screen, /test-builder-longname-remote|Agent:|Owner:/)
-  assert.match(screen, /first\s+codex @ test-builder-longname-…$/m)
-  assert.match(screen, /second\s+claude @ test-builder-longname…$/m)
+  assert.match(screen, /first\s+codex @ test-builder-…$/m)
+  assert.match(screen, /second\s+claude @ test-builder…$/m)
 
   app.press("m")
   screen = app.screen().join("\n")
@@ -588,7 +596,7 @@ test("keeps every column in view and truncates long task names without moving an
   const sourceColumn = screen[2].indexOf("claude @")
   assert.equal(taskColumn, 16)
   assert.equal(messageColumn - taskColumn, 25)
-  assert.equal(sourceColumn - messageColumn, 69)
+  assert.equal(sourceColumn - messageColumn, 78)
   assert.match(screen[2], /› ○ working\s+Root plan\s+Root message\s+claude @ local$/)
   assert.match(screen[3], /◌ idle\s+Root plan\s+Verify build · Child message\s+codex @ local$/)
   assert.equal(screen[4], "")
@@ -625,7 +633,7 @@ test("keeps every column in view and truncates long task names without moving an
   assert.doesNotMatch(app.screen().join("\n"), /Root message/)
   app.resize(65, 14)
   screen = app.screen()
-  assert.match(screen.join("\n"), /› ◕ blocked\s+東京 \/tmp\/…\s+Verify build · Ch…\s+codex @ local/)
+  assert.match(screen.join("\n"), /› ◕ blocked\s+東京 \/tmp\/…\s+Verify build · Chil…\s+codex @ local/)
   dashboard.update({ state: "live", snapshot: data, changes: [] })
   assert.match(app.screen().join("\n"), /\[blocked\(b\) 0\]/)
   assert.match(app.screen().join("\n"), /No tasks in this filter/)
