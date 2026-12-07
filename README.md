@@ -104,4 +104,4 @@ npm test
 npm run test:rex
 ```
 
-`npm test`는 SDK, TUI, 패키지 설치를 검사합니다. Rex 통합 테스트는 임시 소켓과 상태 디렉터리에 별도 서버를 시작합니다. 기능별 실행 명령과 검증 상태는 [작업 이슈](docs/issues.md)에 있습니다.
+`npm test`는 SDK, TUI, 패키지 설치를 검사합니다. Rex 통합 테스트는 임시 소켓과 상태 디렉터리에 별도 서버를 시작합니다.
