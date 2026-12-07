@@ -7,8 +7,9 @@ local function require_reply(value, err)
   return value
 end
 
-local assistant_markers = { codex = "•", ["claude-code"] = "⏺", claude = "⏺" }
-local function recent_reply(session, block, marker)
+local claude_markers = { ["⏺"] = true, ["●"] = true }
+local assistant_markers = { codex = { ["•"] = true }, ["claude-code"] = claude_markers, claude = claude_markers }
+local function recent_reply(session, block, markers)
   local screen = rex.call("com.superlogical.terminal.format", {
     session_id = session, block_id = block, args = { format = "text", trim = true, unwrap = true, max_bytes = 32768 }
   })
@@ -26,8 +27,8 @@ local function recent_reply(session, block, marker)
   if type(content) ~= "string" then return nil end
   local latest
   for line in content:gmatch("[^" .. string.char(10) .. "]+") do
-    local reply = line:match("^%s*" .. marker .. "%s+(.+)")
-    if reply then latest = reply end
+    local marker, reply = line:match("^%s*(%S+)%s+(%S.*)")
+    if marker and markers[marker] then latest = reply end
   end
   return latest
 end
@@ -53,10 +54,10 @@ for _, listed in ipairs(attached.sessions or {}) do
             if status then
               for _, record in ipairs(status.records or {}) do
                 local app = record.effective_app or record.app
-                local marker = assistant_markers[app]
-                if ${includeConversation} and (not record.id or record.id == "") and marker
+                local markers = assistant_markers[app]
+                if ${includeConversation} and (not record.id or record.id == "") and markers
                   and (record.state == "working" or record.state == "done" or not (record.msg and record.msg:find("%S"))) then
-                  pane.recentReply = recent_reply(view.session_id, block.block_id, marker)
+                  pane.recentReply = recent_reply(view.session_id, block.block_id, markers)
                 end
                 table.insert(pane.programs, {
                   id = record.id or "", state = record.state, app = app,

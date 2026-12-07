@@ -103,7 +103,7 @@ test("isolated Rex shows two records in one pane, clears them independently and 
       } else if (state === "finished") {
         send("state=done:app=claude-code:title=" + encode("Root build") + ":msg=" + encode("Run complete"))
       } else if (state === "final-reply") {
-        process.stdout.write("⏺ Final reply\\n")
+        process.stdout.write("● Final reply\\n")
       }
       previous = state
     }, 35)
