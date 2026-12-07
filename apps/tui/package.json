@@ -4,6 +4,10 @@
   "type": "module",
   "dependencies": {
     "@rex-board/sdk": "0.1.0",
+    "pngjs": "7.0.0",
     "tui": "0.2.1"
+  },
+  "devDependencies": {
+    "@types/pngjs": "6.0.5"
   }
 }

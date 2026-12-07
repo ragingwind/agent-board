@@ -2,6 +2,7 @@ import assert from "node:assert/strict"
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
+import { fileURLToPath } from "node:url"
 import test from "node:test"
 import { createTestApp } from "tui"
 import { defaultConfig, loadConfig } from "../apps/tui/dist/config.js"
@@ -149,6 +150,30 @@ test("remote panes show their host and pass it to tab navigation even if another
   assert.match(screen, /Offline host reconnecting/)
   app.press("enter")
   assert.deepEqual(opened, [{ server: "builder", sessionId: "session:work", windowId: "window:app", blockId: "block:alpha" }])
+})
+
+test("draws matched agent PNGs through Kitty graphics and falls back to at most six cells", () => {
+  const dashboard = createDashboard({
+    config: { ...defaultConfig, agentIcons: {
+      bespoke: fileURLToPath(new URL("../apps/tui/assets/agents/pi.png", import.meta.url)),
+    } },
+    async open() {},
+    redraw: () => { app.frame.redraw(); app.settle() },
+    quit() {},
+  })
+  const app = createTestApp({ view: dashboard.view, keys: dashboard.keys, columns: 120, rows: 15, graphics: true })
+  const data = snapshot("working", "idle")
+  const programs = data.sessions[0].windows[0].panes[1].programs
+  programs[0].app = "unmapped-agent"
+  programs.push({ ...programs[0], id: "custom", app: "bespoke", title: "custom icon" })
+  dashboard.update({ state: "live", snapshot: data, changes: [] })
+  const screen = app.screen()
+  assert.match(screen[3], /\u{10eeee}/u)
+  assert.match(screen[4], /unmap…\s+This Mac$/)
+  assert.match(screen[5], /custom icon.*\u{10eeee}/u)
+  assert.equal(app.graphics().match(/\x1b_Ga=t,f=32,s=48,v=48,/g)?.length, 2)
+  app.press("down")
+  assert.doesNotMatch(app.graphics(), /\x1b_Ga=t/)
 })
 
 test("opens the selected task's More pane on the right and closes it with m or Escape", () => {
@@ -302,7 +327,7 @@ test("keeps every column in view and truncates long task names without moving an
   const taskColumn = screen[2].indexOf("Task")
   const messageColumn = screen[2].indexOf("Message")
   const agentColumn = screen[2].indexOf("Agent")
-  assert.equal(messageColumn - taskColumn - 3, 66)
+  assert.equal(messageColumn - taskColumn - 3, 67)
   assert.ok(messageColumn - taskColumn < agentColumn - messageColumn)
   assert.match(screen[3], /› ○ working\s+Root plan\s+Root message\s+claude\s+This Mac$/)
   assert.match(screen[4], /◌ idle\s+Verify build\s+Child message\s+codex\s+This Mac$/)
@@ -343,7 +368,7 @@ test("keeps every column in view and truncates long task names without moving an
   assert.doesNotMatch(app.screen().join("\n"), /東京|Root message/)
   app.resize(65, 14)
   screen = app.screen()
-  assert.match(screen.join("\n"), /› ◕ blocked\s+Verify…\s+Child mess…\s+codex\s+This Mac/)
+  assert.match(screen.join("\n"), /› ◕ blocked\s+Verify …\s+Child messa…\s+codex\s+This Mac/)
   dashboard.update({ state: "live", snapshot: data, changes: [] })
   assert.match(app.screen().join("\n"), /\[blocked\(b\) 0\]/)
   assert.match(app.screen().join("\n"), /No tasks in this filter/)
@@ -570,10 +595,12 @@ test("loads user settings and applies margins, spacing, style, case and status i
     headingStyle: "underline", rowStyle: "italic", refreshIntervalMs: 240,
     selectedStyle: { font: "bold-italic", foreground: "#ff0000", background: 4 },
     columns: [{ id: "task", width: 8 }, { id: "message", hidden: true }, { id: "status" }],
+    agentIcons: { codex: "icons/codex.png" },
     statusIcons: { working: "⚙️" },
   }))
   const config = loadConfig(env)
   assert.equal(config.refreshIntervalMs, 240)
+  assert.equal(config.agentIcons.codex, join(target, "icons/codex.png"))
   const dashboard = createDashboard({
     config,
     async open() {},
@@ -625,6 +652,7 @@ test("rejects invalid settings and keeps omitted settings at defaults", t => {
     ['{"columns":[{"id":"task","hidden":"yes"}]}', /hidden must be true or false/],
     ['{"statusIcons":{"idle":"abc"}}', /statusIcons.idle must be empty or occupy/],
     ['{"statusIcons":{"idle":"\\n"}}', /statusIcons.idle must be empty or occupy/],
+    ['{"agentIcons":{"codex":48}}', /agentIcons.codex must be a PNG path/],
     ['{"margin":2}', /Unknown setting margin/],
   ]) {
     writeFileSync(path, input)

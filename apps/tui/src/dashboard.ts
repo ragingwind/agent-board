@@ -1,5 +1,6 @@
 import { projectTasks, type BoardUpdate, type RexTarget, type Task, type TaskState } from "@rex-board/sdk"
-import { Input, matchesShortcut, paint, text, truncate, widthOf, wrap, type AppOptions, type Frame, type Key, type StyleInput } from "tui"
+import { Input, drawImage, matchesShortcut, paint, text, truncate, widthOf, wrap, type AppOptions, type Frame, type Key, type StyleInput } from "tui"
+import { agentIconLookup } from "./agent-icons.js"
 import { defaultConfig, type ColumnId, type DashboardConfig, type FontStyle } from "./config.js"
 
 interface DashboardOptions {
@@ -82,7 +83,7 @@ function hostOf(task: Task): string {
 
 function agentLabel(app: string | undefined): string {
   if (app?.toLowerCase() === "claude-code") return "claude"
-  return app ?? ""
+  return truncate(plain(app ?? ""), 6)
 }
 
 function plain(value: string): string {
@@ -221,6 +222,7 @@ function drawDetails(
 
 export function createDashboard(options: DashboardOptions) {
   const config = options.config ?? defaultConfig
+  const agentIcon = agentIconLookup(config.agentIcons)
   const visibleColumns = config.columns.filter(column => !column.hidden)
   const statusColumn = visibleColumns.findIndex(column => column.id === "status")
   const autoTaskColumn = visibleColumns.findIndex(column => column.id === "task" && column.width === undefined)
@@ -349,7 +351,7 @@ export function createDashboard(options: DashboardOptions) {
       statusWidth = Math.max(statusWidth, Math.min(Math.floor(tableWidth / 3), widthOf(statusText(state, config))))
     }
     const hostWidth = Math.min(maxHostWidth, Math.max(widthOf(columnLabels.location), Math.floor(tableWidth / 4)))
-    const agentWidth = Math.min(8, Math.max(widthOf(columnLabels.agent), Math.floor(tableWidth / 7)))
+    const agentWidth = Math.min(6, Math.max(widthOf(columnLabels.agent), Math.floor(tableWidth / 7)))
     const defaultWidths: Partial<Record<ColumnId, number>> = { status: statusWidth, agent: agentWidth, location: hostWidth }
     const columnSizes = visibleColumns.map(column => {
       const width = column.width ?? defaultWidths[column.id]
@@ -363,13 +365,16 @@ export function createDashboard(options: DashboardOptions) {
       widths[autoMessageColumn] += reduction
     }
     const statusVisible = statusColumn >= 0 && widths[statusColumn] > 1
-    const drawTableLine = (y: number, values: string[], style: StyleInput) => {
+    const drawTableLine = (y: number, values: string[], style: StyleInput, app?: string) => {
       let x = left + 2
       values.forEach((value, index) => {
         const width = widths[index]
         const cell = truncate(plain(value), width)
         const padding = visibleColumns[index].id === "location" ? width - widthOf(cell) : 0
-        text(frame, x + padding, top + y, cell, style)
+        const icon = visibleColumns[index].id === "agent" && width >= 2 && frame.graphics && config.showIcons
+          ? agentIcon(app) : undefined
+        if (icon) drawImage(frame, { x, y: top + y, columns: 2, rows: 1 }, icon)
+        else text(frame, x + padding, top + y, cell, style)
         x += width + gap
       })
     }
@@ -390,7 +395,7 @@ export function createDashboard(options: DashboardOptions) {
         }
         if (isPinned || isSelected) drawLine(frame, left, top + y, tableWidth, isPinned ? "*" : "›", style)
         const cells = cellsFor(item, config, statusVisible && !item.reconnecting ? frame : undefined)
-        drawTableLine(y, visibleColumns.map(column => cells[column.id]), style)
+        drawTableLine(y, visibleColumns.map(column => cells[column.id]), style, item.task.program.app)
       })
     }
 

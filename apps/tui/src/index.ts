@@ -1,5 +1,6 @@
 import { RexBoard } from "@rex-board/sdk"
-import { runApp } from "tui"
+import { colorDepthOf, runApp } from "tui"
+import { acceptsGraphicsQuery, graphicsQuery } from "./agent-icons.js"
 import { loadConfig } from "./config.js"
 import { createDashboard } from "./dashboard.js"
 import { layoutKeyInput, layoutKeyOutput } from "./terminal-keys.js"
@@ -33,12 +34,21 @@ async function main() {
     redraw: () => app.redraw(),
     quit: onSignal,
   })
+  const probeGraphics = config.showIcons && config.columns.some(column => column.id === "agent" && !column.hidden) &&
+    colorDepthOf(process.env) === "truecolor" && process.env.TERM?.toLowerCase() !== "dumb"
   const app = runApp({
     view: dashboard.view,
-    keys: dashboard.keys,
+    keys(key, frame) {
+      if (probeGraphics && acceptsGraphicsQuery(key)) {
+        frame.graphics = true
+        return true
+      }
+      return dashboard.keys(key, frame)
+    },
     input: layoutKeyInput(process.stdin),
     output: layoutKeyOutput(process.stdout),
   })
+  if (probeGraphics && !app.frame.graphics) process.stdout.write(graphicsQuery)
   process.once("SIGTERM", onSignal)
   process.once("SIGHUP", onSignal)
   const updates = (async () => {

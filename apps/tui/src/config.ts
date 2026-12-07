@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs"
 import { homedir } from "node:os"
-import { isAbsolute, join } from "node:path"
+import { dirname, isAbsolute, join, resolve } from "node:path"
 import { widthOf, type Color } from "tui"
 
 const fontStyles = ["normal", "bold", "italic", "bold-italic", "underline", "dim"] as const
@@ -36,6 +36,7 @@ export interface DashboardConfig {
   labelCase: typeof labelCases[number]
   showIcons: boolean
   statusIcons: Readonly<Record<string, string>>
+  agentIcons: Readonly<Record<string, string>>
   columns: readonly Readonly<ColumnConfig>[]
   refreshIntervalMs: number
 }
@@ -51,6 +52,7 @@ export const defaultConfig: Readonly<DashboardConfig> = Object.freeze({
   labelCase: "preserve",
   showIcons: true,
   statusIcons: defaultStatusIcons,
+  agentIcons: Object.freeze({}),
   columns: defaultColumns,
   refreshIntervalMs: 10_000,
 })
@@ -139,7 +141,16 @@ function parseStatusIcons(value: unknown): DashboardConfig["statusIcons"] {
   return { ...defaultStatusIcons, ...Object.fromEntries(entries) }
 }
 
-function parseConfig(value: unknown): DashboardConfig {
+function parseAgentIcons(value: unknown, directory: string): DashboardConfig["agentIcons"] {
+  if (value === undefined) return defaultConfig.agentIcons
+  if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("agentIcons must be an object")
+  return Object.fromEntries(Object.entries(value).map(([name, path]) => {
+    if (typeof path !== "string" || !path.trim()) throw new Error(`agentIcons.${name} must be a PNG path`)
+    return [name, path.startsWith("~/") ? join(homedir(), path.slice(2)) : resolve(directory, path)]
+  }))
+}
+
+function parseConfig(value: unknown, directory: string): DashboardConfig {
   if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("Expected a JSON object")
   const settings = value as Record<string, unknown>
   for (const key of Object.keys(settings)) {
@@ -158,6 +169,7 @@ function parseConfig(value: unknown): DashboardConfig {
     labelCase: choice(settings.labelCase, "labelCase", labelCases, defaultConfig.labelCase),
     showIcons,
     statusIcons: parseStatusIcons(settings.statusIcons),
+    agentIcons: parseAgentIcons(settings.agentIcons, directory),
     columns: parseColumns(settings.columns),
     refreshIntervalMs: integer(settings, "refreshIntervalMs", 1, 2_147_483_647),
   }
@@ -168,7 +180,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Readonly<Dashb
   const root = xdg && isAbsolute(xdg) ? xdg : join(homedir(), ".config")
   const path = join(root, "rex-board", "config.json")
   try {
-    return parseConfig(JSON.parse(readFileSync(path, "utf8")))
+    return parseConfig(JSON.parse(readFileSync(path, "utf8")), dirname(path))
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === "ENOENT") return defaultConfig
     throw new Error(`${path}: ${(error as Error).message}`, { cause: error })

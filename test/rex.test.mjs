@@ -116,6 +116,7 @@ test("isolated Rex shows two records in one pane, clears them independently and 
   writeFileSync(join(config, "rex-board", "config.json"), '{"refreshIntervalMs":150}')
   const boardTab = json("window", "new", "Dashboard", "-s", consoleSession.session_id, "--focus=false", "--json",
     "--cwd", project, "--env", "REX_BIN=" + rex, "--env", "REX_SERVER=" + endpoint,
+    "--env", "NO_COLOR=",
     "--env", "XDG_CONFIG_HOME=" + config, "--shell=none", "--", "npm", "start", "--", "--current-server")
   const dashboardBlock = boardTab.block_ids[0]
   const populated = await board.snapshot()
@@ -143,7 +144,8 @@ test("isolated Rex shows two records in one pane, clears them independently and 
   await observed(new RegExp(`◌ idle\\s+Local tab[^\\n]*${localHost}`), "initial reported TUI row with its local host label")
   assert.doesNotMatch(capture(), /Root build|Verify bu/)
   writeFileSync(trigger, "reported")
-  await observed(/◕ blocked\s+Verify bu(?:ild|i?…)[^\n]*\n[^\n]*[○◎◉●] working\s+Root build[^\n]*\bclaude\s/, "two Tasks from the same Rex pane")
+  await observed(/◕ blocked\s+Verify bu(?:ild|i?…)[^\n]*\n[^\n]*[○◎◉●] working\s+Root build/, "two Tasks from the same Rex pane")
+  await observed(/working\s+Root build[^\n]*\u{10eeee}/u, "Claude Code PNG displayed in the Rex PTY")
   await observed(/working\s+Root build\s+First reply/, "the latest assistant reply when the status has no msg")
   writeFileSync(trigger, "conversation")
   await observed(/working\s+Root build\s+Latest reply/, "the latest assistant reply after a periodic refresh without a status report")

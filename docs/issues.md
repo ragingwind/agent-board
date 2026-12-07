@@ -130,6 +130,12 @@ SDK 단독 실행 중 Rex fixture 프로세스보다 임시 디렉터리를 먼�
 
 - `npm run test:tui`에서 선택 행의 글자색과 배경색, `p` 고정 행의 필터·검색·스크롤 동작, Task 열의 자동 폭과 Agent 짧은 이름을 검사한다.
 
+### RB-22 · 물리 키로 상태 필터 선택과 Agent PNG 표시
+
+- `npm run test:tui`에서 다른 언어의 키 이벤트가 물리 상태 단축키로 동작하고 검색어의 문자는 그대로 입력되는지 확인한다.
+- `npm run test:tui`에서 번들 PNG와 설정으로 지정한 PNG를 Kitty 그래픽으로 출력하고, 매칭되지 않는 에이전트는 6셀 이내의 텍스트로 표시하는지 확인한다.
+- `npm run test:rex`에서 격리된 Rex PTY에 물리 키 이벤트를 보내고 Claude Code PNG가 출력되는지 확인한다.
+
 ## 실행과 검증
 
 저장소 루트에서 Node 24와 npm으로 `npm ci`를 실행한다.
