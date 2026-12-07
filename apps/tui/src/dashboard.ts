@@ -315,23 +315,18 @@ export function createDashboard(options: DashboardOptions) {
     agentHidden: boolean | undefined,
     style: StyleInput,
   ): void {
-    const host = sourceText(task)
+    const host = plain(sourceText(task))
     const app = agentHidden ? undefined : task.agent?.trim()
-    const separator = "@"
     const imageWidth = 2
-    if (!app || width <= separator.length + 1) {
-      drawLine(frame, x, y, width, host, style)
-      return
-    }
-    const icon = config.showIcons ? agentIcon(app, frame.graphics && width > imageWidth + separator.length) : undefined
-    if (icon?.image) {
-      drawImage(frame, { x, y, columns: imageWidth, rows: 1 }, icon.image)
-      drawLine(frame, x + imageWidth, y, width - imageWidth, separator + host, style)
-      return
-    }
-    const name = config.showIcons && !icon ? "⁕" : agentLabel(app)
-    const value = width > widthOf(name) + separator.length ? name + separator + host : host
-    drawLine(frame, x, y, width, value, style)
+    const icon = app && config.showIcons ? agentIcon(app, frame.graphics && width > imageWidth + 1) : undefined
+    const name = app && (config.showIcons && !icon ? "⁕" : agentLabel(app))
+    const suffix = icon?.image ? "@" : name ? `@${name}` : ""
+    const imageCells = icon?.image ? imageWidth : 0
+    const hostWidth = width - imageCells - widthOf(suffix)
+    const value = hostWidth > 0 ? truncate(host, hostWidth) + suffix : truncate(host, width)
+    const textEnd = x + width - imageCells
+    drawLine(frame, textEnd - widthOf(value), y, widthOf(value), value, style)
+    if (icon?.image) drawImage(frame, { x: textEnd, y, columns: imageWidth, rows: 1 }, icon.image)
   }
 
   function sourceStates() {

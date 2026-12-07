@@ -38,7 +38,7 @@ rex.bind("board/[KeyM]", "pane.send_key", { key = "m" })
 rex.bind("board/[KeyQ]", "pane.send_key", { key = "q" })
 ```
 
-상태 탭 아래에는 Status, Task, Message, Source 순서로 행이 나옵니다. 각 열은 왼쪽으로 정렬됩니다. Source는 에이전트 아이콘과 호스트를 한 열에 표시합니다. 텍스트 예시는 `codex@local`과 `claude@build-host`입니다. 에이전트 정보가 없으면 호스트만 표시합니다. 호스트는 로컬 Rex에서 `local`, 원격 Rex에서 호스트 이름, Herdr에서 `herdr`입니다. More에서 전체 Source, Agent, Owner와 pane 경로를 볼 수 있습니다.
+상태 탭 아래에는 Status, Task, Message, Source 순서로 행이 나옵니다. Source는 호스트 뒤에 에이전트 아이콘을 붙여 오른쪽으로 정렬합니다. 텍스트 예시는 `local@codex`와 `build-host@claude`입니다. 에이전트 정보가 없으면 호스트만 표시합니다. 호스트는 로컬 Rex에서 `local`, 원격 Rex에서 호스트 이름, Herdr에서 `herdr`입니다. More에서 전체 Source, Agent, Owner와 pane 경로를 볼 수 있습니다.
 
 하위 작업 행은 Rex가 보고한 상태를 표시합니다. Task에는 같은 pane의 상위 작업 제목을, Message에는 하위 작업 제목과 상태 메시지를 표시합니다. 상위 작업 제목이 없으면 Rex 탭 이름을 사용합니다.
 
