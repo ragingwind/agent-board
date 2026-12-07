@@ -87,10 +87,10 @@ test("shows empty, disconnected and open-failure states", async () => {
   const app = createTestApp({ view: dashboard.view, keys: dashboard.keys, columns: 120, rows: 12 })
   dashboard.update({ state: "live", snapshot: { sessions: [] }, changes: [] })
   app.settle()
-  assert.match(app.screen()[0], /^\[All 0\]  idle 0  working 0  blocked 0  done 0  error 0\s+0 tasks$/)
+  assert.match(app.screen()[0], /^\[all\(a\) 0\]  idle\(i\) 0  working\(w\) 0  blocked\(b\) 0  done\(d\) 0  error\(e\) 0  search \(\/\)\s+0 tasks$/)
   assert.match(app.screen().join("\n"), /No tasks reported/)
   app.press("right")
-  assert.match(app.screen()[0], /\[idle 0\]/)
+  assert.match(app.screen()[0], /\[idle\(i\) 0\]/)
   assert.match(app.screen()[3], /No tasks in this filter/)
   app.press("left")
   const cached = snapshot("working", "idle")
@@ -149,7 +149,7 @@ test("remote panes show their host and pass it to tab navigation even if another
   assert.deepEqual(opened, [{ server: "builder", sessionId: "session:work", windowId: "window:app", blockId: "block:alpha" }])
 })
 
-test("opens the selected task's details on the right and closes them with d or Escape", () => {
+test("opens the selected task's More pane on the right and closes it with m or Escape", () => {
   let quits = 0
   const dashboard = createDashboard({
     async open() {},
@@ -172,9 +172,9 @@ test("opens the selected task's details on the right and closes them with d or E
   assert.doesNotMatch(screen, /test-builder-longname|Agent:|Owner:/)
   assert.match(screen, /first\s+codex\s+test-builder-longna…$/m)
 
-  app.press("d")
+  app.press("m")
   screen = app.screen().join("\n")
-  assert.match(screen, /Status\s+Task\s+Message\s+Agent\s+Host\s*│ Details/)
+  assert.match(screen, /Status\s+Task\s+Message\s+Agent\s+Host\s*│ More/)
   assert.match(screen, /│ Host: test-builder-longname/)
   assert.match(screen, /│ Agent: codex/)
   assert.match(screen, /│ Owner: client:alpha/)
@@ -182,9 +182,9 @@ test("opens the selected task's details on the right and closes them with d or E
 
   app.press("down")
   assert.match(app.screen().join("\n"), /│ Agent: claude-code[^\n]*\n[^\n]*│ Owner: client:beta/)
-  app.press("d")
+  app.press("m")
   assert.doesNotMatch(app.screen().join("\n"), /│|client:beta/)
-  app.press("d")
+  app.press("m")
   app.press("escape")
   assert.doesNotMatch(app.screen().join("\n"), /│|client:beta/)
   assert.match(app.screen().join("\n"), /› ◌ idle\s+second/)
@@ -216,17 +216,17 @@ test("accepts Korean jamo and function keys for details and quit", () => {
   })
   const app = createTestApp({ view: dashboard.view, keys: dashboard.keys })
   dashboard.update({ state: "live", snapshot: snapshot("working", "idle"), changes: [] })
-  app.input("\x1b[200~ㅇㅂ\x1b[201~")
-  assert.doesNotMatch(app.screen().join("\n"), /│ Details/)
+  app.input("\x1b[200~ㅡㅂ\x1b[201~")
+  assert.doesNotMatch(app.screen().join("\n"), /│ More/)
   assert.equal(quits, 0)
-  app.input("ㅇ")
-  assert.match(app.screen().join("\n"), /│ Details/)
-  app.input("\x1b[100;1;12615u")
-  assert.doesNotMatch(app.screen().join("\n"), /│ Details/)
+  app.input("ㅡ")
+  assert.match(app.screen().join("\n"), /│ More/)
+  app.input("\x1b[109;1;12641u")
+  assert.doesNotMatch(app.screen().join("\n"), /│ More/)
   app.press("f2")
-  assert.match(app.screen().join("\n"), /│ Details/)
-  app.input("ᄋ")
-  assert.doesNotMatch(app.screen().join("\n"), /│ Details/)
+  assert.match(app.screen().join("\n"), /│ More/)
+  app.input("ᅳ")
+  assert.doesNotMatch(app.screen().join("\n"), /│ More/)
   app.input("ㅂ")
   assert.equal(quits, 1)
   app.press("f10")
@@ -241,7 +241,7 @@ test("animates the working icon in the table and details, and stops when no work
   })
   const app = createTestApp({ view: dashboard.view, keys: dashboard.keys, columns: 110, rows: 15 })
   dashboard.update({ state: "live", snapshot: snapshot("working", "idle"), changes: [] })
-  app.press("d")
+  app.press("m")
   for (const icon of ["○", "◎", "◉", "●", "○"]) {
     const screen = app.screen()
     assert.ok(screen[3].includes(`${icon} working`))
@@ -333,17 +333,16 @@ test("keeps every column in view and truncates long task names without moving an
   assert.deepEqual(opened, [{ server: undefined, sessionId: "session:work", windowId: "window:app", blockId: "block:alpha" }])
   await new Promise(resolve => setImmediate(resolve))
 
-  assert.match(app.screen()[0], /^\[All 2\]  idle 0  working 1  blocked 1  done 0  error 0\s+2 tasks$/)
-  for (let step = 0; step < 3; step++) app.press("right")
-  assert.match(app.screen()[0], /^All 2  idle 0  working 1  \[blocked 1\]  done 0  error 0\s+2 tasks$/)
+  assert.match(app.screen()[0], /^\[all\(a\) 2\].*working\(w\) 1.*blocked\(b\) 1.*2 tasks$/)
+  app.press("b")
+  assert.match(app.screen()[0], /\[blocked\(b\) 1\]/)
   assert.doesNotMatch(app.screen().join("\n"), /東京|Root message/)
   app.resize(65, 14)
   screen = app.screen()
-  assert.match(screen[3], /› ◕ blocked\s+Verify…\s+Child mes…\s+codex\s+This Mac/)
-  assert.equal(screen[4], "")
+  assert.match(screen.join("\n"), /› ◕ blocked\s+Verify…\s+Child mes…\s+codex\s+This Mac/)
   dashboard.update({ state: "live", snapshot: data, changes: [] })
-  assert.match(app.screen()[0], /^All 2  idle 1  working 1  \[blocked 0\]  done 0  error 0\s+2 tasks$/)
-  assert.match(app.screen()[3], /No tasks in this filter/)
+  assert.match(app.screen().join("\n"), /\[blocked\(b\) 0\]/)
+  assert.match(app.screen().join("\n"), /No tasks in this filter/)
 })
 
 test("keeps the cached remote task marked until its server returns an empty snapshot", () => {
@@ -402,7 +401,7 @@ test("shows the newest reported message across states and forgets it when the Re
     assert.match(app.screen()[3], new RegExp(`${state}\\s+first\\s+Checks finished`))
     assert.match(app.screen()[4], /idle\s+second\s+other pane/)
   }
-  app.press("d")
+  app.press("m")
   assert.match(app.screen().join("\n"), /Message: Checks finished/)
   app.press("escape")
   update(undefined)
@@ -429,22 +428,68 @@ test("uses verbatim Rex states and matching counts in filters and rows, includin
     { ...root, id: "future", state: "waiting-review", title: "Future task" },
   )
   dashboard.update({ state: "live", snapshot: data, changes: [] })
-  assert.match(app.screen()[0], /^\[All 7\]  idle 1  working 2  blocked 1  done 1  error 1  waiting-review 1\s+7 tasks$/)
-  for (const [label, titles] of [
-    ["idle", ["first"]], ["working", ["Work A", "Work B"]], ["blocked", ["second"]],
-    ["done", ["Completed task"]], ["error", ["Failed task"]], ["waiting-review", ["Future task"]],
+  assert.match(app.screen()[0], /^\[all\(a\) 7\].*idle\(i\) 1.*working\(w\) 2.*blocked\(b\) 1.*done\(d\) 1.*error\(e\) 1.*search \(\/\).*waiting-review 1.*7 tasks$/)
+  for (const [label, shortcut, titles] of [
+    ["idle", "i", ["first"]], ["working", "w", ["Work A", "Work B"]], ["blocked", "b", ["second"]],
+    ["done", "d", ["Completed task"]], ["error", "e", ["Failed task"]], ["waiting-review", "tab", ["Future task"]],
   ]) {
-    app.press("tab")
-    assert.ok(app.screen()[0].includes(`[${label} ${titles.length}]`))
+    app.press(shortcut)
+    const tabLabel = shortcut === "tab" ? label : `${label}(${shortcut})`
+    assert.ok(app.screen()[0].includes(`[${tabLabel} ${titles.length}]`))
     titles.forEach((title, index) => assert.match(app.screen()[3 + index], new RegExp(`${label}\\s+${title}\\s`)))
     assert.equal(app.screen()[3 + titles.length], "")
   }
   app.resize(46, 14)
-  assert.match(app.screen()[0], /^All 7 idle 1 working 2 blocked 1\s+7 tasks$/)
-  assert.equal(app.screen()[1], "done 1 error 1 [waiting-review 1]")
-  assert.match(app.screen()[4], /waiting-review\s+F…/)
-  app.press("right")
-  assert.match(app.screen()[0], /^\[All 7\] idle 1 working 2 blocked 1\s+7 tasks$/)
+  assert.match(app.screen().join("\n"), /\[waiting-review 1\]/)
+  assert.match(app.screen().join("\n"), /› waiting-review\s+F…/)
+  app.press("a")
+  assert.match(app.screen()[0], /^\[all\(a\) 7\]/)
+})
+
+test("fuzzy search edits the bottom prompt and combines with status shortcuts", () => {
+  let quits = 0
+  const dashboard = createDashboard({
+    async open() {},
+    redraw: () => { app.frame.redraw(); app.settle() },
+    quit() { quits++ },
+  })
+  const app = createTestApp({ view: dashboard.view, keys: dashboard.keys, columns: 120, rows: 15 })
+  const data = snapshot("working", "done")
+  const [first, second] = data.sessions[0].windows[0].panes
+  first.programs[0].title = "Root build"
+  first.programs[0].message = "빌드 확인"
+  second.programs[0].title = "Write docs"
+  dashboard.update({ state: "live", snapshot: data, changes: [] })
+
+  app.press("/")
+  assert.equal(app.screen().at(-1), "/")
+  app.input("RBD")
+  assert.equal(app.screen().at(-1), "/RBD")
+  assert.match(app.screen()[0], /\[all\(a\) 1\]/)
+  assert.match(app.screen().join("\n"), /Root build/)
+  assert.doesNotMatch(app.screen().join("\n"), /Write docs/)
+  app.press("q")
+  assert.equal(quits, 0)
+  assert.match(app.screen().join("\n"), /No matching tasks/)
+  app.press("backspace")
+  app.press("enter")
+  assert.match(app.screen().at(-1), /^\/RBD\s+/)
+
+  app.press("d")
+  assert.match(app.screen()[0], /\[done\(d\) 0\]/)
+  assert.match(app.screen().join("\n"), /No matching tasks/)
+  app.press("a")
+  app.press("/")
+  app.input("x")
+  app.press("escape")
+  assert.match(app.screen().at(-1), /^\/RBD\s+/)
+  assert.match(app.screen().join("\n"), /Root build/)
+  app.press("/")
+  app.press("ctrl+u")
+  app.input("빌확")
+  assert.match(app.screen().at(-1), /^\/빌확$/)
+  assert.match(app.screen().join("\n"), /Root build/)
+  assert.doesNotMatch(app.screen().join("\n"), /Write docs/)
 })
 
 test("loads user settings and applies margins, spacing, style, case and status icons", t => {
@@ -473,7 +518,7 @@ test("loads user settings and applies margins, spacing, style, case and status i
   dashboard.update({ state: "live", snapshot: snapshot("working", "idle"), changes: [] })
   const screen = app.screen()
   assert.equal(screen[0], "")
-  assert.match(screen[1], /^  \[ALL 2\]  IDLE 1  WORKING 1  BLOCKED 0  DONE 0  ERROR 0\s+2 tasks$/)
+  assert.match(screen[1], /^  \[ALL\(a\) 2\].*IDLE\(i\) 1.*WORKING\(w\) 1.*BLOCKED\(b\) 0.*DONE\(d\) 0.*ERROR\(e\) 0.*SEARCH \(\/\)\s+2 tasks$/)
   assert.match(screen[3], /^    TASK {9}STATUS\s+AGENT\s+HOST$/)
   assert.match(screen[4], /^  › first {8}⚙️ WORKING\s+codex\s+This Mac$/)
   assert.equal(screen[5], "")

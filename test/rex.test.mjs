@@ -178,6 +178,20 @@ test("isolated Rex shows two records in one pane, clears them independently and 
   writeFileSync(trigger, "finished")
   await observed(/⬤ done\s+Root build\s+Latest reply/, "the final status retains the last reply")
 
+  cli("send", "-b", dashboardBlock, "/")
+  await observed(/^\/$/m, "the bottom search prompt")
+  cli("send", "-b", dashboardBlock, "rbd")
+  await observed(/^(?![\s\S]*Local tab)[\s\S]*Root build[\s\S]*^\/rbd$/m, "fuzzy title search")
+  cli("send-key", "-b", dashboardBlock, "enter")
+  cli("send-key", "-b", dashboardBlock, "d")
+  await observed(/\[done\(d\) 1\]/, "the done shortcut after confirming the search")
+  cli("send", "-b", dashboardBlock, "/")
+  await observed(/^\/rbd$/m, "editing the applied search")
+  cli("send-key", "-b", dashboardBlock, "ctrl+u", "enter")
+  await observed(/Tab Filter/, "confirming the empty search")
+  cli("send-key", "-b", dashboardBlock, "a")
+  await observed(/\[all\(a\) 2\]/, "clearing search and returning to all tasks")
+
   cli("block", "close", workerBlock)
   await until(() => !/Root build|Verify bui/.test(capture()), "the closed pane's Tasks to leave the Rex PTY list")
   await observed(/› ◌ idle\s+Local tab/, "same-session Task selected")
@@ -232,7 +246,8 @@ test("the dashboard reads its config file and shows a saved host backed by a sec
   try {
     await until(() => {
       const output = capture()
-      return /^  \[ALL 1\] +IDLE 0 +WORKING 1 +BLOCKED 0 +DONE 0 +ERROR 0 +1 task · 2\/2 hosts/m.test(output) &&
+      return /^  \[ALL\(a\) 1\] +IDLE\(i\) 0 +WORKING\(w\) 1.*1 task · 2\/2 hosts/m.test(output) &&
+        /ERROR\(e\) 0 +SEARCH \(\/\)/.test(output) &&
         /^    TASK\s+STATUS\s+HOST$/m.test(output) &&
         /Remote tab\s+◎ WORKING\s+test-builder$/.test(output.split("\n").find(line => line.includes("Remote tab")) ?? "") &&
         !/codex/.test(output)
@@ -240,18 +255,18 @@ test("the dashboard reads its config file and shows a saved host backed by a sec
   } catch (cause) {
     throw new Error(`${cause.message}\n${capture()}`, { cause })
   }
-  local.cli("send-key", "-b", pane, "d")
+  local.cli("send-key", "-b", pane, "m")
   await until(() => {
     const output = capture()
-    return /│ DETAILS/.test(output) && /HOST: test-builder/.test(output) && /AGENT: codex/.test(output) && /OWNER: —/.test(output)
-  }, "d to display the remote Task details in the Rex PTY")
+    return /│ MORE/.test(output) && /HOST: test-builder/.test(output) && /AGENT: codex/.test(output) && /OWNER: —/.test(output)
+  }, "m to display the remote Task details in the Rex PTY")
   local.cli("send-key", "-b", pane, "escape")
   await until(() => {
     const output = capture()
-    return /d\/F2 Details/.test(output) && !/│ DETAILS|AGENT: codex/.test(output)
+    return /m\/F2 More/.test(output) && !/│ MORE|AGENT: codex/.test(output)
   }, "Escape to close Task details and leave the main board open")
-  local.cli("send", "-b", pane, "ㅇ")
-  await until(() => /│ DETAILS/.test(capture()), "Korean ㅇ to open Task details")
+  local.cli("send", "-b", pane, "ㅡ")
+  await until(() => /│ MORE/.test(capture()), "Korean ㅡ to open More")
   local.cli("send", "-b", pane, "ㅂ")
   await until(() => {
     const view = local.json("session", "inspect", created.session_id, "--json")

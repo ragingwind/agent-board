@@ -121,6 +121,11 @@ SDK 단독 실행 중 Rex fixture 프로세스보다 임시 디렉터리를 먼�
 - `npm run test:tui`에서 working, done, idle, blocked, error로 상태를 바꿔도 같은 레코드의 마지막 메시지를 유지하는지 확인한다. 레코드를 제거한 뒤 다시 만들면 이전 메시지는 사라진다.
 - `npm run test:rex`에서 Rex 상태 보고 없이 Codex 또는 Claude Code 형식의 답변 줄이 바뀌면 설정된 갱신 주기에 반영되는지 확인한다.
 
+### RB-20 · 상태 키와 하단 검색으로 Task 찾기
+
+- `npm run test:tui`에서 상단 상태 키와 `search (/)`, 하단 검색의 실시간 결과, 입력 확정과 취소, 상태 필터와의 조합을 검사한다. More는 `m`으로 연다.
+- `npm run test:rex`에서 `/`로 검색하고 `d`로 done을 선택한 뒤, 검색을 지우고 `a`로 모든 작업을 표시하는지 확인한다.
+
 ## 실행과 검증
 
 저장소 루트에서 Node 24와 npm으로 `npm ci`를 실행한다.

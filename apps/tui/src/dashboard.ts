@@ -1,5 +1,5 @@
 import { projectTasks, type BoardUpdate, type RexTarget, type Task, type TaskState } from "@rex-board/sdk"
-import { matchesShortcut, paint, text, truncate, widthOf, wrap, type AppOptions, type Frame, type Key, type StyleInput } from "tui"
+import { Input, matchesShortcut, paint, text, truncate, widthOf, wrap, type AppOptions, type Frame, type Key, type StyleInput } from "tui"
 import { defaultConfig, type ColumnId, type DashboardConfig, type FontStyle } from "./config.js"
 
 interface DashboardOptions {
@@ -21,6 +21,9 @@ interface Row {
 
 const filterOrder = ["idle", "working", "blocked", "done", "error"]
 type Filter = TaskState | undefined
+const filterShortcuts = new Map<Filter, string>([
+  [undefined, "a"], ["idle", "i"], ["working", "w"], ["blocked", "b"], ["done", "d"], ["error", "e"],
+])
 
 const columnLabels: Record<ColumnId, string> = {
   status: "Status", task: "Task", message: "Message", agent: "Agent", location: "Host",
@@ -29,7 +32,7 @@ const flexibleColumnWeights: Partial<Record<ColumnId, number>> = { task: 2, mess
 const maxHostWidth = 20
 const workingIcons = ["○", "◎", "◉", "●"] as const
 const workingIconStepMs = 250
-const commandKeys = { d: { hangul: "ᄋ", fallback: "f2" }, q: { hangul: "ᄇ", fallback: "f10" } } as const
+const commandKeys = { m: { hangul: "ᅳ", fallback: "f2" }, q: { hangul: "ᄇ", fallback: "f10" } } as const
 
 function matchesCommandKey(key: Key, letter: keyof typeof commandKeys): boolean {
   if (!key.alone || key.event !== "press") return false
@@ -70,6 +73,20 @@ function hostOf(task: Task): string {
 
 function plain(value: string): string {
   return value.replace(/[\p{Cc}\u202a-\u202e\u2066-\u2069]/gu, " ")
+}
+
+function searchText(value: string): string {
+  return value.normalize("NFKC").toLowerCase()
+}
+
+function containsSubsequence(text: string, term: string): boolean {
+  let offset = 0
+  for (const character of term) {
+    const index = text.indexOf(character, offset)
+    if (index < 0) return false
+    offset = index + character.length
+  }
+  return true
 }
 
 function statusChanged(before: Row | undefined, task: Task, lastMessage: string | undefined): boolean {
@@ -160,7 +177,7 @@ function drawDetails(
   const { x, y, columns, rows } = bounds
   if (columns <= 0 || rows <= 0) return
   const label = (name: string) => applyCase(name, config.labelCase)
-  drawLine(frame, x, y, columns, label("Details"), withFont(frame.theme.heading, config.headingStyle))
+  drawLine(frame, x, y, columns, label("More"), withFont(frame.theme.heading, config.headingStyle))
   if (!row) {
     if (rows > 1) drawLine(frame, x, y + 1, columns, "No task selected", frame.theme.muted)
     return
@@ -195,6 +212,7 @@ export function createDashboard(options: DashboardOptions) {
   const header = visibleColumns.map(column => applyCase(columnLabels[column.id], config.labelCase))
   const defaultStatusWidth = Math.max(widthOf(columnLabels.status), ...filterOrder.map(state => widthOf(statusText(state, config))))
   let rows: Row[] = []
+  let matchingRows: Row[] = []
   let counts = new Map<TaskState, number>()
   let selectedId: string | undefined
   let scroll = 0
@@ -203,13 +221,15 @@ export function createDashboard(options: DashboardOptions) {
   let error = ""
   let opening = false
   let detailsOpen = false
+  let query = ""
+  let queryBeforeEditing: string | undefined
 
   function availableFilters(): Filter[] {
-    return [undefined, ...new Set([...filterOrder, ...counts.keys()])]
+    return [undefined, ...new Set([...filterOrder, ...rows.map(row => row.task.state)])]
   }
 
   function visibleRows(): Row[] {
-    return rows.filter(row => filter === undefined || row.task.state === filter)
+    return matchingRows.filter(row => filter === undefined || row.task.state === filter)
   }
 
   function selectRow(row: Row | undefined) {
@@ -219,6 +239,25 @@ export function createDashboard(options: DashboardOptions) {
 
   function keepSelection(visible: Row[]) {
     selectRow(visible.find(row => row.task.id === selectedId) ?? visible[0])
+  }
+
+  function applyQuery(value: string): void {
+    query = value
+    const terms = searchText(value).trim().split(/\s+/).filter(Boolean)
+    matchingRows = terms.length === 0 ? rows : rows.filter(row => {
+      const { task } = row
+      const data = searchText([task.title, task.state, task.program.app, hostOf(task), messageText(row, config)].join(" "))
+      return terms.every(term => containsSubsequence(data, term))
+    })
+    counts = new Map()
+    for (const { task } of matchingRows) counts.set(task.state, (counts.get(task.state) ?? 0) + 1)
+    keepSelection(visibleRows())
+  }
+
+  function selectFilter(next: Filter): void {
+    filter = next
+    keepSelection(visibleRows())
+    error = ""
   }
 
   const view: AppOptions["view"] = frame => {
@@ -240,15 +279,17 @@ export function createDashboard(options: DashboardOptions) {
     const connection = update?.state === "live"
       ? taskCount + count
       : update?.state === "reconnecting" ? label("Reconnecting") : label("Connecting…")
-    const tabs = availableFilters().map(option => {
-      const name = label(option ?? "All")
-      const value = `${name} ${option === undefined ? rows.length : counts.get(option) ?? 0}`
+    const available = availableFilters()
+    const tabs = available.map(option => {
+      const name = label(option ?? "all")
+      const shortcut = filterShortcuts.get(option)
+      const value = `${name}${shortcut ? `(${shortcut})` : ""} ${option === undefined ? matchingRows.length : counts.get(option) ?? 0}`
       return { active: option === filter, value: option === filter ? `[${value}]` : value }
     })
+    tabs.splice(available.indexOf("error") + 1, 0, { active: queryBeforeEditing !== undefined, value: `${label("search")} (/)` })
     const tabSpan = (items: typeof tabs, gap: number) => widthOf(items.map(tab => tab.value).join(" ".repeat(gap)))
     const tabGap = tabSpan(tabs, 2) + widthOf(connection) + 3 <= width ? 2 : 1
-    const summary = tabSpan(tabs, tabGap) + widthOf(connection) + 3 > width && update?.state === "live" ? taskCount : connection
-    const summaryWidth = Math.min(widthOf(summary), Math.max(0, width - widthOf(tabs[0].value) - 3))
+    const summaryWidth = Math.min(widthOf(connection), Math.max(0, width - widthOf(tabs[0].value) - 3))
     let tabSpace = width - (summaryWidth ? summaryWidth + 3 : 0)
     let tabRow = 0
     let x = 0
@@ -264,7 +305,7 @@ export function createDashboard(options: DashboardOptions) {
         tab.active ? withFont(frame.theme.highlight, config.headingStyle) : heading)
       x += span + tabGap
     }
-    drawLine(frame, left + width - summaryWidth, top, summaryWidth, summary,
+    drawLine(frame, left + width - summaryWidth, top, summaryWidth, connection,
       update?.state === "reconnecting" ? frame.theme.destructive : frame.theme.muted)
     const tableTop = tabRow + 2
     if (height >= tableTop + 3) draw(tabRow + 1, "─".repeat(width), frame.theme.muted)
@@ -310,8 +351,8 @@ export function createDashboard(options: DashboardOptions) {
     if (tableWidth > 0) {
       if (height >= tableTop + 3) drawTableLine(tableTop, header, heading)
       if (visible.length === 0 && update?.state === "live" && listHeight > 0) {
-        drawLine(frame, left, top + tableTop + 1, tableWidth,
-          filter === undefined ? "No tasks reported" : "No tasks in this filter", frame.theme.muted)
+        const emptyText = query ? "No matching tasks" : filter === undefined ? "No tasks reported" : "No tasks in this filter"
+        drawLine(frame, left, top + tableTop + 1, tableWidth, emptyText, frame.theme.muted)
       }
       visible.slice(scroll, scroll + listHeight).forEach((item, index) => {
         const isSelected = item.task.id === selectedId
@@ -339,26 +380,58 @@ export function createDashboard(options: DashboardOptions) {
     const hostError = (update?.state === "reconnecting" && `${label("Reconnecting")} · ${update.error}`) || update?.snapshot?.hostDiscoveryError ||
       (offline && `${offline.label} reconnecting · ${offline.error}`)
     draw(height - 2, error || (opening ? "Opening tab…" : hostError || ""), frame.theme.destructive)
-    const detailsShortcut = detailsOpen ? "d/F2/Esc Close details" : "d/F2 Details"
-    draw(height - 1, `Tab Filter  ↑↓ Select  Enter Open  ${detailsShortcut}  q/F10 Quit`, frame.theme.muted)
+    if (queryBeforeEditing !== undefined && width > 1) {
+      const y = top + height - 1
+      draw(height - 1, "/", heading)
+      Input.Root(frame, {
+        id: "task-search",
+        label: "Search tasks",
+        value: query,
+        onValueChange: value => applyQuery(plain(value)),
+        onSubmit: () => { queryBeforeEditing = undefined },
+      }, root => Input.Field(root, { x: left + 1, y, columns: width - 1, rows: 1 }))
+    } else {
+      const moreShortcut = detailsOpen ? "m/F2/Esc Close More" : "m/F2 More"
+      const search = query ? `/${query}  ` : ""
+      draw(height - 1, `${search}Tab Filter  ↑↓ Select  Enter Open  ${moreShortcut}  q/F10 Quit`, frame.theme.muted)
+    }
   }
 
   const keys: NonNullable<AppOptions["keys"]> = key => {
+    if (queryBeforeEditing !== undefined) {
+      if (matchesShortcut(key, "escape")) {
+        applyQuery(queryBeforeEditing)
+        queryBeforeEditing = undefined
+      } else if (matchesShortcut(key, "enter")) {
+        queryBeforeEditing = undefined
+      }
+      return !matchesShortcut(key, "ctrl+c")
+    }
+    if (key.event === "press" && key.name === "char" && key.text === "/" && !key.ctrl && !key.alt) {
+      queryBeforeEditing = query
+      return true
+    }
     if (matchesCommandKey(key, "q")) {
       options.quit()
       return true
     }
-    if (matchesCommandKey(key, "d") || (key.event === "press" && detailsOpen && matchesShortcut(key, "escape"))) {
+    if (matchesCommandKey(key, "m") || (key.event === "press" && detailsOpen && matchesShortcut(key, "escape"))) {
       detailsOpen = !detailsOpen
       return true
+    }
+    if (key.event === "press" && key.alone && key.name === "char" && !key.ctrl && !key.alt && !key.shift) {
+      for (const [state, shortcut] of filterShortcuts) {
+        if (key.base === shortcut || key.text === shortcut) {
+          selectFilter(state)
+          return true
+        }
+      }
     }
     const back = matchesShortcut(key, "shift+tab") || matchesShortcut(key, "left")
     if (back || matchesShortcut(key, "tab") || matchesShortcut(key, "right")) {
       const available = availableFilters()
       const index = available.indexOf(filter)
-      filter = available[(index + (back ? -1 : 1) + available.length) % available.length]
-      keepSelection(visibleRows())
-      error = ""
+      selectFilter(available[(index + (back ? -1 : 1) + available.length) % available.length])
       return true
     }
     const visible = visibleRows()
@@ -414,10 +487,8 @@ export function createDashboard(options: DashboardOptions) {
               lastMessage,
             }
           })
-        counts = new Map()
-        for (const { task } of rows) counts.set(task.state, (counts.get(task.state) ?? 0) + 1)
-        if (filter !== undefined && !filterOrder.includes(filter) && !counts.has(filter)) filter = undefined
-        keepSelection(visibleRows())
+        if (!availableFilters().includes(filter)) filter = undefined
+        applyQuery(query)
       }
       options.redraw()
     },
