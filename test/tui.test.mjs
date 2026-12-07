@@ -236,7 +236,7 @@ test("opens the selected task's More pane on the right and closes it with m or E
   assert.equal(quits, 0)
 })
 
-test("q opens a quit dialog with Cancel selected and requires explicit confirmation", () => {
+test("q opens a quit dialog with Quit selected and requires explicit confirmation", () => {
   let quits = 0
   const opened = []
   const dashboard = createDashboard({
@@ -251,9 +251,12 @@ test("q opens a quit dialog with Cancel selected and requires explicit confirmat
   assert.equal(quits, 0)
   app.press("q")
   assert.match(app.screen().join("\n"), /╭ Quit Rex Board\? ─+╮/)
-  assert.match(app.screen().join("\n"), /\[Cancel\]\s+Quit/)
+  assert.match(app.screen().join("\n"), /Cancel\s+\[Quit\]/)
   app.press("q")
   app.press("down")
+  assert.match(app.screen().join("\n"), /Cancel\s+\[Quit\]/)
+  app.press("tab")
+  assert.match(app.screen().join("\n"), /\[Cancel\]\s+Quit/)
   app.press("enter")
   assert.equal(quits, 0)
   assert.deepEqual(opened, [])
@@ -271,8 +274,7 @@ test("q opens a quit dialog with Cancel selected and requires explicit confirmat
   app.press("escape")
   assert.doesNotMatch(app.screen().join("\n"), /Quit Rex Board\?/)
   app.press("q")
-  assert.match(app.screen().join("\n"), /\[Cancel\]\s+Quit/)
-  app.press("tab")
+  assert.match(app.screen().join("\n"), /Cancel\s+\[Quit\]/)
   app.press("enter")
   assert.equal(quits, 1)
 })
@@ -328,7 +330,6 @@ test("accepts Korean jamo for More and quit without binding function keys", () =
   app.press("escape")
   assert.match(app.screen().join("\n"), /╭ More/)
   app.input("ㅂ")
-  app.press("right")
   app.press("enter")
   assert.equal(quits, 1)
 })

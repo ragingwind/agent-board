@@ -480,7 +480,7 @@ export function createDashboard(options: DashboardOptions) {
       return true
     }
     if (matchesCommandKey(key, "q")) {
-      quitChoice = "cancel"
+      quitChoice = "quit"
       return true
     }
     if (matchesCommandKey(key, "m") || (key.event === "press" && detailsOpen && matchesShortcut(key, "escape"))) {

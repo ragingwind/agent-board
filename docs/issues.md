@@ -138,7 +138,7 @@ SDK 단독 실행 중 Rex fixture 프로세스보다 임시 디렉터리를 먼�
 
 ### RB-23 · 종료 확인창
 
-- `npm run test:tui`에서 `q`와 `ㅂ`으로 확인창을 열고 기본 Cancel, Esc 취소, Quit 확인을 검사한다. 확인창이 열린 동안 보드의 행 이동과 탭 열기 키는 동작하지 않는다.
+- `npm run test:tui`에서 `q`와 `ㅂ`으로 확인창을 열고 기본 Quit, Esc와 Cancel 취소, Enter 확인을 검사한다. 확인창이 열린 동안 보드의 행 이동과 탭 열기 키는 동작하지 않는다.
 - `npm run test:rex`에서 Esc로 확인창만 닫고, Quit을 선택하고 Enter를 눌렀을 때 대시보드 탭이 닫히는지 확인한다.
 
 ### RB-24 · Vim 탐색 키

@@ -207,12 +207,12 @@ test("isolated Rex shows two records in one pane, clears them independently and 
     return view.active_window_id === firstTab.window_id && selected?.focused_block_id === firstBlock(consoleSession)
   }, "opening the selected tab with Enter")
   cli("send-key", "-b", dashboardBlock, "q")
-  await observed(/Quit Rex Board\?[^\n]*\n[^\n]*\[Cancel\]/, "q to open the quit dialog with Cancel selected")
+  await observed(/Quit Rex Board\?[^\n]*\n[^\n]*\[Quit\]/, "q to open the quit dialog with Quit selected")
   cli("send-key", "-b", dashboardBlock, "escape")
   await observed(/q Quit/, "Escape to cancel quitting and return to the board")
   cli("send-key", "-b", dashboardBlock, "q")
   await observed(/Quit Rex Board\?/, "q to reopen the quit dialog")
-  cli("send-key", "-b", dashboardBlock, "l", "enter")
+  cli("send-key", "-b", dashboardBlock, "enter")
   await until(() => {
     const view = json("session", "inspect", consoleSession.session_id, "--json")
     return !view.windows.some(window => window.window_id === boardTab.window_id)
@@ -283,7 +283,9 @@ test("the dashboard reads its config file and shows a saved host backed by a sec
   await until(() => /╭ MORE/.test(capture()), "Korean ㅡ to open More")
   local.cli("send", "-b", pane, "ㅂ")
   await until(() => /Quit Rex Board\?/.test(capture()), "Korean ㅂ to show the quit dialog")
-  local.cli("send-key", "-b", pane, "right", "enter")
+  local.cli("send-key", "-b", pane, "h")
+  await until(() => /\[Cancel\]/.test(capture()), "Vim h to select Cancel")
+  local.cli("send-key", "-b", pane, "l", "enter")
   await until(() => {
     const view = local.json("session", "inspect", created.session_id, "--json")
     return !view.windows?.some(window => window.window_id === created.initial_windows[0].window_id) ||
