@@ -5,7 +5,7 @@ import { widthOf } from "tui"
 
 const fontStyles = ["normal", "bold", "italic", "bold-italic", "underline", "dim"] as const
 const labelCases = ["preserve", "upper", "lower"] as const
-const columnIds = ["status", "task", "message", "location"] as const
+const columnIds = ["status", "task", "message", "agent", "location"] as const
 export type FontStyle = typeof fontStyles[number]
 export type ColumnId = typeof columnIds[number]
 
@@ -84,6 +84,11 @@ function parseColumns(value: unknown): DashboardConfig["columns"] {
     if (hidden !== undefined && typeof hidden !== "boolean") throw new Error(`${field}.hidden must be true or false`)
     return { id: column, width, hidden }
   })
+  const hostIndex = columns.findIndex(column => column.id === "location")
+  if (hostIndex >= 0 && !seen.has("agent")) {
+    columns.splice(hostIndex, 0, { id: "agent" })
+    seen.add("agent")
+  }
   return [...columns, ...defaultColumns.filter(column => !seen.has(column.id))]
 }
 

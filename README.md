@@ -15,7 +15,7 @@ npm start
 
 Tab이나 왼쪽·오른쪽 방향키로 필터를 고르고, 위·아래 방향키로 행을 선택합니다. Enter로 Rex 탭을 엽니다. `d`, `ㅇ`, F2로 오른쪽 상세를 열고 닫습니다. Esc도 상세를 닫습니다. `q`, `ㅂ`, F10으로 종료합니다. 입력기가 한글 조합 중에 자모를 터미널로 보내지 않으면 F2와 F10을 사용합니다.
 
-기본 열 순서는 Status, Task, Message, Host입니다. Status에는 `◉ working`처럼 아이콘과 상태를 표시합니다. Message에는 원문과 진행률, 소유자 변경·재연결 정보를 왼쪽에 정렬합니다. 갱신된 행은 그 행을 선택할 때까지 글자색으로 표시합니다. Host는 호스트 이름을 최대 20터미널 셀에 오른쪽 정렬합니다. macOS의 로컬 서버는 `This Mac`, 저장된 원격 호스트는 Rex의 이름으로 표시합니다. 상세에서 전체 호스트 이름과 Rex 경로, Agent, Owner를 확인할 수 있습니다. Rex가 레코드를 지우거나 pane을 닫으면 Task가 목록에서 사라집니다.
+기본 열 순서는 Status, Task, Message, Agent, Host입니다. Status에는 `◉ working`처럼 아이콘과 상태를 표시합니다. Message에는 원문과 진행률, 소유자 변경·재연결 정보를 왼쪽에 정렬합니다. Agent는 Rex 상태 레코드의 프로그램 이름을 표시합니다. 갱신된 행은 그 행을 선택할 때까지 글자색으로 표시합니다. Host는 호스트 이름을 최대 20터미널 셀에 오른쪽 정렬합니다. macOS의 로컬 서버는 `This Mac`, 저장된 원격 호스트는 Rex의 이름으로 표시합니다. 상세에서 전체 호스트 이름과 Rex 경로, Agent, Owner를 확인할 수 있습니다. Rex가 레코드를 지우거나 pane을 닫으면 Task가 목록에서 사라집니다.
 
 Rex 터미널은 보통 `rex`를 PATH에 추가합니다. 다른 경로의 바이너리를 쓰려면 `REX_BIN`을 지정합니다. 현재 Rex 터미널의 서버와 `rex hosts`에 저장된 원격 서버를 함께 표시합니다. Mac 앱 화면에서 다른 탭을 열려면 Settings → General → Client Info에서 **Remote Control**을 켭니다.
 
@@ -41,6 +41,7 @@ Rex 터미널은 보통 `rex`를 PATH에 추가합니다. 다른 경로의 바�
     { "id": "status", "hidden": false },
     { "id": "task", "hidden": false },
     { "id": "message", "hidden": false },
+    { "id": "agent", "hidden": false },
     { "id": "location", "hidden": false }
   ],
   "refreshIntervalMs": 10000
@@ -51,7 +52,7 @@ Rex 터미널은 보통 `rex`를 PATH에 추가합니다. 다른 경로의 바�
 - 스타일은 `normal`, `bold`, `italic`, `bold-italic`, `underline`, `dim`을 지원합니다. 실제 글꼴과 크기는 Rex 설정에서 조정합니다.
 - `labelCase`는 헤더, 필터, 상태 라벨에 적용합니다. `preserve`, `upper`, `lower`를 지원합니다. `showIcons`는 상태 이름 옆의 아이콘을 켭니다.
 - `working` 아이콘은 기본적으로 `○ → ◎ → ◉ → ●` 순서로 250ms마다 바뀝니다. `statusIcons.working`에 문자를 지정하면 고정 아이콘을 사용합니다. `statusIcons`에서는 한두 터미널 셀을 차지하는 문자를 쓸 수 있으며, 특정 상태의 아이콘은 `""`로 숨길 수 있습니다.
-- `columns` 배열 순서대로 열을 표시합니다. 항목에 `"width": 24`처럼 터미널 셀 수를 지정하거나 `"hidden": true`로 열을 숨깁니다. Host 열의 설정 ID는 `location`입니다. 배열에서 생략한 열은 기본 순서대로 뒤에 표시합니다. 너비를 생략하면 Status는 아이콘과 상태에 맞추고, Host는 최대 20셀을 사용하며, Task와 Message는 남은 폭을 약 2:3으로 나눠 씁니다. 긴 값은 `…`로 줄입니다.
+- `columns` 배열 순서대로 열을 표시합니다. 항목에 `"width": 24`처럼 터미널 셀 수를 지정하거나 `"hidden": true`로 열을 숨깁니다. Host 열의 설정 ID는 `location`입니다. 기존 배열에 `location`만 지정했다면 생략된 `agent`는 그 앞에 들어갑니다. 그 외 생략된 열은 기본 순서대로 뒤에 표시합니다. 너비를 생략하면 Status는 아이콘과 상태에 맞추고, Host는 최대 20셀을 사용하며, Task와 Message는 남은 폭을 약 2:3으로 나눠 씁니다. 긴 값은 `…`로 줄입니다.
 - `refreshIntervalMs`는 이벤트가 없어도 상태와 메시지를 다시 읽는 간격입니다. 기본값은 10초입니다. Rex 이벤트가 오면 바로 반영합니다. 상태 보고에 `msg`가 없으면 Codex·Claude Code의 같은 pane에서 마지막으로 표시된 답변 줄을 찾아 표시합니다. 현재 읽을 수 있는 답변이 없으면 같은 상태 레코드에서 마지막으로 본 메시지를 유지합니다.
 
 ## SDK와 템플릿
