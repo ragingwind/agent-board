@@ -1,18 +1,20 @@
 import type { TerminalInput, TerminalOutput } from "tui"
 
-const csi = "\x1b["
+const escapeByte = "\x1b"
+const csi = `${escapeByte}[`
+const escapeDelayMs = 30
 // biome-ignore lint/suspicious/noControlCharactersInRegex: Terminal CSI sequences begin with ESC.
-const incompleteParameters = /\x1b\[[0-9:;]*$/
+const incompleteKey = /\x1b(?:\[[0-9:;]*)?$/
 // biome-ignore lint/suspicious/noControlCharactersInRegex: Terminal CSI sequences begin with ESC.
 const pasteOrAlternateKey = /\x1b\[(200~|201~|(\d+):\d*:(\d+)(?:;(\d+(?::\d+)?))?(?:;([\d:]*))?u)/g
 
-export function createLayoutKeyDecoder(): (chunk: Uint8Array) => string {
+export function createLayoutKeyDecoder() {
   const decoder = new TextDecoder()
   let pending = ""
   let pasting = false
-  return chunk => {
+  function decode(chunk: Uint8Array): string {
     const data = pending + decoder.decode(chunk, { stream: true })
-    const trailing = data.match(incompleteParameters)?.[0] ?? ""
+    const trailing = data.match(incompleteKey)?.[0] ?? ""
     pending = trailing.length <= 32 ? trailing : ""
     return data
       .slice(0, data.length - pending.length)
@@ -27,28 +29,47 @@ export function createLayoutKeyDecoder(): (chunk: Uint8Array) => string {
         },
       )
   }
+  return {
+    decode,
+    get pendingEscape() {
+      return pending === escapeByte
+    },
+    flushEscape(): string {
+      if (pending !== escapeByte) return ""
+      pending = ""
+      return escapeByte
+    },
+  }
 }
 
 export function layoutKeyInput(input: NodeJS.ReadStream): TerminalInput {
-  const listeners = new Map<(chunk: Uint8Array) => void, (chunk: Uint8Array) => void>()
+  const detach = new Map<(chunk: Uint8Array) => void, () => void>()
   return {
     get isTTY() {
       return input.isTTY
     },
     setRawMode: mode => input.setRawMode(mode),
     on: (event, listener) => {
-      const decode = createLayoutKeyDecoder()
-      const wrapped = (chunk: Uint8Array) => {
-        const data = decode(chunk)
+      const decoder = createLayoutKeyDecoder()
+      let escapeTimeout: ReturnType<typeof setTimeout> | undefined
+      const send = (data: string) => {
         if (data) listener(Buffer.from(data))
       }
-      listeners.set(listener, wrapped)
+      const wrapped = (chunk: Uint8Array) => {
+        clearTimeout(escapeTimeout)
+        const data = decoder.decode(chunk)
+        if (decoder.pendingEscape) escapeTimeout = setTimeout(() => send(decoder.flushEscape()), escapeDelayMs)
+        send(data)
+      }
+      detach.set(listener, () => {
+        clearTimeout(escapeTimeout)
+        input.off(event, wrapped)
+      })
       input.on(event, wrapped)
     },
-    off: (event, listener) => {
-      const wrapped = listeners.get(listener)
-      if (wrapped) input.off(event, wrapped)
-      listeners.delete(listener)
+    off: (_event, listener) => {
+      detach.get(listener)?.()
+      detach.delete(listener)
     },
     resume: () => input.resume(),
     pause: () => input.pause(),

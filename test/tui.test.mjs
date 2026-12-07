@@ -2,6 +2,7 @@ import assert from "node:assert/strict"
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
+import { PassThrough } from "node:stream"
 import { fileURLToPath } from "node:url"
 import test from "node:test"
 import { readBoardSettings } from "@agent-board/sdk/config"
@@ -10,7 +11,7 @@ import { defaultConfig, loadConfig } from "../apps/tui/dist/config.js"
 import { createBoardProjection } from "../apps/server/dist/projection.js"
 import { createDashboard as createView } from "../apps/tui/dist/dashboard.js"
 import { generateHostAliases } from "../apps/tui/dist/host-aliases.js"
-import { createLayoutKeyDecoder } from "../apps/tui/dist/terminal-keys.js"
+import { createLayoutKeyDecoder, layoutKeyInput } from "../apps/tui/dist/terminal-keys.js"
 
 function createDashboard(options) {
   const projection = createBoardProjection()
@@ -923,6 +924,38 @@ test("fuzzy search edits the bottom prompt and combines with status shortcuts", 
   assert.doesNotMatch(app.screen().join("\n"), /Write docs/)
 })
 
+test("search keeps Kitty keys split between terminal reads and accepts a standalone Escape", t => {
+  t.mock.timers.enable({ apis: ["setTimeout"] })
+  const dashboard = createDashboard({
+    async open() {},
+    redraw: () => app.frame.redraw(),
+    quit() {},
+  })
+  const app = createTestApp({ view: dashboard.view, keys: dashboard.keys, columns: 120, rows: 15 })
+  const data = snapshot("working", "done")
+  data.sessions[0].windows[0].panes[0].programs[0].title = "foreman"
+  dashboard.update({ state: "live", snapshot: data, changes: [] })
+
+  const stream = new PassThrough()
+  const input = layoutKeyInput(stream)
+  const write = chunk => app.input(chunk.toString("utf8"))
+  input.on("data", write)
+  t.after(() => input.off("data", write))
+  stream.write("/")
+  for (const char of "foreman") {
+    const code = char.codePointAt(0)
+    stream.write("\x1b")
+    stream.write(`[${code};1;${code}u`)
+  }
+  assert.equal(app.screen().at(-1), "/foreman")
+  assert.match(app.screen()[0], /\[all\(a\) 1\]/)
+  assert.match(app.screen()[2], /foreman/)
+  stream.write("\x1b")
+  t.mock.timers.runAll()
+  assert.match(app.screen().at(-1), /^Search \/\s+/)
+  assert.match(app.screen()[0], /\[all\(a\) 2\]/)
+})
+
 test("uses base-layout status keys while preserving typed characters during search", () => {
   const dashboard = createDashboard({
     async open() {},
@@ -934,7 +967,7 @@ test("uses base-layout status keys while preserving typed characters during sear
   })
   const app = createTestApp({ view: dashboard.view, keys: dashboard.keys, columns: 120, rows: 15 })
   dashboard.update({ state: "live", snapshot: snapshot("working", "idle"), changes: [] })
-  const decode = createLayoutKeyDecoder()
+  const { decode } = createLayoutKeyDecoder()
   for (const [key, status, unicode] of [
     ["i", "idle", "ш"],
     ["w", "working", "ς"],
