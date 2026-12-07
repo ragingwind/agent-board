@@ -49,7 +49,7 @@ const defaultWidths: Record<ColumnId, number> = {
   task: 22,
   message: 75,
   source: 22,
-  age: 5,
+  age: 4,
 }
 const narrowWidths = { status: 10, task: 12, message: 20, source: 14 }
 const shrinkOrder = ["message", "task", "source", "status"] as const
@@ -218,7 +218,9 @@ function tableLayout(columns: readonly ColumnConfig[], availableWidth: number, g
     : 0
   const gaps = columns.slice(1).map(({ id }, index) => {
     const previous = columns[index].id
-    return (previous === "source" && id === "age") || (previous === "age" && id === "source") ? Math.min(gap, 1) : gap
+    return (previous === "source" && id === "age") || (previous === "age" && id === "source")
+      ? Math.min(availableWidth, 1)
+      : gap
   })
   const cellSpace = availableWidth - gaps.reduce((sum, width) => sum + width, 0)
   const widths = columns.map(column => Math.min(cellSpace, column.width ?? defaultWidths[column.id]))
@@ -344,26 +346,19 @@ export function createDashboard(options: DashboardOptions) {
     task: BoardTask,
     agentHidden: boolean | undefined,
     style: StyleInput,
-    alignRight: boolean,
   ): void {
     const host = sourceText(task)
-    const app = agentHidden ? undefined : task.agent?.trim()
-    const separator = " @ "
-    const imageWidth = 2
-    const icon =
-      app && config.showIcons ? agentIcon(app, frame.graphics && width > imageWidth + separator.length) : undefined
-    const name = app && (config.showIcons && !icon ? "⁕" : agentLabel(app))
-    const image = icon?.image
-    const imageCells = image ? imageWidth : 0
-    const label = image
-      ? separator + host
-      : name && width > widthOf(name) + separator.length
-        ? name + separator + host
-        : host
-    const value = truncate(plain(label), width - imageCells)
-    const start = alignRight ? x + width - imageCells - widthOf(value) : x
-    if (image) drawImage(frame, { x: start, y, columns: imageWidth, rows: 1 }, image)
-    drawLine(frame, start + imageCells, y, width - imageCells, value, style)
+    if (agentHidden || width < 4) {
+      drawLine(frame, x, y, width, host, style)
+      return
+    }
+    const graphics = config.showIcons && frame.graphics
+    const agentWidth = Math.min(graphics ? 2 : 6, width - 2)
+    const app = task.agent?.trim()
+    const icon = app && config.showIcons ? agentIcon(app, graphics) : undefined
+    if (icon?.image) drawImage(frame, { x, y, columns: agentWidth, rows: 1 }, icon.image)
+    else if (app) drawLine(frame, x, y, agentWidth, config.showIcons && !icon ? "⁕" : agentLabel(app), style)
+    drawLine(frame, x + agentWidth + 1, y, width - agentWidth - 1, host, style)
   }
 
   function sourceStates() {
@@ -554,7 +549,7 @@ export function createDashboard(options: DashboardOptions) {
             if (id === "source") {
               const nextToAge = column + 1 === ageColumn && ageWidth > 0
               const offset = nextToAge ? ageOffset : 0
-              drawSource(frame, x + offset, top + y, width, task, agentHidden, metadataStyle, nextToAge)
+              drawSource(frame, x + offset, top + y, width, task, agentHidden, metadataStyle)
             } else if (id === "age") {
               drawLine(frame, x + ageOffset + agePadding, top + y, ageWidth, age, metadataStyle)
             } else drawLine(frame, x, top + y, width, cells[id], style)
