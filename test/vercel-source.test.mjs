@@ -2,16 +2,66 @@ import assert from "node:assert/strict"
 import { spawn } from "node:child_process"
 import { once } from "node:events"
 import { mkdtemp, rm } from "node:fs/promises"
+import { createServer } from "node:http"
 import { createRequire } from "node:module"
 import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
 import test from "node:test"
 import { setTimeout as delay } from "node:timers/promises"
-import { pathToFileURL } from "node:url"
+import { fileURLToPath, pathToFileURL } from "node:url"
+import { BoardClient } from "@agent-board/sdk"
 import { createVercelSource } from "../apps/server/dist/sources/vercel.js"
+import { fixture, fixtureSnapshot, until } from "./fixture.mjs"
 
 const require = createRequire(new URL("../apps/server/package.json", import.meta.url))
 const vb = join(dirname(require.resolve("@vercel/board/package.json")), "dist", "cli.mjs")
+
+test("stalled Vercel credential discovery leaves Rex available and closes on server shutdown", {
+  timeout: 10_000,
+}, async t => {
+  const fake = fixture(t)
+  fake.write("snapshot", fixtureSnapshot("idle"))
+  let discovery
+  let connectionClosed = false
+  const upstream = createServer((request, response) => {
+    discovery = [request.method, request.url]
+    response.once("close", () => {
+      connectionClosed = true
+    })
+  })
+  upstream.listen(0, "127.0.0.1")
+  await once(upstream, "listening")
+  t.after(async () => {
+    const closed = new Promise(resolve => upstream.close(resolve))
+    upstream.closeAllConnections()
+    await closed
+  })
+  const entry = fileURLToPath(new URL("../apps/server/dist/index.js", import.meta.url))
+  const child = spawn(process.execPath, [entry], {
+    stdio: ["ignore", "pipe", "pipe"],
+    env: {
+      ...fake.env,
+      AGENT_BOARD_PORT: "0",
+      BOARD_URL: `http://127.0.0.1:${upstream.address().port}`,
+      BOARD_TOKEN: "",
+      BOARD_PROFILE: "",
+      XDG_CONFIG_HOME: fake.env.REX_BOARD_FIXTURE,
+    },
+  })
+  const exited = once(child, "close")
+  t.after(async () => {
+    if (child.exitCode === null && child.signalCode === null) child.kill("SIGKILL")
+    await exited
+  })
+  const [address] = await once(child.stdout, "data", { signal: t.signal })
+  const client = new BoardClient({ url: address.toString().trim() })
+  assert.deepEqual(await until(() => discovery, "Vercel credential discovery"), ["GET", "/"])
+  const snapshot = await until(() => client.snapshot(t.signal).catch(() => undefined), "Rex snapshot")
+  assert.equal(snapshot.tasks[0].state, "idle")
+  child.kill("SIGTERM")
+  await until(() => child.exitCode !== null && connectionClosed, "Agent Board exit and Vercel socket close", 1_500)
+  assert.deepEqual(await exited, [0, null])
+})
 
 async function startVercelBoard(t, directory, env, port = "0") {
   const child = spawn(

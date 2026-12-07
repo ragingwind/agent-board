@@ -1,6 +1,8 @@
+import { on } from "node:events"
 import { setTimeout as delay } from "node:timers/promises"
+import { Worker } from "node:worker_threads"
 import type { BoardSnapshot, BoardTask } from "@agent-board/sdk"
-import { type Board, board, type TasksPage, type ThreadSummaryView } from "@vercel/board"
+import type { Board, TasksPage, ThreadSummaryView } from "@vercel/board"
 import type { BoardSource } from "../source.js"
 
 type VercelClient = Pick<Board, "request" | "poll" | "events">
@@ -69,7 +71,6 @@ async function bounded<T>(parent: AbortSignal, read: (signal: AbortSignal) => Pr
 
 async function readTasks(client: VercelClient, pattern: string | undefined, signal: AbortSignal) {
   const tasks = new Map<string, BoardTask>()
-  const links = new Map<string, string>()
   const seen = new Set<string>()
   let after: string | undefined
   while (true) {
@@ -87,13 +88,12 @@ async function readTasks(client: VercelClient, pattern: string | undefined, sign
       const task = toTask(thread, url !== undefined)
       if (!task) continue
       tasks.set(task.id, task)
-      if (url) links.set(task.id, url)
     }
     if (page.tasks.length === 0 || seen.has(page.cursor)) break
     seen.add(page.cursor)
     after = page.cursor
   }
-  return { snapshot: { tasks: [...tasks.values()], source: info }, links }
+  return { tasks: [...tasks.values()], source: info }
 }
 
 function watchEvents(client: VercelClient, after: string, signal: AbortSignal, stop: AbortController) {
@@ -135,11 +135,51 @@ function watchEvents(client: VercelClient, after: string, signal: AbortSignal, s
   }
 }
 
-export function createVercelSource(
-  options: { threadUrl?: string; createClient?: () => VercelClient } = {},
-): BoardSource {
-  const { threadUrl, createClient = board } = options
-  let links = new Map<string, string>()
+export async function* watchVercelConnection(
+  client: VercelClient,
+  threadUrl: string | undefined,
+  signal: AbortSignal,
+): AsyncGenerator<BoardSnapshot<BoardTask>> {
+  const connected = new AbortController()
+  const connection = AbortSignal.any([signal, connected.signal])
+  try {
+    // Capture the event cursor before reading so changes during pagination can be replayed.
+    const { cursor } = await bounded(connection, signal => client.poll({ all: true, last: 1 }, signal))
+    if (typeof cursor !== "string") throw new Error(connectionError)
+    const nextEvent = watchEvents(client, cursor, connection, connected)
+    while (!connection.aborted) {
+      const snapshot = await readTasks(client, threadUrl, connection)
+      connection.throwIfAborted()
+      yield snapshot
+      await nextEvent()
+    }
+    connection.throwIfAborted()
+  } finally {
+    connected.abort()
+  }
+}
+
+async function* watchWorker(threadUrl: string | undefined, signal: AbortSignal) {
+  // The SDK's credential discovery can issue requests outside the operation's AbortSignal.
+  const worker = new Worker(new URL("./vercel-worker.js", import.meta.url), { workerData: threadUrl })
+  try {
+    for await (const [snapshot] of on(worker, "message", { signal, close: ["exit"] })) {
+      if (snapshot === null) break
+      yield snapshot as BoardSnapshot<BoardTask>
+    }
+  } finally {
+    await worker.terminate()
+  }
+}
+
+export function createVercelSource({
+  threadUrl,
+  createClient,
+}: {
+  threadUrl?: string
+  createClient?: () => VercelClient
+} = {}): BoardSource {
+  let openable = new Set<string>()
 
   return {
     info,
@@ -147,45 +187,35 @@ export function createVercelSource(
       let snapshot: BoardSnapshot<BoardTask> | undefined
       let reconnecting = false
       while (!signal.aborted) {
-        const connected = new AbortController()
-        const connection = AbortSignal.any([signal, connected.signal])
         try {
-          const client = createClient()
-          // A task created or changed while any page is read must still be seen by the event feed.
-          const { cursor } = await bounded(connection, signal => client.poll({ all: true, last: 1 }, signal))
-          if (typeof cursor !== "string") throw new Error(connectionError)
-          const nextEvent = watchEvents(client, cursor, connection, connected)
-          while (!connection.aborted) {
-            const current = await readTasks(client, threadUrl, connection)
-            connection.throwIfAborted()
-            const changed = reconnecting || JSON.stringify(snapshot) !== JSON.stringify(current.snapshot)
-            links = current.links
-            snapshot = current.snapshot
+          const snapshots = createClient
+            ? watchVercelConnection(createClient(), threadUrl, signal)
+            : watchWorker(threadUrl, signal)
+          for await (const current of snapshots) {
+            const changed = reconnecting || JSON.stringify(snapshot) !== JSON.stringify(current)
+            openable = new Set(current.tasks.filter(task => task.openable).map(task => task.id))
+            snapshot = current
             reconnecting = false
             if (changed) yield { state: "live", snapshot, ownerChangedIds: [] }
-            await nextEvent()
           }
-          connection.throwIfAborted()
         } catch {
-          connected.abort()
-          if (signal.aborted) return
-          if (!reconnecting) {
-            reconnecting = true
-            const stale = snapshot && {
-              ...snapshot,
-              tasks: snapshot.tasks.map(task => ({ ...task, reconnecting: true })),
-            }
-            yield { state: "reconnecting", snapshot: stale, error: connectionError }
+          // The next connection starts from a new cursor and reads the complete list.
+        }
+        if (signal.aborted) return
+        if (!reconnecting) {
+          reconnecting = true
+          const stale = snapshot && {
+            ...snapshot,
+            tasks: snapshot.tasks.map(task => ({ ...task, reconnecting: true })),
           }
-        } finally {
-          connected.abort()
+          yield { state: "reconnecting", snapshot: stale, error: connectionError }
         }
         await delay(retryDelayMs, undefined, { signal }).catch(() => undefined)
       }
     },
     async open(id, _origin, _scope, signal) {
       signal.throwIfAborted()
-      const url = links.get(id)
+      const url = openable.has(id) && threadLink(threadUrl, id)
       if (!url) throw new Error("Vercel Board task link is unavailable")
       return { kind: "url", url }
     },
