@@ -317,7 +317,7 @@ export function createDashboard(options: DashboardOptions) {
   ): void {
     const host = sourceText(task)
     const app = agentHidden ? undefined : task.agent?.trim()
-    const separator = " on "
+    const separator = "@"
     const imageWidth = 2
     if (!app || width <= separator.length + 1) {
       drawLine(frame, x, y, width, host, style)

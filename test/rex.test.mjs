@@ -196,7 +196,7 @@ test("isolated Rex shows two records in one pane, clears them independently and 
   }
   await observed(/◌ idle\s+Local tab[^\n]*\blocal$/m, "initial reported TUI row with its local host label")
   await observed(
-    /idle\s+Local tab[^\n]*\u{10eeee}[^\n]* on local$/mu,
+    /idle\s+Local tab[^\n]*\u{10eeee}[^\n]*@local$/mu,
     "the OpenAI PNG and its host displayed in the Rex PTY",
   )
   assert.doesNotMatch(capture(), /Root build|Verify bu/)
@@ -206,11 +206,11 @@ test("isolated Rex shows two records in one pane, clears them independently and 
     "two records with a shared Task title and the child title in Message",
   )
   await observed(
-    /working\s+Root build[^\n]*\u{10eeee}[^\n]* on local$/mu,
+    /working\s+Root build[^\n]*\u{10eeee}[^\n]*@local$/mu,
     "the Claude Code PNG and its host displayed in the Rex PTY",
   )
   await observed(
-    /blocked\s+Root build\s+Verify build[^\n]*⁕ on local$/m,
+    /blocked\s+Root build\s+Verify build[^\n]*⁕@local$/m,
     "a Task without a matched agent marked with ⁕ in the Rex PTY",
   )
   await observed(
