@@ -45,7 +45,7 @@ function snapshot(alpha, beta) {
   }
 }
 
-test("the combined board counts common states and displays native states and source", () => {
+test("the combined board uses the same status groups in rows, filters, and More", () => {
   const dashboard = createView({
     aggregate: {},
     async open() {},
@@ -59,25 +59,36 @@ test("the combined board counts common states and displays native states and sou
       id: "vercel",
       label: "Vercel Board",
       state: "live",
-      states: [{ id: "ready" }, { id: "claimed" }, { id: "completed" }],
+      states: [{ id: "ready" }, { id: "claimed" }, { id: "completed" }, { id: "failed" }],
     },
     { id: "herdr", label: "Herdr", state: "live", states: [{ id: "idle" }] },
   ]
   const tasks = [
     { id: "rex:issue", source: "rex", title: "Shared issue", state: "working", host: "This Mac" },
     { id: "vercel:issue", source: "vercel", title: "Shared issue", state: "claimed", host: "Vercel team" },
+    { id: "vercel:done", source: "vercel", title: "Vercel done", state: "completed", host: "Vercel team" },
+    { id: "vercel:error", source: "vercel", title: "Vercel error", state: "failed", host: "Vercel team" },
     { id: "herdr:other", source: "herdr", title: "Herdr task", state: "idle", host: "Herdr" },
   ]
   dashboard.update({ state: "live", snapshot: { tasks, sources }, ownerChangedIds: [] })
   app.settle()
-  assert.match(app.screen()[0], /working\(w\) 2.*done\(d\) 0.*ready\(r\) 0/)
+  assert.match(app.screen()[0], /working\(w\) 2.*done\(d\) 1.*error\(e\) 1.*ready\(r\) 0/)
   assert.match(app.screen()[2], /Source\s+Host$/)
-  assert.match(app.screen().join("\n"), /claimed\s+Shared issue.*미지정\s+Vercel\s+Vercel team/)
+  const table = app.screen().join("\n")
+  assert.match(table, /○ working\s+Shared issue.*미지정\s+Vercel\s+Vercel team/)
+  assert.match(table, /⬤ done\s+Vercel done/)
+  assert.match(table, /⊘ error\s+Vercel error/)
+  assert.doesNotMatch(table, /\b(claimed|completed|failed)\b/)
   app.press("w")
   const filtered = app.screen().join("\n")
   assert.match(filtered, /\[working\(w\) 2\]/)
   assert.equal(filtered.match(/Shared issue/g)?.length, 2)
   assert.doesNotMatch(filtered, /Herdr task/)
+  app.press("down")
+  app.press("m")
+  const details = app.screen().join("\n")
+  assert.match(details, /Status: ○ working/)
+  assert.match(details, /Source status: claimed/)
 })
 
 test("an unfocused update stays colored until the row is selected, without moving focus or opening a tab", async () => {

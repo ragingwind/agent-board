@@ -138,7 +138,6 @@ test("source menu filters one live stream and opens qualified task IDs", { timeo
   await app.see("Vercel fixture")
   await app.see("Herdr fixture")
   await app.see("done(d) 0")
-  await app.see("claimed")
   app.send("\r")
   const rex = await until(() => board.opens[0], "initial Rex open")
   assert.deepEqual(rex, { source: "all", taskId: "rex:shared" })

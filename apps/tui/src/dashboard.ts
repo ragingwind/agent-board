@@ -29,6 +29,7 @@ interface DashboardOptions {
 
 interface Row {
   task: BoardTask
+  state: TaskState
   unread: boolean
   ownerChanged: boolean
   reconnecting: boolean
@@ -54,10 +55,6 @@ const vercelGroups = new Map([
   ["failed", "error"],
 ])
 const sourceLabels: Record<BoardSourceId, string> = { rex: "Rex", herdr: "Herdr", vercel: "Vercel" }
-
-function groupState(state: string, source?: BoardSourceId): string {
-  return source === "vercel" ? (vercelGroups.get(state) ?? state) : state
-}
 
 type TaskState = BoardTask["state"]
 type Filter = TaskState | undefined
@@ -217,7 +214,7 @@ function messageText(row: Row, config: Readonly<DashboardConfig>): string {
 function cellsFor(row: Row, config: Readonly<DashboardConfig>, frame?: Frame): Record<ColumnId, string> {
   const { task } = row
   return {
-    status: statusText(task.state, config, frame),
+    status: statusText(row.state, config, frame),
     task: task.title,
     message: messageText(row, config),
     agent: agentLabel(task.agent, task.source),
@@ -283,7 +280,8 @@ function drawDetails(
   const message = messageText(row, config)
   const fields = [
     { name: "Task", value: task.title },
-    { name: "Status", value: statusText(task.state, config, rows > 1 && !row.reconnecting ? frame : undefined) },
+    { name: "Status", value: statusText(row.state, config, rows > 1 && !row.reconnecting ? frame : undefined) },
+    ...(row.state !== task.state ? [{ name: "Source status", value: task.state }] : []),
     ...(task.source ? [{ name: "Source", value: sourceLabels[task.source] }] : []),
     { name: "Host", value: hostOf(task), multiline: true },
     { name: "Agent", value: task.agent ?? (task.source === "vercel" ? "미지정" : undefined), multiline: true },
@@ -356,22 +354,20 @@ export function createDashboard(options: DashboardOptions) {
     return [{ id: undefined, label: "All sources" }, ...(connections() ?? [])]
   }
 
+  function displayState(state: TaskState, source?: BoardSourceId): TaskState {
+    return options.aggregate && source === "vercel" ? (vercelGroups.get(state) ?? state) : state
+  }
+
   function sourceStates() {
     const active = activeConnections()
-    if (active) return active.flatMap(source => source.states)
+    if (active) {
+      return active.flatMap(source => source.states.map(state => ({ ...state, id: displayState(state.id, source.id) })))
+    }
     return update?.snapshot?.source?.states ?? (sourceFilter && sourceFilter !== "rex" ? [] : rexStates)
   }
 
-  function filterState(task: BoardTask) {
-    return options.aggregate ? groupState(task.state, task.source) : task.state
-  }
-
   function availableFilters(): Filter[] {
-    const active = activeConnections()
-    const known = active
-      ? active.flatMap(source => source.states.map(state => groupState(state.id, source.id)))
-      : sourceStates().map(state => state.id)
-    const states = new Set([...known, ...sourceRows.map(row => filterState(row.task))])
+    const states = new Set([...sourceStates().map(state => state.id), ...sourceRows.map(row => row.state)])
     if (!options.aggregate) return [undefined, ...states]
     return [undefined, ...[...groupShortcuts.keys()].filter(state => states.delete(state)), ...states]
   }
@@ -383,7 +379,7 @@ export function createDashboard(options: DashboardOptions) {
 
   function visibleRows(): Row[] {
     const matches = matchingRows.filter(
-      row => !pinnedIds.has(row.task.id) && (filter === undefined || filterState(row.task) === filter),
+      row => !pinnedIds.has(row.task.id) && (filter === undefined || row.state === filter),
     )
     return pinnedIds.size ? [...sourceRows.filter(row => pinnedIds.has(row.task.id)), ...matches] : matches
   }
@@ -410,6 +406,7 @@ export function createDashboard(options: DashboardOptions) {
             const data = searchText(
               [
                 task.title,
+                row.state,
                 task.state,
                 task.agent,
                 task.source ? sourceLabels[task.source] : "",
@@ -420,8 +417,7 @@ export function createDashboard(options: DashboardOptions) {
             return terms.every(term => containsSubsequence(data, term))
           })
     counts = new Map()
-    for (const { task } of matchingRows) {
-      const state = filterState(task)
+    for (const { state } of matchingRows) {
       counts.set(state, (counts.get(state) ?? 0) + 1)
     }
     keepSelection(visibleRows())
@@ -528,7 +524,7 @@ export function createDashboard(options: DashboardOptions) {
       widthOf(columnLabels.status),
       ...sourceStates().map(state => widthOf(statusText(state.id, config))),
     )
-    const displayedStates = new Set(sourceRows.map(row => row.task.state))
+    const displayedStates = new Set(sourceRows.map(row => row.state))
     for (const state of displayedStates) {
       statusWidth = Math.max(statusWidth, Math.min(Math.floor(tableWidth / 3), widthOf(statusText(state, config))))
     }
@@ -803,18 +799,19 @@ export function createDashboard(options: DashboardOptions) {
       const snapshot = next.snapshot
       if (snapshot) {
         const changedOwners = new Set(next.state === "live" ? next.ownerChangedIds : [])
-        rows = [...snapshot.tasks]
-          .sort((a, b) => priority(filterState(a)) - priority(filterState(b)))
+        rows = snapshot.tasks
           .map(task => {
             const old = previous.get(task.id)
             const ownerChanged = changedOwners.has(task.id)
             return {
               task,
+              state: displayState(task.state, task.source),
               unread: Boolean(old?.unread) || ownerChanged || (hadSnapshot && statusChanged(old, task)),
               ownerChanged,
               reconnecting: task.reconnecting || next.state === "reconnecting",
             }
           })
+          .sort((a, b) => priority(a.state) - priority(b.state))
         const liveIds = new Set(rows.map(row => row.task.id))
         for (const id of pinnedIds) {
           if (!liveIds.has(id)) pinnedIds.delete(id)
