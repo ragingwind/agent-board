@@ -29,6 +29,8 @@ rex.bind("board/[KeyQ]", "pane.send_key", { key = "q" })
 
 기본 열 순서는 Status, Task, Message, Agent, Host입니다. Status에는 `◉ working`처럼 아이콘과 상태를 표시합니다. Message에는 원문과 진행률, 소유자 변경·재연결 정보를 왼쪽에 정렬합니다. Agent는 `claude`, `codex` 같은 짧은 이름을 표시합니다. 갱신된 행은 그 행을 선택할 때까지 글자색으로 표시합니다. Host는 호스트 이름을 최대 20터미널 셀에 오른쪽 정렬합니다. macOS의 로컬 서버는 `This Mac`, 저장된 원격 호스트는 Rex의 이름으로 표시합니다. More에서 전체 호스트 이름과 Rex 경로, 원래 프로그램 이름, Owner를 확인할 수 있습니다. Rex가 레코드를 지우거나 pane을 닫으면 Task가 목록에서 사라집니다.
 
+하위 작업 행은 Rex가 보고한 상태를 표시합니다. Task에는 같은 pane의 상위 작업 제목을, Message에는 하위 작업 제목과 상태 메시지를 표시합니다. 상위 작업 제목이 없으면 Rex 탭 이름을 사용합니다.
+
 Rex 터미널은 보통 `rex`를 PATH에 추가합니다. 다른 경로의 바이너리를 쓰려면 `REX_BIN`을 지정합니다. 현재 Rex 터미널의 서버와 `rex hosts`에 저장된 원격 서버를 함께 표시합니다. Mac 앱 화면에서 다른 탭을 열려면 Settings → General → Client Info에서 **Remote Control**을 켭니다.
 
 대상 호스트에 Rex 앱이 여러 개 연결돼 있으면 `rex -S HOST client ls --short=false`에서 대상 앱을 확인하고 `REX_CLIENT`로 지정합니다. 여러 호스트에 공통으로 지정할 때는 앱의 라벨을 사용합니다. 현재 서버만 표시하려면 `npm start -- --current-server`를 실행합니다. [Rex 호스트와 CLI](https://www.superlogical.com/rex/docs/reference/cli#rex-hosts) · [Mac Remote Control 설정](https://www.superlogical.com/rex/docs/reference/mac-settings#client-info)

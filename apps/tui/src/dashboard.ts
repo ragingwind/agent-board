@@ -119,7 +119,8 @@ function statusChanged(before: Row | undefined, task: Task, lastMessage: string 
   const old = before?.task.program
   const current = task.program
   return !old || old.state !== current.state || old.title !== current.title || old.app !== current.app ||
-    before?.lastMessage !== lastMessage || old.kind !== current.kind || old.progress !== current.progress
+    before?.task.rootTitle !== task.rootTitle || before?.lastMessage !== lastMessage ||
+    old.kind !== current.kind || old.progress !== current.progress
 }
 
 function drawLine(
@@ -146,8 +147,9 @@ function statusText(state: TaskState, config: Readonly<DashboardConfig>, frame?:
 }
 
 function messageText(row: Row, config: Readonly<DashboardConfig>): string {
-  const { program } = row.task
+  const { program, title } = row.task
   return [
+    program.id && title !== row.lastMessage ? title : undefined,
     row.lastMessage,
     row.reconnecting ? applyCase("Reconnecting", config.labelCase) : undefined,
     row.ownerChanged ? applyCase("Owner changed", config.labelCase) : undefined,
@@ -160,7 +162,7 @@ function cellsFor(row: Row, config: Readonly<DashboardConfig>, frame?: Frame): R
   const { task } = row
   return {
     status: statusText(task.state, config, frame),
-    task: task.title,
+    task: task.rootTitle ?? task.title,
     message: messageText(row, config),
     agent: agentLabel(task.program.app),
     location: truncate(plain(hostOf(task)), maxHostWidth),
@@ -214,7 +216,7 @@ function drawDetails(
   const { task } = row
   const message = messageText(row, config)
   const fields = [
-    { name: "Task", value: task.title },
+    { name: "Task", value: task.rootTitle ?? task.title },
     { name: "Status", value: statusText(task.state, config, rows > 1 && !row.reconnecting ? frame : undefined) },
     { name: "Host", value: hostOf(task), multiline: true },
     { name: "Agent", value: task.program.app, multiline: true },
@@ -296,7 +298,7 @@ export function createDashboard(options: DashboardOptions) {
     const terms = searchText(value).trim().split(/\s+/).filter(Boolean)
     matchingRows = terms.length === 0 ? rows : rows.filter(row => {
       const { task } = row
-      const data = searchText([task.title, task.state, task.program.app, hostOf(task), messageText(row, config)].join(" "))
+      const data = searchText([task.rootTitle ?? task.title, task.state, task.program.app, hostOf(task), messageText(row, config)].join(" "))
       return terms.every(term => containsSubsequence(data, term))
     })
     counts = new Map()

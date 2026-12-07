@@ -4,7 +4,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
 import test from "node:test"
-import { createTestApp } from "tui"
+import { createTestApp, widthOf } from "tui"
 import { defaultConfig, loadConfig } from "../apps/tui/dist/config.js"
 import { createDashboard } from "../apps/tui/dist/dashboard.js"
 import { createLayoutKeyDecoder } from "../apps/tui/dist/terminal-keys.js"
@@ -403,11 +403,11 @@ test("keeps every column in view and truncates long task names without moving an
   assert.equal(messageColumn - taskColumn - 3, 67)
   assert.ok(messageColumn - taskColumn < agentColumn - messageColumn)
   assert.match(screen[3], /› ○ working\s+Root plan\s+Root message\s+claude\s+This Mac$/)
-  assert.match(screen[4], /◌ idle\s+Verify build\s+Child message\s+codex\s+This Mac$/)
+  assert.match(screen[4], /◌ idle\s+Root plan\s+Verify build · Child message\s+codex\s+This Mac$/)
   assert.equal(screen[5], "")
 
   const priorHeader = screen[2]
-  const priorMessageColumn = screen[4].indexOf("Child message")
+  const priorMessageColumn = screen[4].indexOf("Verify build")
   assert.equal(priorMessageColumn, messageColumn)
   const longTitle = structuredClone(data)
   longTitle.sessions[0].windows[0].panes[0].programs[0].title = `東京 ${"/tmp/build/scratchpad ".repeat(30)}`
@@ -415,10 +415,10 @@ test("keeps every column in view and truncates long task names without moving an
   screen = app.screen()
   assert.match(screen[3], /○ working\s+東京 \/tmp\/build\/scratchpad .*…\s+Root message\s+claude\s+This Mac$/)
   assert.equal(screen[2], priorHeader)
-  assert.equal(screen[4].indexOf("Child message"), priorMessageColumn)
+  assert.equal(widthOf(screen[4].slice(0, screen[4].indexOf("Verify build"))), priorMessageColumn)
 
   app.press("down")
-  assert.match(app.screen()[4], /› ◌ idle\s+Verify build/)
+  assert.match(app.screen()[4], /› ◌ idle\s+東京 .*…\s+Verify build/)
   const blocked = structuredClone(longTitle)
   blocked.sessions[0].windows[0].panes[0].programs[1].state = "blocked"
   blocked.sessions[0].windows[0].panes[0].programs[1].kind = "permission"
@@ -429,7 +429,7 @@ test("keeps every column in view and truncates long task names without moving an
     changes: [{ blockId: "block:alpha", statusChanged: true, ownerChanged: false }],
   })
   screen = app.screen()
-  assert.match(screen[3], /› ◕ blocked\s+Verify build\s+Child message · permission · 0%\s+codex\s+This Mac$/)
+  assert.match(screen[3], /› ◕ blocked\s+東京 .*…\s+Verify build · Child message · permission · 0%\s+codex\s+This Mac$/)
   assert.match(screen[4], /^\s+○ working\s+東京/)
   app.press("enter")
   assert.deepEqual(opened, [{ server: undefined, sessionId: "session:work", windowId: "window:app", blockId: "block:alpha" }])
@@ -438,10 +438,10 @@ test("keeps every column in view and truncates long task names without moving an
   assert.match(app.screen()[0], /^\[all\(a\) 2\].*working\(w\) 1.*blocked\(b\) 1.*2 tasks$/)
   app.press("b")
   assert.match(app.screen()[0], /\[blocked\(b\) 1\]/)
-  assert.doesNotMatch(app.screen().join("\n"), /東京|Root message/)
+  assert.doesNotMatch(app.screen().join("\n"), /Root message/)
   app.resize(65, 14)
   screen = app.screen()
-  assert.match(screen.join("\n"), /› ◕ blocked\s+Verify …\s+Child messa…\s+codex\s+This Mac/)
+  assert.match(screen.join("\n"), /› ◕ blocked\s+東京 .*…\s+Verify buil…\s+codex\s+This Mac/)
   dashboard.update({ state: "live", snapshot: data, changes: [] })
   assert.match(app.screen().join("\n"), /\[blocked\(b\) 0\]/)
   assert.match(app.screen().join("\n"), /No tasks in this filter/)
@@ -547,12 +547,12 @@ test("uses verbatim Rex states and matching counts in filters and rows, includin
     app.press(shortcut)
     const tabLabel = shortcut === "tab" ? label : `${label}(${shortcut})`
     assert.ok(app.screen()[0].includes(`[${tabLabel} ${titles.length}]`))
-    titles.forEach((title, index) => assert.match(app.screen()[3 + index], new RegExp(`${label}\\s+${title}\\s`)))
+    titles.forEach((title, index) => assert.match(app.screen()[3 + index], new RegExp(`${label}\\s+(?:first\\s+)?${title}\\s`)))
     assert.equal(app.screen()[3 + titles.length], "")
   }
   app.resize(46, 14)
   assert.match(app.screen().join("\n"), /\[waiting-review 1\]/)
-  assert.match(app.screen().join("\n"), /› waiting-review\s+F…/)
+  assert.match(app.screen().join("\n"), /› waiting-review\s+f…/)
   app.press("a")
   assert.match(app.screen()[0], /^\[all\(a\) 7\]/)
 })
@@ -654,7 +654,7 @@ test("pinned tasks stay above the filtered and scrolling rows until unpinned", (
   for (let step = 0; step < 7; step++) app.press("down")
   assert.match(app.screen()[3], /^\* ◌ idle\s+second/)
   assert.equal(app.cell(0, 3).inverse, false)
-  assert.match(app.screen().join("\n"), /› ○ working\s+extra 5/)
+  assert.match(app.screen().join("\n"), /› ○ working\s+first\s+extra 5/)
 
   app.press("/")
   app.input("zzzz")

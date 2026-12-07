@@ -5,6 +5,7 @@ export type TaskState = ProgramStatus["state"]
 export interface Task {
   id: string
   title: string
+  rootTitle?: string
   state: TaskState
   program: ProgramStatus
   target: RexTarget
@@ -19,10 +20,13 @@ export interface Task {
 
 export function projectTasks(snapshot: BoardSnapshot): Task[] {
   const offline = new Set(snapshot.hosts?.filter(host => host.state === "reconnecting").map(host => host.server))
-  return snapshot.sessions.flatMap(session => session.windows.flatMap(window => window.panes.flatMap(pane =>
-    pane.programs.map(program => ({
+  return snapshot.sessions.flatMap(session => session.windows.flatMap(window => window.panes.flatMap(pane => {
+    const root = pane.programs.find(program => program.id === "")
+    const rootTitle = root?.title || window.label || pane.label || root?.app || pane.id
+    return pane.programs.map(program => ({
       id: JSON.stringify([session.server, pane.id, program.id]),
       title: program.title || program.id || window.label || pane.label || program.app || pane.id,
+      rootTitle: program.id ? rootTitle : undefined,
       state: program.state,
       program,
       target: { server: session.server, sessionId: session.id, windowId: window.id, blockId: pane.id },
@@ -33,5 +37,6 @@ export function projectTasks(snapshot: BoardSnapshot): Task[] {
       paneOwner: pane.owner,
       recentReply: program.id === "" ? pane.recentReply : undefined,
       reconnecting: offline.has(session.server),
-    })))))
+    }))
+  })))
 }

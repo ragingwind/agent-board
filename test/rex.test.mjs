@@ -147,9 +147,9 @@ test("isolated Rex shows two records in one pane, clears them independently and 
   await observed(/idle\s+Local tab[^\n]*\u{10eeee}/u, "the OpenAI PNG for Codex displayed in the Rex PTY")
   assert.doesNotMatch(capture(), /Root build|Verify bu/)
   writeFileSync(trigger, "reported")
-  await observed(/◕ blocked\s+Verify bu(?:ild|i?…)[^\n]*\n[^\n]*[○◎◉●] working\s+Root build/, "two Tasks from the same Rex pane")
+  await observed(/◕ blocked\s+Root build\s+Verify build[^\n]*\n[^\n]*[○◎◉●] working\s+Root build/, "two records with a shared Task title and the child title in Message")
   await observed(/working\s+Root build[^\n]*\u{10eeee}/u, "the Claude Code PNG displayed in the Rex PTY")
-  await observed(/blocked\s+Verify bu[^\n]*⁕/, "a Task without a matched agent marked with ⁕ in the Rex PTY")
+  await observed(/blocked\s+Root build\s+Verify build[^\n]*⁕/, "a Task without a matched agent marked with ⁕ in the Rex PTY")
   await observed(/working\s+Root build\s+First reply/, "working to show the latest assistant reply even with a status msg")
   writeFileSync(trigger, "conversation")
   await observed(/working\s+Root build\s+Latest reply/, "the latest assistant reply after a periodic refresh without a status report")
@@ -168,7 +168,7 @@ test("isolated Rex shows two records in one pane, clears them independently and 
     'assert(rex.session.own_block({block_ids = {rex.args.block}})); rex.sleep(20)',
     "block=" + workerBlock)
   try {
-    await observed(/◕ blocked\s+Verify bu(?:ild|i?…)\s+Owner changed/, "live Rex block owner change in the TUI")
+    await observed(/◕ blocked\s+Root build\s+Verify build · Owner/, "live Rex block owner change in the TUI")
     assert.ok(findPane(await board.snapshot(), workerBlock).owner?.startsWith("client:"))
     t.diagnostic("Rex PTY rendered the live owner change")
   } finally {

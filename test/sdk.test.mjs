@@ -249,6 +249,7 @@ test("projects each Rex status record with its stable identity, original state a
   assert.deepEqual(tasks.slice(0, 6).map(task => task.state),
     ["working", "blocked", "error", "idle", "done", "paused-by-provider"])
   assert.deepEqual(tasks.slice(0, 3).map(task => task.title), ["Build tab", "approval", "Run tests"])
+  assert.deepEqual(tasks.slice(0, 3).map(task => task.rootTitle), [undefined, "Build tab", "Build tab"])
   assert.equal(tasks[0].program.id, "")
   assert.equal(tasks[1].program.kind, "permission")
   assert.equal(tasks[1].program.progress, 70)
@@ -268,6 +269,8 @@ test("projects each Rex status record with its stable identity, original state a
 
   pane.programs.splice(1, 1)
   assert.ok(!projectTasks(snapshot).some(task => task.id === moved.id))
+  pane.programs.shift()
+  assert.equal(projectTasks(snapshot)[0].rootTitle, "Build tab")
 })
 
 test("refreshes snapshots at the configured interval without a change event", { timeout: 5_000 }, async t => {

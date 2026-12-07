@@ -151,6 +151,11 @@ SDK 단독 실행 중 Rex fixture 프로세스보다 임시 디렉터리를 먼�
 - `npm run test:tui`에서 `working`과 `done`의 마지막 답변을 우선 표시하고, 새 답변이나 새 `msg`가 없으면 이전 내용을 유지하는지 확인한다.
 - `npm run test:rex`에서 `msg`가 있는 `working`과 `done` 레코드도 답변을 우선하고, `done` 보고 뒤에 출력된 답변이 다음 갱신에서 표시되는지 확인한다.
 
+### RB-26 · 하위 작업 제목을 Message에 표시
+
+- `npm run test:tui`에서 한 pane의 상위 작업과 하위 작업이 Task 제목을 공유하고, 하위 작업의 제목과 `msg`가 Message에 표시되는지 확인한다.
+- `npm run test:rex`에서 하위 작업의 자체 상태와 Message 제목을 확인하고, 해당 레코드를 제거하면 그 행만 사라지는지 확인한다.
+
 ## 실행과 검증
 
 저장소 루트에서 Node 24와 npm으로 `npm ci`를 실행한다.
