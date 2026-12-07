@@ -1,4 +1,5 @@
 import { join } from "node:path"
+import { parseArgs } from "node:util"
 import { defaultBoardPort } from "@agent-board/sdk"
 import { configRoot, detectBoardSource, readBoardEnv, readBoardSettings } from "@agent-board/sdk/config"
 import { RexBoard } from "./rex/index.js"
@@ -6,7 +7,19 @@ import { startBoardServer } from "./server.js"
 import { createHerdrSource } from "./sources/herdr.js"
 import { createRexSource } from "./sources/rex.js"
 
-try {
+const usage = `Usage: agent-board [--current-server]\nStarts the Agent Board HTTP server (default http://127.0.0.1:${defaultBoardPort}).\n`
+
+async function main() {
+  const { values } = parseArgs({
+    options: {
+      "current-server": { type: "boolean" },
+      help: { type: "boolean", short: "h" },
+    },
+  })
+  if (values.help) {
+    process.stdout.write(usage)
+    return
+  }
   const port = Number(readBoardEnv("PORT") ?? defaultBoardPort)
   if (!Number.isInteger(port) || port < 0 || port > 65535)
     throw new Error("AGENT_BOARD_PORT must be an integer from 0 to 65535")
@@ -29,7 +42,7 @@ try {
         )
       : createRexSource(
           new RexBoard({
-            hosts: process.argv.includes("--current-server") ? undefined : "saved",
+            hosts: values["current-server"] ? undefined : "saved",
             includeConversation: true,
             refreshIntervalMs,
           }),
@@ -39,6 +52,10 @@ try {
   const stop = () => void service.close()
   process.once("SIGTERM", stop)
   process.once("SIGINT", stop)
+}
+
+try {
+  await main()
 } catch (error) {
   process.stderr.write(`Agent Board server: ${(error as Error).message}\n`)
   process.exitCode = 1

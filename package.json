@@ -7,17 +7,17 @@
   },
   "workspaces": [
     "packages/sdk",
-    "apps/tui",
-    "apps/server"
+    "packages/server",
+    "apps/terminal-board"
   ],
   "scripts": {
-    "build": "tsc -b packages/sdk apps/server apps/tui",
+    "build": "tsc -b packages/sdk packages/server apps/terminal-board",
     "check": "biome check --error-on-warnings --diagnostic-level=warn . && npm run build",
     "lint": "biome lint --error-on-warnings --diagnostic-level=warn .",
     "format": "biome format --write .",
     "format:check": "biome format .",
-    "start": "tsc -b apps/tui && agent-board",
-    "start:server": "tsc -b apps/server && node apps/server/dist/index.js",
+    "start": "tsc -b apps/terminal-board && terminal-board",
+    "start:server": "tsc -b packages/server && agent-board",
     "test": "npm run build && npm run test:sdk-types && node --test test/sdk.test.mjs test/server.test.mjs test/tui.test.mjs test/source-cli.test.mjs test/template.test.mjs",
     "test:sdk": "npm run build && npm run test:sdk-types && node --test test/sdk.test.mjs test/server.test.mjs",
     "test:sdk-types": "tsc --noEmit --strict --module nodenext --target es2023 test/sdk-types.ts",

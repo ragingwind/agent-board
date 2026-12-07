@@ -1,8 +1,0 @@
-{
-  "name": "@agent-board/server",
-  "private": true,
-  "type": "module",
-  "dependencies": {
-    "@agent-board/sdk": "0.1.0"
-  }
-}

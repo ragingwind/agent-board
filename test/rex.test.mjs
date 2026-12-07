@@ -6,12 +6,12 @@ import { join } from "node:path"
 import { once } from "node:events"
 import test from "node:test"
 import { fileURLToPath } from "node:url"
-import { RexBoard } from "../apps/server/dist/rex/index.js"
+import { RexBoard } from "../packages/server/dist/rex/index.js"
 import { startAgentBoard, until } from "./fixture.mjs"
 
 const bundledRex = "/Applications/Rex.app/Contents/Helpers/Rex Server.rex/Contents/MacOS/rex"
 const project = fileURLToPath(new URL("../", import.meta.url))
-const boardBin = join(project, "node_modules", ".bin", "agent-board")
+const boardBin = join(project, "node_modules", ".bin", "terminal-board")
 
 function findRex() {
   if (process.env.REX_BIN) return process.env.REX_BIN

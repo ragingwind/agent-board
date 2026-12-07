@@ -4,9 +4,9 @@ import { join } from "node:path"
 import { PassThrough } from "node:stream"
 import test from "node:test"
 import { BoardClient } from "@agent-board/sdk"
-import { RexBoard } from "../apps/server/dist/rex/index.js"
-import { startBoardServer } from "../apps/server/dist/server.js"
-import { createRexSource } from "../apps/server/dist/sources/rex.js"
+import { RexBoard } from "../packages/server/dist/rex/index.js"
+import { startBoardServer } from "../packages/server/dist/server.js"
+import { createRexSource } from "../packages/server/dist/sources/rex.js"
 import { fixture, fixtureSnapshot, paneTarget, startAgentBoard, statusEvent } from "./fixture.mjs"
 
 test("server startup uses only the detected source, ignoring old registrations", { timeout: 10_000 }, async t => {

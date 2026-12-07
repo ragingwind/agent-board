@@ -7,11 +7,11 @@ import { fileURLToPath } from "node:url"
 import test from "node:test"
 import { detectBoardSource, readBoardEnv, readBoardSettings } from "@agent-board/sdk/config"
 import { createTestApp, widthOf } from "tui"
-import { defaultConfig, loadConfig } from "../apps/tui/dist/config.js"
-import { createBoardProjection } from "../apps/server/dist/projection.js"
-import { createDashboard as createView } from "../apps/tui/dist/dashboard.js"
-import { generateHostAliases } from "../apps/tui/dist/host-aliases.js"
-import { createLayoutKeyDecoder, layoutKeyInput } from "../apps/tui/dist/terminal-keys.js"
+import { defaultConfig, loadConfig } from "../apps/terminal-board/dist/config.js"
+import { createBoardProjection } from "../packages/server/dist/projection.js"
+import { createDashboard as createView } from "../apps/terminal-board/dist/dashboard.js"
+import { generateHostAliases } from "../apps/terminal-board/dist/host-aliases.js"
+import { createLayoutKeyDecoder, layoutKeyInput } from "../apps/terminal-board/dist/terminal-keys.js"
 
 function createDashboard(options) {
   const projection = createBoardProjection()
@@ -389,8 +389,8 @@ test("shows the agent icon or fallback before the host in the Source column", ()
     config: {
       ...defaultConfig,
       agentIcons: {
-        bespoke: fileURLToPath(new URL("../apps/tui/assets/agents/chatgpt.png", import.meta.url)),
-        "broken-icon": fileURLToPath(new URL("../apps/tui/assets/agents/", import.meta.url)),
+        bespoke: fileURLToPath(new URL("../apps/terminal-board/assets/agents/chatgpt.png", import.meta.url)),
+        "broken-icon": fileURLToPath(new URL("../apps/terminal-board/assets/agents/", import.meta.url)),
       },
     },
     async open() {},

@@ -1,6 +1,6 @@
 # Custom Agent Board dashboard
 
-This SDK example displays Rex or Herdr tasks in a TUI. It requires Node.js 24 or later and a running Agent Board server.
+This SDK example displays Rex or Herdr tasks in a TUI. It requires Node.js 24 or later and a server started with `agent-board` from `@agent-board/server`.
 
 Follow the [root README](../../README.md) to pack and install the SDK in a copy of the example. In that directory, run either command:
 

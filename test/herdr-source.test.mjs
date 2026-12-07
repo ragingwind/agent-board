@@ -7,7 +7,7 @@ import { join } from "node:path"
 import { createInterface } from "node:readline"
 import test from "node:test"
 import { BoardClient } from "@agent-board/sdk"
-import { createHerdrSource } from "../apps/server/dist/sources/herdr.js"
+import { createHerdrSource } from "../packages/server/dist/sources/herdr.js"
 import { startAgentBoard } from "./fixture.mjs"
 
 async function socketDirectory(t) {

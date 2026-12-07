@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url"
 import { stripVTControlCharacters } from "node:util"
 import { fixture, until } from "./fixture.mjs"
 
-const entry = fileURLToPath(new URL("../apps/tui/bin/agent-board.mjs", import.meta.url))
+const entry = fileURLToPath(new URL("../apps/terminal-board/bin/terminal-board.mjs", import.meta.url))
 const virtualTerminal = `
   Object.assign(process.stdin, { isTTY: true, setRawMode() { return this } });
   Object.assign(process.stdout, { isTTY: true, columns: 160, rows: 28 });

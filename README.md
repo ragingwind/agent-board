@@ -2,17 +2,26 @@
 
 Agent Board는 Rex와 Herdr에서 실행 중인 코딩 에이전트를 한눈에 보는 대시보드입니다. 서버가 실행 환경을 감지해 에이전트의 상태와 메시지를 수집하고, TUI와 TypeScript SDK는 같은 HTTP API로 세션을 조회하고 엽니다.
 
-## 실행
+## 설치 및 실행
 
-Node.js 24 이상이 필요합니다. Rex를 모니터링하려면 Rex CLI를 사용할 수 있는 터미널에서, Herdr를 모니터링하려면 Herdr pane에서 서버를 시작합니다.
+Node.js 24 이상이 필요합니다. npm 배포 후 서버와 터미널 클라이언트를 각각 설치할 수 있습니다.
+
+```sh
+npm install -g @agent-board/server
+npm install -g @agent-board/terminal-board
+```
+
+Rex CLI를 사용할 수 있는 터미널이나 Herdr pane에서 `agent-board`로 서버를 시작합니다. 다른 pane에서 `terminal-board`로 대시보드를 엽니다. 일반 셸에서 클라이언트를 실행하면 연결된 서버의 소스를 사용합니다.
+
+저장소에서 실행하려면 루트에서 빌드한 뒤 각 명령을 별도 터미널에서 실행합니다.
 
 ```sh
 npm ci
 npm run build
-npm run start:server
 ```
 
-같은 환경의 다른 pane에서 `npm exec -- agent-board`를 실행합니다. 일반 셸에서 TUI를 실행하면 연결된 서버의 소스를 사용합니다.
+- 서버는 `npm exec -- agent-board`로 실행합니다.
+- 터미널 클라이언트는 `npm exec -- terminal-board`로 실행합니다.
 
 ## 소스 감지
 
@@ -46,7 +55,7 @@ Rex에서는 Codex, Claude Code 등 서버가 인식하는 에이전트가 최�
 
 서버가 사용할 Rex CLI 경로와 기본 Rex 서버는 서버 프로세스의 `REX_BIN`과 `REX_SERVER`로 지정합니다. 기본 Rex 서버와 `rex hosts`에 저장된 원격 서버를 함께 표시합니다. Mac 앱 화면에서 다른 탭을 열려면 Settings → General → Client Info에서 **Remote Control**을 켭니다.
 
-대상 호스트에 Rex 앱이 여러 개 연결돼 있으면 `rex -S HOST client ls --short=false`에서 대상 앱을 확인하고 `REX_CLIENT`로 지정합니다. 여러 호스트에 공통으로 지정할 때는 앱의 라벨을 사용합니다. 클라이언트에 `--current-server`를 지정하면 기본 Rex 서버만 표시합니다. `npm run start:server -- --current-server`로 실행하면 서버가 기본 Rex 서버만 수집합니다. [Rex 호스트와 CLI](https://www.superlogical.com/rex/docs/reference/cli#rex-hosts) · [Mac Remote Control 설정](https://www.superlogical.com/rex/docs/reference/mac-settings#client-info)
+대상 호스트에 Rex 앱이 여러 개 연결돼 있으면 `rex -S HOST client ls --short=false`에서 대상 앱을 확인하고 `REX_CLIENT`로 지정합니다. 여러 호스트에 공통으로 지정할 때는 앱의 라벨을 사용합니다. `terminal-board --current-server`는 기본 Rex 서버만 표시합니다. `agent-board --current-server`로 시작하면 서버가 기본 Rex 서버만 수집합니다. [Rex 호스트와 CLI](https://www.superlogical.com/rex/docs/reference/cli#rex-hosts) · [Mac Remote Control 설정](https://www.superlogical.com/rex/docs/reference/mac-settings#client-info)
 
 ## 화면 설정
 
@@ -93,7 +102,7 @@ SDK에서 제공하는 [설정 스키마](packages/sdk/config.schema.json)는 �
 - 스타일은 `normal`, `bold`, `italic`, `bold-italic`, `underline`, `dim`을 지원합니다. 실제 글꼴과 크기는 Rex 설정에서 조정합니다.
 - 선택 행의 색을 바꾸려면 `"selectedStyle": { "font": "bold", "foreground": "#ffffff", "background": "#294868" }`처럼 설정합니다. 색은 `#rrggbb`, 터미널 팔레트 번호 `0`–`255`, 또는 `"default"`를 사용할 수 있습니다. `"selectedStyle": "bold"`처럼 글꼴 효과만 지정할 수도 있습니다.
 - `labelCase`는 필터, 상태, More의 항목 이름에 적용합니다. `preserve`, `upper`, `lower`를 지원합니다. `showIcons`는 상태 아이콘과 Agent 이미지를 켭니다.
-- Kitty 그래픽을 지원하는 터미널에서 `codex`와 `chatgpt`는 OpenAI, `claude-code`는 Claude Code, `gemini`는 Gemini, `fx`는 Vercel, `grok`은 Grok Bot, `antigravity`는 Antigravity PNG를 표시합니다. `showIcons`가 켜져 있으면 매칭되지 않는 에이전트는 `⁕`로 표시합니다. 텍스트 이름은 최대 6터미널 셀로 표시하고, More에는 전체 이름을 표시합니다. `agentIcons`에 `{ "codex": "icons/codex.png" }`처럼 적어 PNG를 추가하거나 바꿀 수 있습니다. 상대 경로는 `config.json`이 있는 디렉터리를 기준으로 읽습니다. [번들 PNG 출처](apps/tui/assets/agents/SOURCES.md)
+- Kitty 그래픽을 지원하는 터미널에서 `codex`와 `chatgpt`는 OpenAI, `claude-code`는 Claude Code, `gemini`는 Gemini, `fx`는 Vercel, `grok`은 Grok Bot, `antigravity`는 Antigravity PNG를 표시합니다. `showIcons`가 켜져 있으면 매칭되지 않는 에이전트는 `⁕`로 표시합니다. 텍스트 이름은 최대 6터미널 셀로 표시하고, More에는 전체 이름을 표시합니다. `agentIcons`에 `{ "codex": "icons/codex.png" }`처럼 적어 PNG를 추가하거나 바꿀 수 있습니다. 상대 경로는 `config.json`이 있는 디렉터리를 기준으로 읽습니다. [번들 PNG 출처](apps/terminal-board/assets/agents/SOURCES.md)
 - `working` 아이콘은 기본적으로 `○ → ◎ → ◉ → ●` 순서로 250ms마다 바뀝니다. `statusIcons.working`에 문자를 지정하면 고정 아이콘을 사용합니다. `statusIcons`에서는 한두 터미널 셀을 차지하는 문자를 쓸 수 있으며, 특정 상태의 아이콘은 `""`로 숨길 수 있습니다.
 - Host 표시는 최대 12터미널 셀입니다. `hostAliases`에 `{ "isla-hkm-dev-001": "dev-a" }`처럼 별칭을 지정할 수 있습니다. 전체 호스트 목록에서 반복되는 번호 패턴의 이름은 구분에 필요한 끝부분을 사용합니다. 긴 이름은 표시 폭에 맞추고, 이름이 겹치면 다른 조각을 남겨 구분합니다. 검색에서는 원래 이름과 별칭을 찾을 수 있고, More에서는 원래 이름을 표시합니다.
 - `columns` 배열 순서대로 열을 표시합니다. Status의 기본 폭은 아이콘을 포함한 가장 긴 상태 표시에 맞추고, 다음 열과는 두 칸을 띄웁니다. Task, Message, Age의 기본 너비는 각각 22, 75, 4터미널 셀입니다. Source는 아이콘과 호스트 표시에 필요한 너비만 사용하고, Status와 Source에서 아낀 공간은 기본 Message 폭에 더합니다. 항목에 `"width": 24`를 지정해 너비를 바꾸거나 `"hidden": true`로 숨길 수 있습니다. 좁은 화면에서는 폭에 맞게 열을 줄이고 긴 값을 `…`로 표시합니다. 기존 `location` 설정은 `source`로 읽습니다. 둘 다 지정하면 `source`가 적용됩니다. 기존 `{ "id": "agent", "hidden": true }` 설정은 Source에서 호스트만 표시합니다.

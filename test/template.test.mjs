@@ -1,10 +1,62 @@
 import assert from "node:assert/strict"
 import { execFileSync } from "node:child_process"
-import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import test from "node:test"
 import { fixture, fixtureSnapshot, startAgentBoard, until } from "./fixture.mjs"
+
+test("the packed server and terminal install separately with their own commands", { timeout: 15_000 }, async t => {
+  const fake = fixture(t)
+  fake.write("snapshot", fixtureSnapshot("working"))
+  const dir = mkdtempSync(join(tmpdir(), "agent-board-packages-"))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const workspaces = ["@agent-board/sdk", "@agent-board/server", "@agent-board/terminal-board"]
+  const packed = JSON.parse(
+    execFileSync(
+      "npm",
+      ["pack", "--json", "--pack-destination", dir, ...workspaces.flatMap(workspace => ["--workspace", workspace])],
+      { encoding: "utf8" },
+    ),
+  )
+  const archives = new Map(packed.map(item => [item.name, join(dir, item.filename)]))
+
+  for (const [workspace, command, other] of [
+    ["@agent-board/server", "agent-board", "terminal-board"],
+    ["@agent-board/terminal-board", "terminal-board", "server"],
+  ]) {
+    const cwd = join(dir, command)
+    mkdirSync(cwd)
+    execFileSync(
+      "npm",
+      [
+        "install",
+        "--offline",
+        "--ignore-scripts",
+        "--no-audit",
+        "--no-fund",
+        archives.get(workspace),
+        archives.get(workspaces[0]),
+      ],
+      { cwd },
+    )
+    assert.equal(existsSync(join(cwd, "node_modules", "@agent-board", other)), false)
+    const help = execFileSync("npm", ["exec", "--offline", "--", command, "--help"], { cwd, encoding: "utf8" })
+    assert.ok(help.startsWith(`Usage: ${command} `), help)
+  }
+
+  const serverEntry = join(dir, "agent-board", "node_modules", "@agent-board", "server", "bin", "agent-board.mjs")
+  const url = await startAgentBoard(t, fake.env, ["--current-server"], serverEntry)
+  await until(async () => {
+    const response = await fetch(new URL("/v1/tasks", url))
+    if (!response.ok) {
+      await response.body?.cancel()
+      return false
+    }
+    const snapshot = await response.json()
+    return snapshot.tasks.some(task => task.title === "Build tab" && task.state === "working")
+  }, "a task from the installed Agent Board server")
+})
 
 test("the customized TUI example uses the packed HTTP SDK outside the workspace", async t => {
   const fake = fixture(t)

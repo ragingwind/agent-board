@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import test from "node:test"
-import { RexBoard, projectTasks } from "../apps/server/dist/rex/index.js"
+import { RexBoard, projectTasks } from "../packages/server/dist/rex/index.js"
 import { fixture, fixtureSnapshot, paneTarget, statusEvent, until } from "./fixture.mjs"
 
 const app = id => ({ client_id: "client:" + id, info: { kind: "app" } })

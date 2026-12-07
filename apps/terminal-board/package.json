@@ -1,10 +1,13 @@
 {
-  "name": "@agent-board/tui",
+  "name": "@agent-board/terminal-board",
   "version": "0.1.0",
-  "private": true,
+  "description": "Terminal client for Agent Board",
   "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
   "bin": {
-    "agent-board": "./bin/agent-board.mjs"
+    "terminal-board": "./bin/terminal-board.mjs"
   },
   "files": [
     "bin",

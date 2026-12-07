@@ -95,8 +95,12 @@ export function statusEvent(name = "program_status_changed") {
   return { type: "session_event", payload: { event: { type: "block_event", payload: { name } } } }
 }
 
-export async function startAgentBoard(t, env, args = []) {
-  const entry = fileURLToPath(new URL("../apps/server/dist/index.js", import.meta.url))
+export async function startAgentBoard(
+  t,
+  env,
+  args = [],
+  entry = fileURLToPath(new URL("../packages/server/bin/agent-board.mjs", import.meta.url)),
+) {
   const child = spawn(process.execPath, [entry, ...args], {
     env: { ...process.env, ...env, AGENT_BOARD_PORT: "0" },
     stdio: ["ignore", "pipe", "pipe"],
