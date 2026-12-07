@@ -36,6 +36,7 @@ const minTaskWidth = 10
 const workingIcons = ["○", "◎", "◉", "●"] as const
 const workingIconStepMs = 250
 const commandKeys = { m: "ᅳ", q: "ᄇ" } as const
+const vimDirections = new Map([["h", "left"], ["j", "down"], ["k", "up"], ["l", "right"]])
 
 function matchesCommandKey(key: Key, letter: keyof typeof commandKeys): boolean {
   if (!key.alone || key.event !== "press") return false
@@ -441,15 +442,16 @@ export function createDashboard(options: DashboardOptions) {
         onSubmit: () => { queryBeforeEditing = undefined },
       }, root => Input.Field(root, { x: left + 1, y, columns: width - 1, rows: 1 }))
     } else if (quitChoice) {
-      draw(height - 1, "←→/Tab Select  Enter Confirm  Esc Cancel", frame.theme.muted)
+      draw(height - 1, "←→/hl/Tab Select  Enter Confirm  Esc Cancel", frame.theme.muted)
       drawQuitDialog(frame, quitChoice)
     } else {
       const moreShortcut = detailsOpen ? "m/Esc Close More" : "m More"
-      draw(height - 1, `Search /${query}  Tab Filter  ↑↓ Select  p Pin  Enter Open  ${moreShortcut}  q Quit`, frame.theme.muted)
+      draw(height - 1, `Search /${query}  Tab/hl Filter  ↑↓/jk Select  p Pin  Enter Open  ${moreShortcut}  q Quit`, frame.theme.muted)
     }
   }
 
   const keys: NonNullable<AppOptions["keys"]> = key => {
+    const direction = key.ctrl || key.alt || key.shift ? undefined : vimDirections.get(key.base) ?? key.name
     if (quitChoice) {
       if (key.event !== "press") return true
       if (matchesShortcut(key, "escape")) quitChoice = undefined
@@ -457,8 +459,8 @@ export function createDashboard(options: DashboardOptions) {
         const confirmed = quitChoice === "quit"
         quitChoice = undefined
         if (confirmed) options.quit()
-      } else if (matchesShortcut(key, "left")) quitChoice = "cancel"
-      else if (matchesShortcut(key, "right")) quitChoice = "quit"
+      } else if (direction === "left") quitChoice = "cancel"
+      else if (direction === "right") quitChoice = "quit"
       else if (matchesShortcut(key, "tab") || matchesShortcut(key, "shift+tab")) {
         quitChoice = quitChoice === "cancel" ? "quit" : "cancel"
       }
@@ -493,8 +495,8 @@ export function createDashboard(options: DashboardOptions) {
         }
       }
     }
-    const back = matchesShortcut(key, "shift+tab") || matchesShortcut(key, "left")
-    if (back || matchesShortcut(key, "tab") || matchesShortcut(key, "right")) {
+    const back = matchesShortcut(key, "shift+tab") || direction === "left"
+    if (back || matchesShortcut(key, "tab") || direction === "right") {
       const available = availableFilters()
       const index = available.indexOf(filter)
       selectFilter(available[(index + (back ? -1 : 1) + available.length) % available.length])
@@ -509,8 +511,8 @@ export function createDashboard(options: DashboardOptions) {
       }
       return true
     }
-    if (matchesShortcut(key, "up") || matchesShortcut(key, "down")) {
-      const step = key.name === "up" ? -1 : 1
+    if (direction === "up" || direction === "down") {
+      const step = direction === "up" ? -1 : 1
       const next = Math.min(visible.length - 1, Math.max(0, index + step))
       selectRow(visible[next])
       error = ""

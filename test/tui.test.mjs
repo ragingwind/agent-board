@@ -263,6 +263,10 @@ test("q opens a quit dialog with Cancel selected and requires explicit confirmat
   app.press("q")
   app.press("right")
   assert.match(app.screen().join("\n"), /Cancel\s+\[Quit\]/)
+  app.press("h")
+  assert.match(app.screen().join("\n"), /\[Cancel\]\s+Quit/)
+  app.press("l")
+  assert.match(app.screen().join("\n"), /Cancel\s+\[Quit\]/)
   assert.equal(quits, 0)
   app.press("escape")
   assert.doesNotMatch(app.screen().join("\n"), /Quit Rex Board\?/)
@@ -271,6 +275,29 @@ test("q opens a quit dialog with Cancel selected and requires explicit confirmat
   app.press("tab")
   app.press("enter")
   assert.equal(quits, 1)
+})
+
+test("Vim keys move through rows and filters and type normally during search", () => {
+  const dashboard = createDashboard({
+    async open() {},
+    redraw: () => { app.frame.redraw(); app.settle() },
+    quit() {},
+  })
+  const app = createTestApp({ view: dashboard.view, keys: dashboard.keys, columns: 120, rows: 15 })
+  dashboard.update({ state: "live", snapshot: snapshot("working", "idle"), changes: [] })
+  app.press("j")
+  assert.match(app.screen()[4], /› ◌ idle\s+second/)
+  app.press("k")
+  assert.match(app.screen()[3], /› ○ working\s+first/)
+  app.press("l")
+  assert.match(app.screen()[0], /\[idle\(i\) 1\]/)
+  app.press("h")
+  assert.match(app.screen()[0], /^\[all\(a\) 2\]/)
+  app.press("/")
+  app.input("hjkl")
+  assert.equal(app.screen().at(-1), "/hjkl")
+  app.press("escape")
+  assert.match(app.screen()[0], /^\[all\(a\) 2\]/)
 })
 
 test("accepts Korean jamo for More and quit without binding function keys", () => {

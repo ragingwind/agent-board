@@ -192,7 +192,7 @@ test("isolated Rex shows two records in one pane, clears them independently and 
   cli("send", "-b", dashboardBlock, "/")
   await observed(/^\/rbd$/m, "editing the applied search")
   cli("send-key", "-b", dashboardBlock, "ctrl+u", "enter")
-  await observed(/Tab Filter/, "confirming the empty search")
+  await observed(/Tab\/hl Filter/, "confirming the empty search")
   cli("send", "-b", dashboardBlock, "\x1b[1092::97;1;1092u")
   await observed(/\[all\(a\) 2\]/, "clearing search and returning to all tasks")
 
@@ -212,7 +212,7 @@ test("isolated Rex shows two records in one pane, clears them independently and 
   await observed(/q Quit/, "Escape to cancel quitting and return to the board")
   cli("send-key", "-b", dashboardBlock, "q")
   await observed(/Quit Rex Board\?/, "q to reopen the quit dialog")
-  cli("send-key", "-b", dashboardBlock, "right", "enter")
+  cli("send-key", "-b", dashboardBlock, "l", "enter")
   await until(() => {
     const view = json("session", "inspect", consoleSession.session_id, "--json")
     return !view.windows.some(window => window.window_id === boardTab.window_id)
@@ -265,6 +265,10 @@ test("the dashboard reads its config file and shows a saved host backed by a sec
   } catch (cause) {
     throw new Error(`${cause.message}\n${capture()}`, { cause })
   }
+  local.cli("send-key", "-b", pane, "l")
+  await until(() => /\[IDLE\(i\) 0\]/.test(capture()), "Vim l to select the next filter")
+  local.cli("send-key", "-b", pane, "h")
+  await until(() => /\[ALL\(a\) 1\]/.test(capture()), "Vim h to select the previous filter")
   local.cli("send-key", "-b", pane, "m")
   await until(() => {
     const output = capture()
