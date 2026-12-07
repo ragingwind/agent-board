@@ -1,24 +1,22 @@
 import assert from "node:assert/strict"
-import { execFileSync, spawn } from "node:child_process"
+import { spawn } from "node:child_process"
 import { once } from "node:events"
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs"
+import { mkdirSync, writeFileSync } from "node:fs"
 import { createServer } from "node:http"
 import { join } from "node:path"
 import test from "node:test"
 import { fileURLToPath } from "node:url"
 import { stripVTControlCharacters } from "node:util"
-import { fixture, startAgentBoard, until } from "./fixture.mjs"
+import { fixture, until } from "./fixture.mjs"
 
 const entry = fileURLToPath(new URL("../apps/tui/bin/agent-board.mjs", import.meta.url))
-const configEntry = fileURLToPath(new URL("../node_modules/.bin/agent-browser", import.meta.url))
 const virtualTerminal = `
   Object.assign(process.stdin, { isTTY: true, setRawMode() { return this } });
   Object.assign(process.stdout, { isTTY: true, columns: 160, rows: 28 });
 `
 const catalog = [
-  { id: "rex", label: "Rex", state: "live", states: [{ id: "working" }] },
-  { id: "vercel", label: "Vercel", state: "live", states: [{ id: "claimed" }, { id: "completed" }] },
-  { id: "herdr", label: "Herdr", state: "live", states: [{ id: "idle" }] },
+  { id: "rex", label: "Rex", states: [{ id: "working", shortcut: "w" }] },
+  { id: "herdr", label: "Herdr", states: [{ id: "idle", shortcut: "i" }] },
 ]
 
 async function fakeBoard(t) {
@@ -33,26 +31,17 @@ async function fakeBoard(t) {
       response.writeHead(204).end()
     } else if (url.pathname === "/v1/events") {
       response.writeHead(200, { "Content-Type": "text/event-stream" })
-      const view = {
-        query: url.searchParams,
-        send(rexTitle = "Rex fixture") {
-          const tasks = catalog.map(info => ({
-            id: `${info.id}:shared`,
-            source: info.id,
-            title: info.id === "rex" ? rexTitle : `${info.label} fixture`,
-            state: info.states[0].id,
-            openable: true,
-          }))
-          const snapshot = { sources: catalog, tasks }
-          response.write(`data: ${JSON.stringify({ state: "live", snapshot, ownerChangedIds: [] })}\n\n`)
-        },
-        closed: false,
-      }
-      views.push(view)
-      response.once("close", () => {
-        view.closed = true
-      })
-      view.send()
+      views.push(url.searchParams)
+      const all = url.searchParams.get("source") === "all"
+      const source = catalog.find(info => info.id === url.searchParams.get("source")) ?? catalog[1]
+      const task = { id: "shared", title: `${source.label} fixture`, state: source.states[0].id, openable: true }
+      const snapshot = all
+        ? {
+            tasks: [{ ...task, id: `${source.id}:shared`, source: source.id }],
+            sources: [{ ...source, state: "live" }],
+          }
+        : { tasks: [task], source }
+      response.write(`data: ${JSON.stringify({ state: "live", snapshot, ownerChangedIds: [] })}\n\n`)
     } else {
       response.writeHead(404).end()
     }
@@ -67,8 +56,11 @@ async function fakeBoard(t) {
   return { url: `http://127.0.0.1:${server.address().port}`, views, opens }
 }
 
-function launch(t, url, args, tty = true) {
+function launch(t, url, args, { tty = true, env } = {}) {
   const config = fixture(t)
+  const directory = join(config.env.REX_BOARD_FIXTURE, "agent-board")
+  mkdirSync(directory)
+  writeFileSync(join(directory, "config.json"), '{"marginX":2,"boardSources":[{"id":"vercel"}]}')
   const nodeArgs = tty ? ["--import", `data:text/javascript,${encodeURIComponent(virtualTerminal)}`] : []
   const child = spawn(process.execPath, [...nodeArgs, entry, ...args], {
     env: {
@@ -76,9 +68,11 @@ function launch(t, url, args, tty = true) {
       XDG_CONFIG_HOME: config.env.REX_BOARD_FIXTURE,
       AGENT_BOARD_URL: url,
       REX_BIN: "/missing-rex",
-      REX_BLOCK: "block:client",
+      HERDR_ENV: "",
+      AGENT_BOARD_HERDR_SOCKET: "",
       NO_COLOR: "1",
       TERM: "xterm-256color",
+      ...env,
     },
   })
   let output = ""
@@ -109,106 +103,42 @@ function launch(t, url, args, tty = true) {
   }
 }
 
-test("Agent Board executable applies its initial source filter to the combined stream", {
+test("Agent Board no longer accepts board management commands or positional sources", { timeout: 15_000 }, async t => {
+  const board = await fakeBoard(t)
+  for (const args of [["board", "list"], ["vercel"], ["rex"], ["herdr"]]) {
+    const invalid = launch(t, board.url, args, { tty: false })
+    assert.deepEqual(await invalid.exit, [2, null])
+    assert.ok(invalid.output().includes(`Unknown option: ${args[0]}`))
+  }
+  assert.equal(board.views.length, 0)
+})
+
+test("Agent Board selects Rex and Herdr from the terminal environment and opens their tasks", {
   timeout: 15_000,
 }, async t => {
   const board = await fakeBoard(t)
-  const invalid = launch(t, board.url, ["bogus"], false)
-  assert.deepEqual(await invalid.exit, [2, null])
-  assert.match(invalid.output(), /Unknown board source or option: bogus/)
-  assert.equal(board.views.length, 0)
-  for (const [index, info] of catalog.entries()) {
-    const app = launch(t, board.url, [info.id, "--current-server"])
-    await app.see(`${info.label} fixture`)
-    const query = board.views[index].query
-    assert.equal(query.get("source"), "all")
-    assert.equal(query.get("scope"), "primary")
-    assert.equal(query.get("originBlock"), "block:client")
-    for (const other of catalog.filter(item => item.id !== info.id)) {
-      assert.ok(!app.output().includes(`${other.label} fixture`))
-    }
+  for (const [index, { id, label }] of catalog.entries()) {
+    const isRex = id === "rex"
+    const env = { REX_BLOCK: "block:client", HERDR_ENV: isRex ? "" : "1" }
+    const app = launch(t, board.url, ["--current-server"], { env })
+    await app.see(`${label} fixture`)
+    const query = board.views[index]
+    assert.equal(query.get("source"), id)
+    assert.equal(query.get("scope"), isRex ? "primary" : null)
+    assert.equal(query.get("originBlock"), isRex ? "block:client" : null)
+    assert.doesNotMatch(app.output(), /s Source/)
+    app.send("\r")
+    assert.deepEqual(await until(() => board.opens[index], `${label} open`), { source: id, taskId: "shared" })
     await app.stop()
   }
 })
 
-test("source menu filters one live stream and opens qualified task IDs", { timeout: 15_000 }, async t => {
+test("Agent Board outside a managed terminal uses the connected server's source", { timeout: 15_000 }, async t => {
   const board = await fakeBoard(t)
   const app = launch(t, board.url, [])
-  await app.see("Rex fixture")
-  await app.see("Vercel fixture")
   await app.see("Herdr fixture")
-  await app.see("done(d) 0")
+  assert.equal(board.views[0].get("source"), "all")
   app.send("\r")
-  const rex = await until(() => board.opens[0], "initial Rex open")
-  assert.deepEqual(rex, { source: "all", taskId: "rex:shared" })
-  app.send("s")
-  await app.see("Board Source")
-  app.send("\x1b[B\x1b[B\r")
-  await app.see("Vercel · 1 task")
-  app.send("\r")
-  const vercel = await until(() => board.opens[1], "Vercel open")
-  assert.deepEqual(vercel, { source: "all", taskId: "vercel:shared" })
-  assert.equal(board.views.length, 1)
-  assert.equal(board.views[0].closed, false)
-  board.views[0].send("Rex refreshed")
-  const afterVercel = app.output().length
-  app.send("s")
-  await app.see("› Vercel", afterVercel)
-  app.send("j")
-  await app.see("› Herdr")
-  const onHerdr = app.output().length
-  app.send("\r")
-  await app.see("Tab/hl Filter", onHerdr)
-  app.send("\r")
-  assert.deepEqual(await until(() => board.opens[2], "Herdr open"), { source: "all", taskId: "herdr:shared" })
-  const afterHerdr = app.output().length
-  app.send("s")
-  await app.see("› Herdr", afterHerdr)
-  app.send("kkk")
-  await app.see("› All sources", afterHerdr)
-  app.send("\r")
-  await app.see("Rex refreshed")
-  assert.equal(board.views.length, 1)
+  assert.deepEqual(await until(() => board.opens[0], "Herdr open"), { source: "all", taskId: "herdr:shared" })
   await app.stop()
-})
-
-test("agent-browser board commands update only source settings and drive server startup", {
-  timeout: 15_000,
-}, async t => {
-  const config = fixture(t)
-  const env = {
-    ...config.env,
-    XDG_CONFIG_HOME: config.env.REX_BOARD_FIXTURE,
-    BOARD_URL: "http://127.0.0.1:1",
-    BOARD_TOKEN: "",
-    HERDR_ENV: "",
-    AGENT_BOARD_HERDR_SOCKET: `${config.env.REX_BOARD_FIXTURE}/missing.sock`,
-  }
-  const cmd = (...args) =>
-    execFileSync(process.execPath, [configEntry, "board", ...args], { env, encoding: "utf8", stdio: "pipe" })
-  assert.equal(cmd("list"), "rex\n")
-  const directory = join(env.XDG_CONFIG_HOME, "agent-board")
-  const path = join(directory, "config.json")
-  mkdirSync(directory)
-  writeFileSync(path, '{"marginX":2}')
-  assert.match(cmd("add", "rex"), /Saved board sources/)
-  cmd("add", "herdr")
-  cmd("add", "vercel", "--url=http://localhost:4178/api/board")
-  assert.equal(cmd("list"), "rex\nherdr\nvercel\thttp://localhost:4178/api/board\n")
-  cmd("add", "vercel", "--url=")
-  assert.equal(cmd("list"), "rex\nherdr\nvercel\tteam board\n")
-  assert.throws(() => cmd("add", "vercel", "--url=file:///tmp/board"), /must be empty for the team board/)
-  assert.throws(() => cmd("enable", "vercel"), /Usage: agent-browser board list/)
-  cmd("remove", "vercel")
-  const url = await startAgentBoard(t, env)
-  const { sources } = await (await fetch(new URL("/v1/sources", url), { signal: t.signal })).json()
-  assert.deepEqual(
-    sources.map(source => source.id),
-    ["rex", "herdr"],
-  )
-  assert.deepEqual(JSON.parse(readFileSync(path, "utf8")), {
-    marginX: 2,
-    boardSources: [{ id: "rex" }, { id: "herdr" }],
-  })
-  assert.equal(cmd("list"), "rex\nherdr\n")
 })

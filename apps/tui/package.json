@@ -4,8 +4,7 @@
   "private": true,
   "type": "module",
   "bin": {
-    "agent-board": "./bin/agent-board.mjs",
-    "agent-browser": "./bin/agent-board.mjs"
+    "agent-board": "./bin/agent-board.mjs"
   },
   "files": [
     "bin",

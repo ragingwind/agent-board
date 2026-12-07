@@ -6,7 +6,9 @@ import { createConnection, createServer } from "node:net"
 import { join } from "node:path"
 import { createInterface } from "node:readline"
 import test from "node:test"
+import { BoardClient } from "@agent-board/sdk"
 import { createHerdrSource } from "../apps/server/dist/sources/herdr.js"
+import { startAgentBoard } from "./fixture.mjs"
 
 async function socketDirectory(t) {
   const directory = await mkdtemp("/tmp/agent-board-herdr-")
@@ -241,7 +243,19 @@ test("isolated native Herdr publishes lifecycle and focuses the selected pane", 
   const controller = new AbortController()
   const signal = AbortSignal.any([controller.signal, t.signal])
   const request = (method, params = {}) => nativeRequest(path, method, params, signal)
-  const watch = createHerdrSource(path, 60_000).watch(signal)
+  const url = await startAgentBoard(t, {
+    XDG_CONFIG_HOME: directory,
+    HERDR_ENV: "1",
+    HERDR_SOCKET_PATH: path,
+    AGENT_BOARD_HERDR_SOCKET: "",
+    AGENT_BOARD_REFRESH_INTERVAL_MS: "60000",
+  })
+  const board = new BoardClient({ url, source: "herdr" })
+  assert.deepEqual(
+    (await board.sources()).map(source => source.id),
+    ["herdr"],
+  )
+  const watch = board.watch(signal)
 
   async function live(predicate) {
     while (true) {
@@ -268,7 +282,7 @@ test("isolated native Herdr publishes lifecycle and focuses the selected pane", 
     assert.equal(agent.title, "Build the fixture")
     const second = await request("workspace.create", { cwd: directory, label: "Other workspace", focus: true })
     assert.equal((await request("session.snapshot")).snapshot.focused_pane_id, second.root_pane.pane_id)
-    await createHerdrSource(path).open(agent.id, undefined, {}, signal)
+    await board.open(agent.id, signal)
     assert.equal((await request("session.snapshot")).snapshot.focused_pane_id, pane_id)
     await request("pane.report_agent", { pane_id, source, agent: "codex", state: "idle" })
     const [idle] = await live(tasks => tasks.some(task => task.state === "idle"))

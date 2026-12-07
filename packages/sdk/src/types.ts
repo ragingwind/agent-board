@@ -1,4 +1,4 @@
-export type BoardSourceId = "rex" | "vercel" | "herdr"
+export type BoardSourceId = "rex" | "herdr"
 export type BoardView = BoardSourceId | "all"
 
 export interface BoardState {

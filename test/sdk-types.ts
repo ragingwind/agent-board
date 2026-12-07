@@ -18,11 +18,11 @@ for await (const update of explicitRex.watch()) {
   if (update.state === "live") expectType<Task>(update.snapshot.tasks[0])
 }
 
-const vercel = new BoardClient({ source: "vercel" })
-const vercelTask = (await vercel.snapshot()).tasks[0]
-expectType<BoardTask>(vercelTask)
-// @ts-expect-error Vercel may omit a pane.
-expectType<Task>(vercelTask)
+const herdr = new BoardClient({ source: "herdr" })
+const herdrTask = (await herdr.snapshot()).tasks[0]
+expectType<BoardTask>(herdrTask)
+// @ts-expect-error Only Rex tasks guarantee all Rex fields.
+expectType<Task>(herdrTask)
 
 const combined = new BoardClient({ source: "all" })
 expectType<BoardSourceId>((await combined.snapshot()).tasks[0].source)

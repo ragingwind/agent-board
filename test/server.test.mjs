@@ -1,4 +1,6 @@
 import assert from "node:assert/strict"
+import { mkdirSync, writeFileSync } from "node:fs"
+import { join } from "node:path"
 import test from "node:test"
 import { BoardClient } from "@agent-board/sdk"
 import { RexBoard } from "../apps/server/dist/rex/index.js"
@@ -6,18 +8,21 @@ import { startBoardServer } from "../apps/server/dist/server.js"
 import { createRexSource } from "../apps/server/dist/sources/rex.js"
 import { fixture, fixtureSnapshot, paneTarget, startAgentBoard, statusEvent } from "./fixture.mjs"
 
-test("server startup enables optional sources from server configuration", { timeout: 10_000 }, async t => {
+test("server startup uses only the detected source, ignoring old registrations", { timeout: 10_000 }, async t => {
   const fake = fixture(t)
   fake.write("snapshot", fixtureSnapshot("idle"))
+  const directory = join(fake.env.REX_BOARD_FIXTURE, "agent-board")
+  mkdirSync(directory)
+  writeFileSync(join(directory, "config.json"), '{"marginX":2,"boardSources":[{"id":"vercel"}]}')
+  const missingSocket = join(fake.env.REX_BOARD_FIXTURE, "missing.sock")
   const env = {
     ...fake.env,
     XDG_CONFIG_HOME: fake.env.REX_BOARD_FIXTURE,
-    BOARD_URL: "",
-    BOARD_TOKEN: "",
-    AGENT_BOARD_VERCEL: "",
+    BOARD_URL: "http://127.0.0.1:1",
+    AGENT_BOARD_VERCEL: "1",
     AGENT_BOARD_HERDR_SOCKET: "",
     HERDR_ENV: "",
-    HERDR_SOCKET_PATH: `${fake.env.REX_BOARD_FIXTURE}/missing.sock`,
+    HERDR_SOCKET_PATH: missingSocket,
   }
   const plain = await startAgentBoard(t, env)
   const defaultBoard = new BoardClient({ url: plain })
@@ -25,21 +30,32 @@ test("server startup enables optional sources from server configuration", { time
     (await defaultBoard.sources()).map(source => source.id),
     ["rex"],
   )
-  await assert.rejects(new BoardClient({ url: plain, source: "herdr" }).snapshot(), /not configured/)
-
-  const configured = await startAgentBoard(t, { ...env, BOARD_URL: "http://127.0.0.1:1", HERDR_ENV: "1" })
-  const board = new BoardClient({ url: configured })
-  assert.deepEqual(
-    (await board.sources()).map(source => source.id),
-    ["rex", "vercel", "herdr"],
-  )
-  const watch = board.watch(t.signal)
+  const rexWatch = defaultBoard.watch(t.signal)
   try {
-    const { value } = await watch.next()
-    assert.equal(value.snapshot.source.id, "rex")
-    assert.equal(value.snapshot.tasks[0].state, "idle")
+    assert.equal((await rexWatch.next()).value.snapshot.tasks[0].state, "idle")
   } finally {
-    await watch.return()
+    await rexWatch.return()
+  }
+  const retired = await fetch(new URL("/v1/tasks?source=vercel", plain), { signal: t.signal })
+  assert.equal(retired.status, 404)
+  assert.match((await retired.json()).error, /not configured/)
+
+  for (const runtime of [{ HERDR_ENV: "1", REX_BLOCK: "block:outer" }, { AGENT_BOARD_HERDR_SOCKET: missingSocket }]) {
+    const url = await startAgentBoard(t, { ...env, ...runtime })
+    const herdr = new BoardClient({ url, source: "herdr" })
+    assert.deepEqual(
+      (await herdr.sources()).map(source => source.id),
+      ["herdr"],
+    )
+    await assert.rejects(new BoardClient({ url }).snapshot(), /not configured/)
+    const herdrWatch = herdr.watch(t.signal)
+    try {
+      const { value } = await herdrWatch.next()
+      assert.equal(value.state, "reconnecting")
+      assert.equal(value.error, "Cannot connect to Herdr")
+    } finally {
+      await herdrWatch.return()
+    }
   }
 })
 
@@ -176,40 +192,40 @@ test("source scope isolates identical task IDs across snapshots, SSE and open re
       },
       async open(taskId, origin, scope) {
         calls.push({ id, taskId, origin, scope })
-        return id === "vercel" ? { kind: "url", url: "https://example.test/thread" } : undefined
+        return id === "herdr" ? { kind: "url", url: "https://example.test/thread" } : undefined
       },
     }
   }
-  const service = await startBoardServer([source("rex", "working"), source("vercel", "claimed")], 0)
+  const service = await startBoardServer([source("rex", "working"), source("herdr", "idle")], 0)
   const controller = new AbortController()
   try {
     const rex = new BoardClient({ url: service.url })
-    const vercel = new BoardClient({
+    const herdr = new BoardClient({
       url: service.url,
-      source: "vercel",
+      source: "herdr",
       primaryOnly: true,
       origin: { blockId: "block:rex" },
     })
     const combined = new BoardClient({ url: service.url, source: "all", origin: { blockId: "block:rex" } })
     assert.deepEqual(
       (await rex.sources()).map(item => item.id),
-      ["rex", "vercel"],
+      ["rex", "herdr"],
     )
     assert.equal((await rex.snapshot()).tasks[0].state, "working")
-    assert.equal((await vercel.snapshot()).tasks[0].state, "claimed")
-    const streams = [rex.watch(controller.signal), vercel.watch(controller.signal), combined.watch(controller.signal)]
+    assert.equal((await herdr.snapshot()).tasks[0].state, "idle")
+    const streams = [rex.watch(controller.signal), herdr.watch(controller.signal), combined.watch(controller.signal)]
     try {
       const updates = await Promise.all(streams.map(stream => stream.next()))
       assert.deepEqual(
         updates.slice(0, 2).map(update => update.value.snapshot.source.id),
-        ["rex", "vercel"],
+        ["rex", "herdr"],
       )
       assert.deepEqual(updates[2].value.snapshot, await combined.snapshot())
       assert.deepEqual(
         updates[2].value.snapshot.tasks.map(task => [task.id, task.source]),
         [
           ["rex:same", "rex"],
-          ["vercel:same", "vercel"],
+          ["herdr:same", "herdr"],
         ],
       )
     } finally {
@@ -234,16 +250,16 @@ test("source scope isolates identical task IDs across snapshots, SSE and open re
     assert.equal(calls.length, 0)
     assert.equal((await post("/v1/open")).status, 204)
     assert.equal((await post("/v1/open?source=all")).status, 404)
-    assert.deepEqual(await vercel.openAction("same"), { kind: "url", url: "https://example.test/thread" })
+    assert.deepEqual(await herdr.openAction("same"), { kind: "url", url: "https://example.test/thread" })
     assert.equal(await combined.openAction("rex:same"), undefined)
-    assert.deepEqual(await combined.openAction("vercel:same"), { kind: "url", url: "https://example.test/thread" })
+    assert.deepEqual(await combined.openAction("herdr:same"), { kind: "url", url: "https://example.test/thread" })
     assert.deepEqual(
       calls.map(call => [call.id, call.taskId, call.origin?.blockId]),
       [
         ["rex", "same", undefined],
-        ["vercel", "same", undefined],
+        ["herdr", "same", undefined],
         ["rex", "same", "block:rex"],
-        ["vercel", "same", undefined],
+        ["herdr", "same", undefined],
       ],
     )
     assert.equal(calls[1].origin, undefined)
@@ -268,12 +284,12 @@ test("the combined stream retains stale rows while healthy sources keep updating
       async *watch() {
         yield update("idle")
         await gate
-        if (id === "vercel") yield { state: "reconnecting", error: "Offline" }
+        if (id === "herdr") yield { state: "reconnecting", error: "Offline" }
         else yield update("working")
       },
     }
   }
-  const service = await startBoardServer([source("rex", changed.promise), source("vercel", failed.promise)], 0)
+  const service = await startBoardServer([source("rex", changed.promise), source("herdr", failed.promise)], 0)
   const client = new BoardClient({ url: service.url, source: "all" })
   const watch = client.watch(t.signal)
   try {

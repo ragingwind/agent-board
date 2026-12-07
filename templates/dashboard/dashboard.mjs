@@ -1,4 +1,5 @@
 import { BoardClient } from "@agent-board/sdk"
+import { detectBoardSource } from "@agent-board/sdk/config"
 import { matchesShortcut, runApp, text, truncate } from "tui"
 
 const columns = [
@@ -11,6 +12,7 @@ const columns = [
 
 const board = new BoardClient({
   url: process.env.AGENT_BOARD_URL,
+  source: detectBoardSource() ?? "all",
   primaryOnly: process.argv.includes("--current-server"),
   origin: { blockId: process.env.REX_BLOCK, clientId: process.env.REX_CLIENT },
 })

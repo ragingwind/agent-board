@@ -45,61 +45,39 @@ function snapshot(alpha, beta) {
   }
 }
 
-test("the combined board uses the same status groups in rows, filters, and More", () => {
+test("Herdr uses the adapter's states and shows the pane as its open target", () => {
   const dashboard = createView({
-    aggregate: {},
     async open() {},
     redraw: () => app.frame.redraw(),
     quit() {},
   })
   const app = createTestApp({ view: dashboard.view, keys: dashboard.keys, columns: 170, rows: 14 })
-  const sources = [
-    { id: "rex", label: "Rex", state: "live", states: [{ id: "working" }] },
-    {
-      id: "vercel",
-      label: "Vercel Board",
-      state: "live",
-      states: [{ id: "ready" }, { id: "claimed" }, { id: "completed" }, { id: "failed" }],
-    },
-    { id: "herdr", label: "Herdr", state: "live", states: [{ id: "idle" }] },
-  ]
+  const source = {
+    id: "herdr",
+    label: "Herdr",
+    states: [
+      { id: "idle", shortcut: "i" },
+      { id: "working", shortcut: "w" },
+      { id: "unknown", shortcut: "u" },
+    ],
+  }
   const tasks = [
-    { id: "rex:issue", source: "rex", title: "Shared issue", state: "working", host: "This Mac" },
-    { id: "vercel:issue", source: "vercel", title: "Shared issue", state: "claimed", host: "Vercel team" },
-    { id: "vercel:done", source: "vercel", title: "Vercel done", state: "completed", host: "Vercel team" },
-    { id: "vercel:error", source: "vercel", title: "Vercel error", state: "failed", host: "Vercel team" },
-    { id: "herdr:other", source: "herdr", title: "Herdr task", state: "idle", host: "Herdr" },
+    { id: "build", title: "Build", state: "working", host: "Herdr", pane: "pane-1" },
+    { id: "review", title: "Review", state: "idle", host: "Herdr" },
   ]
-  dashboard.update({ state: "live", snapshot: { tasks, sources }, ownerChangedIds: [] })
+  dashboard.update({ state: "live", snapshot: { tasks, source }, ownerChangedIds: [] })
   app.settle()
-  assert.match(app.screen()[0], /working\(w\) 2.*done\(d\) 1.*error\(e\) 1.*ready\(r\) 0/)
-  assert.match(app.screen()[2], /Vercel error.*vercel \(team\)$/)
-  const table = app.screen().join("\n")
-  assert.match(table, /○ working\s+Shared issue.*미지정\s+vercel \(team\)/)
-  assert.match(table, /⬤ done\s+Vercel done/)
-  assert.match(table, /⊘ error\s+Vercel error/)
-  assert.doesNotMatch(table, /\b(claimed|completed|failed)\b/)
+  assert.match(app.screen()[0], /idle\(i\) 1.*working\(w\) 1.*unknown\(u\) 0/)
+  assert.match(app.screen()[2], /○ working\s+Build.*herdr\s*$/)
   app.press("w")
   const filtered = app.screen().join("\n")
-  assert.match(filtered, /\[working\(w\) 2\]/)
-  assert.equal(filtered.match(/Shared issue/g)?.length, 2)
-  assert.doesNotMatch(filtered, /Herdr task/)
-  app.press("down")
+  assert.match(filtered, /\[working\(w\) 1\]/)
+  assert.doesNotMatch(filtered, /Review/)
   app.press("m")
   const details = app.screen().join("\n")
   assert.match(details, /Status: ○ working/)
-  assert.match(details, /Source status: claimed/)
-  app.press("m")
-  dashboard.update({
-    state: "live",
-    snapshot: {
-      sources,
-      tasks: tasks.map(task => (task.source === "vercel" ? { ...task, host: "Vercel local" } : task)),
-    },
-    ownerChangedIds: [],
-  })
-  app.settle()
-  assert.match(app.screen().join("\n"), /미지정\s+vercel \(local\)/)
+  assert.match(details, /Source: herdr/)
+  assert.match(details, /Pane: pane-1/)
 })
 
 test("an unfocused update stays colored until the row is selected, without moving focus or opening a tab", async () => {

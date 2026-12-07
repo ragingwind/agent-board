@@ -1,4 +1,4 @@
-import type { BoardSourceId, BoardTask, BoardUpdate } from "@agent-board/sdk"
+import type { BoardTask, BoardUpdate } from "@agent-board/sdk"
 import {
   Input,
   center,
@@ -21,7 +21,6 @@ import { defaultConfig, type ColumnConfig, type ColumnId, type DashboardConfig, 
 
 interface DashboardOptions {
   config?: Readonly<DashboardConfig>
-  aggregate?: { initialSource?: BoardSourceId }
   open: (taskId: string) => Promise<void>
   redraw: () => void
   quit: () => void
@@ -29,7 +28,6 @@ interface DashboardOptions {
 
 interface Row {
   task: BoardTask
-  state: TaskState
   unread: boolean
   ownerChanged: boolean
   reconnecting: boolean
@@ -42,19 +40,6 @@ const rexStates = [
   { id: "done", shortcut: "d" },
   { id: "error", shortcut: "e" },
 ]
-const groupShortcuts = new Map([
-  ...rexStates.map(({ id, shortcut }) => [id, shortcut] as const),
-  ["waiting", "t"],
-  ["ready", "r"],
-  ["canceled", "x"],
-  ["unknown", "u"],
-])
-const vercelGroups = new Map([
-  ["claimed", "working"],
-  ["completed", "done"],
-  ["failed", "error"],
-])
-const sourceLabels: Record<BoardSourceId, string> = { rex: "Rex", herdr: "Herdr", vercel: "Vercel" }
 
 type TaskState = BoardTask["state"]
 type Filter = TaskState | undefined
@@ -127,10 +112,6 @@ function pathOf(task: BoardTask): string {
 
 function sourceText(task: BoardTask, width = Number.POSITIVE_INFINITY): string {
   const source = task.source ?? "rex"
-  if (source === "vercel") {
-    const mode = task.host?.match(/^Vercel (team|local|remote)$/)?.[1]
-    return mode ? `vercel (${mode})` : "vercel"
-  }
   const host = task.host
   if (!host || (source === "herdr" && host === "Herdr")) return source
   const suffix = ` (${source})`
@@ -138,9 +119,9 @@ function sourceText(task: BoardTask, width = Number.POSITIVE_INFINITY): string {
   return space > 0 ? `${truncate(plain(host), space)}${suffix}` : `${host}${suffix}`
 }
 
-function agentLabel(app: string | undefined, source?: BoardSourceId): string {
+function agentLabel(app: string | undefined): string {
   if (app?.toLowerCase() === "claude-code") return "claude"
-  return truncate(plain(app ?? (source === "vercel" ? "미지정" : "")), 6)
+  return truncate(plain(app ?? ""), 6)
 }
 
 function plain(value: string): string {
@@ -268,10 +249,9 @@ function drawDetails(
   const message = messageText(row, config)
   const fields = [
     { name: "Task", value: task.title },
-    { name: "Status", value: statusText(row.state, config, rows > 1 && !row.reconnecting ? frame : undefined) },
-    ...(row.state !== task.state ? [{ name: "Source status", value: task.state }] : []),
+    { name: "Status", value: statusText(task.state, config, rows > 1 && !row.reconnecting ? frame : undefined) },
     { name: "Source", value: sourceText(task), multiline: true },
-    { name: "Agent", value: task.agent ?? (task.source === "vercel" ? "미지정" : undefined), multiline: true },
+    { name: "Agent", value: task.agent, multiline: true },
     { name: "Owner", value: task.owner, multiline: true },
     {
       name: task.source === "herdr" ? "Pane" : "Rex",
@@ -315,7 +295,6 @@ export function createDashboard(options: DashboardOptions) {
   const statusColumn = visibleColumns.findIndex(column => column.id === "status")
   const messageColumn = visibleColumns.findIndex(column => column.id === "message")
   let rows: Row[] = []
-  let sourceRows: Row[] = []
   let matchingRows: Row[] = []
   const pinnedIds = new Set<string>()
   let counts = new Map<TaskState, number>()
@@ -327,51 +306,28 @@ export function createDashboard(options: DashboardOptions) {
   let opening = false
   let detailsOpen = false
   let quitChoice: "cancel" | "quit" | undefined
-  let sourceFilter = options.aggregate?.initialSource
-  let sourceChoice: number | undefined
   let query = ""
   let queryBeforeEditing: string | undefined
 
-  function connections() {
-    return update?.snapshot?.sources
-  }
-
-  function activeConnections() {
-    return connections()?.filter(source => !sourceFilter || source.id === sourceFilter)
-  }
-
-  function sourceChoices() {
-    return [{ id: undefined, label: "All sources" }, ...(connections() ?? [])]
-  }
-
-  function displayState(state: TaskState, source?: BoardSourceId): TaskState {
-    return options.aggregate && source === "vercel" ? (vercelGroups.get(state) ?? state) : state
-  }
-
   function sourceStates() {
-    const active = activeConnections()
-    if (active) {
-      return active.flatMap(source => source.states.map(state => ({ ...state, id: displayState(state.id, source.id) })))
-    }
-    return update?.snapshot?.source?.states ?? (sourceFilter && sourceFilter !== "rex" ? [] : rexStates)
+    const snapshot = update?.snapshot
+    return snapshot?.source?.states ?? snapshot?.sources?.flatMap(source => source.states) ?? rexStates
   }
 
   function availableFilters(): Filter[] {
-    const states = new Set([...sourceStates().map(state => state.id), ...sourceRows.map(row => row.state)])
-    if (!options.aggregate) return [undefined, ...states]
-    return [undefined, ...[...groupShortcuts.keys()].filter(state => states.delete(state)), ...states]
+    return [undefined, ...new Set([...sourceStates().map(state => state.id), ...rows.map(row => row.task.state)])]
   }
 
   function shortcutFor(state: Filter): string | undefined {
     if (state === undefined) return "a"
-    return options.aggregate ? groupShortcuts.get(state) : sourceStates().find(item => item.id === state)?.shortcut
+    return sourceStates().find(item => item.id === state)?.shortcut
   }
 
   function visibleRows(): Row[] {
     const matches = matchingRows.filter(
-      row => !pinnedIds.has(row.task.id) && (filter === undefined || row.state === filter),
+      row => !pinnedIds.has(row.task.id) && (filter === undefined || row.task.state === filter),
     )
-    return pinnedIds.size ? [...sourceRows.filter(row => pinnedIds.has(row.task.id)), ...matches] : matches
+    return pinnedIds.size ? [...rows.filter(row => pinnedIds.has(row.task.id)), ...matches] : matches
   }
 
   function selectRow(row: Row | undefined) {
@@ -385,21 +341,22 @@ export function createDashboard(options: DashboardOptions) {
 
   function applyQuery(value: string): void {
     query = value
-    sourceRows = sourceFilter ? rows.filter(row => row.task.source === sourceFilter) : rows
     if (!availableFilters().includes(filter)) filter = undefined
     const terms = searchText(value).trim().split(/\s+/).filter(Boolean)
     matchingRows =
       terms.length === 0
-        ? sourceRows
-        : sourceRows.filter(row => {
+        ? rows
+        : rows.filter(row => {
             const { task } = row
             const data = searchText(
-              [task.title, row.state, task.state, task.agent, sourceText(task), messageText(row, config)].join(" "),
+              [task.title, task.state, task.agent, sourceText(task), messageText(row, config)].join(" "),
             )
             return terms.every(term => containsSubsequence(data, term))
           })
     counts = new Map()
-    for (const { state } of matchingRows) {
+    for (const {
+      task: { state },
+    } of matchingRows) {
       counts.set(state, (counts.get(state) ?? 0) + 1)
     }
     keepSelection(visibleRows())
@@ -425,15 +382,8 @@ export function createDashboard(options: DashboardOptions) {
     const draw = (y: number, value: string, style: Parameters<typeof text>[4]) =>
       drawLine(frame, left, top + y, width, value, style)
     const hosts = update?.snapshot?.hosts
-    const active = activeConnections()
-    const count =
-      active && (connections()?.length ?? 0) > 1
-        ? ` · ${active.filter(source => source.state === "live").length}/${active.length} sources`
-        : hosts?.length
-          ? ` · ${hosts.filter(host => host.state === "live").length}/${hosts.length} hosts`
-          : ""
-    const sourceName = sourceFilter ? `${sourceLabels[sourceFilter]} · ` : ""
-    const taskCount = `${sourceName}${sourceRows.length} task${sourceRows.length === 1 ? "" : "s"}`
+    const count = hosts?.length ? ` · ${hosts.filter(host => host.state === "live").length}/${hosts.length} hosts` : ""
+    const taskCount = `${rows.length} task${rows.length === 1 ? "" : "s"}`
     const connection =
       update?.state === "live"
         ? taskCount + count
@@ -487,7 +437,7 @@ export function createDashboard(options: DashboardOptions) {
     const rowGap = Math.min(config.rowGap, Math.max(0, bodyHeight - 1))
     const stride = rowGap + 1
     const listHeight = Math.floor((bodyHeight + rowGap) / stride)
-    const pinnedCount = sourceRows.filter(row => pinnedIds.has(row.task.id)).length
+    const pinnedCount = pinnedIds.size
     const pinnedSlots = Math.min(pinnedCount, Math.max(0, listHeight - Number(visible.length > pinnedCount)))
     const scrollHeight = listHeight - pinnedSlots
     const scrollSelection = selected - pinnedSlots
@@ -525,10 +475,10 @@ export function createDashboard(options: DashboardOptions) {
         if (isPinned || isSelected) drawLine(frame, left, top + y, tableWidth, isPinned ? "*" : "›", style)
         const { task } = item
         const cells: Record<Exclude<ColumnId, "source">, string> = {
-          status: statusText(item.state, config, statusVisible && !item.reconnecting ? frame : undefined),
+          status: statusText(task.state, config, statusVisible && !item.reconnecting ? frame : undefined),
           task: task.title,
           message: messageText(item, config, widths[messageColumn]),
-          agent: agentLabel(task.agent, task.source),
+          agent: agentLabel(task.agent),
         }
         let x = left + 2
         visibleColumns.forEach(({ id }, column) => {
@@ -539,14 +489,7 @@ export function createDashboard(options: DashboardOptions) {
             if (agent?.image) drawImage(frame, { x, y: top + y, columns: 2, rows: 1 }, agent.image)
             else {
               const value = id === "source" ? sourceText(task, width) : cells[id]
-              drawLine(
-                frame,
-                x,
-                top + y,
-                width,
-                showAgentIcon && !agent && task.source !== "vercel" ? "⁕" : value,
-                style,
-              )
+              drawLine(frame, x, top + y, width, showAgentIcon && !agent ? "⁕" : value, style)
             }
           }
           x += width + gap
@@ -565,13 +508,8 @@ export function createDashboard(options: DashboardOptions) {
     }
 
     const offline = hosts?.find(host => host.state === "reconnecting")
-    const offlineSource = active?.find(source => source.state === "reconnecting")
-    const sourceError =
-      active?.length === 0
-        ? sourceFilter
-          ? `Board source ${sourceLabels[sourceFilter]} is not configured`
-          : "No board sources configured"
-        : offlineSource && `${offlineSource.label} reconnecting · ${offlineSource.error}`
+    const offlineSource = update?.snapshot?.sources?.find(source => source.state === "reconnecting")
+    const sourceError = offlineSource && `${offlineSource.label} reconnecting · ${offlineSource.error}`
     const hostError =
       (update?.state === "reconnecting" && `${label("Reconnecting")} · ${update.error}`) ||
       sourceError ||
@@ -597,32 +535,11 @@ export function createDashboard(options: DashboardOptions) {
     } else if (quitChoice) {
       draw(height - 1, "←→/hl/Tab Select  Enter Confirm  Esc Cancel", frame.theme.muted)
       drawQuitDialog(frame, quitChoice)
-    } else if (sourceChoice !== undefined) {
-      const sources = sourceChoices()
-      const bounds = center(frame.rect, 28, sources.length + 2)
-      paint(frame, bounds)
-      const content = drawBox(frame.cells, bounds, {
-        title: "Board Source",
-        style: frame.styles.style(frame.theme.border),
-        titleStyle: frame.styles.style(frame.theme.heading),
-      })
-      sources.slice(0, content.rows).forEach((source, index) => {
-        const selected = index === sourceChoice
-        drawLine(
-          frame,
-          content.x + 1,
-          content.y + index,
-          content.columns - 1,
-          selected ? `› ${source.label}` : `  ${source.label}`,
-          selected ? frame.theme.highlight : rowStyle,
-        )
-      })
-      draw(height - 1, "↑↓/jk Select  Enter Filter  Esc Cancel", frame.theme.muted)
     } else {
       const moreShortcut = detailsOpen ? "m/Esc Close More" : "m More"
       draw(
         height - 1,
-        `Search /${query}${options.aggregate ? "  s Source" : ""}  Tab/hl Filter  ↑↓/jk  p Pin  Enter Open  ${moreShortcut}  q Quit`,
+        `Search /${query}  Tab/hl Filter  ↑↓/jk  p Pin  Enter Open  ${moreShortcut}  q Quit`,
         frame.theme.muted,
       )
     }
@@ -652,30 +569,6 @@ export function createDashboard(options: DashboardOptions) {
         queryBeforeEditing = undefined
       }
       return !matchesShortcut(key, "ctrl+c")
-    }
-    if (sourceChoice !== undefined) {
-      const sources = sourceChoices()
-      if (matchesShortcut(key, "escape")) sourceChoice = undefined
-      else if (key.event === "press" && matchesShortcut(key, "enter")) {
-        const source = sources[sourceChoice]
-        sourceChoice = undefined
-        if (source && source.id !== sourceFilter) {
-          sourceFilter = source.id
-          scroll = 0
-          error = ""
-          applyQuery(query)
-        }
-      } else if (direction === "up" || direction === "down") {
-        sourceChoice = Math.min(sources.length - 1, Math.max(0, sourceChoice + (direction === "up" ? -1 : 1)))
-      }
-      return !matchesShortcut(key, "ctrl+c") && !matchesShortcut(key, "ctrl+z")
-    }
-    if (options.aggregate && key.event === "press" && key.alone && matchesShortcut(key, "s")) {
-      sourceChoice = Math.max(
-        0,
-        sourceChoices().findIndex(source => source.id === sourceFilter),
-      )
-      return true
     }
     if (key.event === "press" && key.name === "char" && key.text === "/" && !key.ctrl && !key.alt) {
       queryBeforeEditing = query
@@ -759,14 +652,13 @@ export function createDashboard(options: DashboardOptions) {
             const old = previous.get(task.id)
             const ownerChanged = changedOwners.has(task.id)
             return {
-              task,
-              state: displayState(task.state, task.source),
+              task: task.source || !snapshot.source ? task : { ...task, source: snapshot.source.id },
               unread: Boolean(old?.unread) || ownerChanged || (hadSnapshot && statusChanged(old, task)),
               ownerChanged,
               reconnecting: task.reconnecting || next.state === "reconnecting",
             }
           })
-          .sort((a, b) => priority(a.state) - priority(b.state))
+          .sort((a, b) => priority(a.task.state) - priority(b.task.state))
         const liveIds = new Set(rows.map(row => row.task.id))
         for (const id of pinnedIds) {
           if (!liveIds.has(id)) pinnedIds.delete(id)

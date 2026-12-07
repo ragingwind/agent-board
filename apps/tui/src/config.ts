@@ -1,6 +1,6 @@
 import { homedir } from "node:os"
 import { dirname, join, resolve } from "node:path"
-import { parseBoardSources, readBoardSettings } from "@agent-board/sdk/config"
+import { readBoardSettings } from "@agent-board/sdk/config"
 import { widthOf, type Color } from "tui"
 
 const fontStyles = ["normal", "bold", "italic", "bold-italic", "underline", "dim"] as const
@@ -187,7 +187,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Readonly<Dashb
   const { path, settings } = readBoardSettings(env)
   if (Object.keys(settings).length === 0) return defaultConfig
   try {
-    parseBoardSources(settings.boardSources)
     return parseConfig(settings, dirname(path))
   } catch (error) {
     throw new Error(`${path}: ${(error as Error).message}`, { cause: error })

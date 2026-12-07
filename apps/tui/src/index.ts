@@ -1,50 +1,25 @@
-import { execFile } from "node:child_process"
-import { promisify } from "node:util"
-import { BoardClient, type BoardSourceId, defaultBoardPort } from "@agent-board/sdk"
+import { BoardClient, defaultBoardPort } from "@agent-board/sdk"
+import { detectBoardSource } from "@agent-board/sdk/config"
 import { colorDepthOf, runApp } from "tui"
 import { acceptsGraphicsQuery, graphicsQuery } from "./agent-icons.js"
-import { configureBoardSources } from "./board-command.js"
 import { type DashboardConfig, loadConfig } from "./config.js"
 import { createDashboard } from "./dashboard.js"
 import { layoutKeyInput, layoutKeyOutput } from "./terminal-keys.js"
 
-const execute = promisify(execFile)
-const usage = `Usage: agent-board [rex|vercel|herdr] [--current-server]\n       agent-browser board <add|list|remove>\nConnects to AGENT_BOARD_URL (default http://127.0.0.1:${defaultBoardPort}).\n`
+const usage = `Usage: agent-board [--current-server]\nConnects to AGENT_BOARD_URL (default http://127.0.0.1:${defaultBoardPort}).\n`
 
 function parseArgs(args: readonly string[]) {
-  let source: BoardSourceId | undefined
   let primaryOnly = false
   let help = false
   for (const arg of args) {
     if (arg === "--help" || arg === "-h") help = true
     else if (arg === "--current-server") primaryOnly = true
-    else if (arg === "rex" || arg === "vercel" || arg === "herdr") {
-      if (source) throw new Error("Select one board source")
-      source = arg
-    } else {
-      throw new Error(`Unknown board source or option: ${arg}`)
-    }
+    else throw new Error(`Unknown option: ${arg}`)
   }
-  return { source, primaryOnly, help } as const
-}
-
-async function openUrl(value: string, signal: AbortSignal): Promise<void> {
-  const url = new URL(value)
-  if (url.protocol !== "http:" && url.protocol !== "https:") throw new Error("The task link must use HTTP or HTTPS")
-  const command = process.platform === "darwin" ? "open" : process.platform === "win32" ? "explorer.exe" : "xdg-open"
-  await execute(command, [url.href], { signal })
+  return { primaryOnly, help } as const
 }
 
 async function main() {
-  if (process.argv[2] === "board") {
-    try {
-      configureBoardSources(process.argv.slice(3))
-    } catch (error) {
-      process.stderr.write(`Agent Board: ${(error as Error).message}\n`)
-      process.exitCode = 2
-    }
-    return
-  }
   let args: ReturnType<typeof parseArgs>
   try {
     args = parseArgs(process.argv.slice(2))
@@ -74,18 +49,14 @@ async function main() {
   const onSignal = () => app.stop()
   const board = new BoardClient({
     url: process.env.AGENT_BOARD_URL,
-    source: "all",
+    source: detectBoardSource() ?? "all",
     primaryOnly: args.primaryOnly,
     origin: { blockId: process.env.REX_BLOCK, clientId: process.env.REX_CLIENT },
   })
   const { signal } = controller
   const dashboard = createDashboard({
     config,
-    aggregate: { initialSource: args.source },
-    async open(taskId) {
-      const action = await board.openAction(taskId, signal)
-      if (!signal.aborted && action?.kind === "url") await openUrl(action.url, signal)
-    },
+    open: taskId => board.open(taskId, signal),
     redraw: () => {
       if (!signal.aborted) app.redraw()
     },
