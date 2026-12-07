@@ -692,9 +692,9 @@ test("keeps every column in view and truncates long task names without moving an
   const taskColumn = screen[2].indexOf("Root plan")
   const messageColumn = screen[2].indexOf("Root message")
   const sourceColumn = screen[2].indexOf("claude ")
-  assert.equal(taskColumn, 16)
+  assert.equal(taskColumn, 15)
   assert.equal(messageColumn - taskColumn, 25)
-  assert.equal(sourceColumn - messageColumn, 88)
+  assert.equal(sourceColumn - messageColumn, 89)
   assert.match(screen[2], /› ○ working\s+Root plan\s+Root message\s+claude local$/)
   assert.match(screen[3], /◌ idle\s+Root plan\s+Verify build · Child message\s+codex {2}local$/)
   assert.equal(screen[4], "")
@@ -821,6 +821,7 @@ test("shows recent replies and preserves the last message across empty updates",
 
 test("uses verbatim Rex states and matching counts in filters and rows, including new states", () => {
   const dashboard = createDashboard({
+    config: { ...defaultConfig, statusIcons: { ...defaultConfig.statusIcons, "waiting-review": "⚙️" } },
     async open() {},
     redraw: () => {
       app.frame.redraw()
@@ -855,15 +856,17 @@ test("uses verbatim Rex states and matching counts in filters and rows, includin
     app.press(shortcut)
     const tabLabel = shortcut === "tab" ? label : `${label}(${shortcut})`
     assert.ok(app.screen()[0].includes(`[${tabLabel} ${titles.length}]`))
-    const rowStatus = label === "waiting-review" ? "waiting-re…" : label
+    const rowStatus = label === "waiting-review" ? "⚙️ waiting-review" : label
     titles.forEach((title, index) => {
       assert.match(app.screen()[2 + index], new RegExp(`${rowStatus}\\s+(?:first\\s+)?${title}\\s`))
+      const taskX = 2 + widthOf("⚙️ waiting-review") + 1 + defaultConfig.columnGap
+      assert.equal(app.cell(taskX, 2 + index).text, label === "blocked" ? "s" : "f")
     })
     assert.equal(app.screen()[2 + titles.length], "")
   }
   app.resize(46, 14)
   assert.match(app.screen().join("\n"), /\[waiting-review 1\]/)
-  assert.match(app.screen().join("\n"), /› wait[a-z-]*…\s+f/)
+  assert.match(app.screen().join("\n"), /› ⚙️ wai[a-z-]*…\s+first/)
   app.press("a")
   assert.match(app.screen()[0], /^\[all\(a\) 7\]/)
 })

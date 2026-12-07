@@ -321,6 +321,7 @@ export function createDashboard(options: DashboardOptions) {
   const agentIcon = agentIconLookup(config.agentIcons)
   const configuredColumns = config.columns.filter(column => !column.hidden)
   const sourceColumn = configuredColumns.find(column => column.id === "source")
+  const statusColumnConfig = configuredColumns.find(column => column.id === "status")
   const hostAliases = new Map<number, Map<string, string>>()
   let hostLabels = new Set<string>()
   let preferredHostWidth = 1
@@ -449,15 +450,24 @@ export function createDashboard(options: DashboardOptions) {
   const view: AppOptions["view"] = frame => {
     const now = Date.now()
     const hasAge = rows.some(row => row.task.updatedAt)
+    const filters = availableFilters()
+    const statusWidth =
+      filters.reduce(
+        (width, state) => (state === undefined ? width : Math.max(width, widthOf(plain(statusText(state, config))))),
+        0,
+      ) + 1
     const agentWidth = preferredAgentWidth(frame)
     const sourceWidth = (agentWidth ? agentWidth + 1 : 0) + preferredHostWidth
-    const messageGain = sourceColumn && sourceColumn.width === undefined ? defaultWidths.source - sourceWidth : 0
+    const sourceGain = sourceColumn && sourceColumn.width === undefined ? defaultWidths.source - sourceWidth : 0
+    const statusGain =
+      statusColumnConfig && statusColumnConfig.width === undefined ? Math.max(0, defaultWidths.status - statusWidth) : 0
     const visibleColumns = configuredColumns
       .filter(column => column.id !== "age" || hasAge)
       .map(column => {
         if (column.width !== undefined) return column
+        if (column.id === "status") return { ...column, width: statusWidth }
         if (column.id === "source") return { ...column, width: sourceWidth }
-        if (column.id === "message") return { ...column, width: defaultWidths.message + messageGain }
+        if (column.id === "message") return { ...column, width: defaultWidths.message + sourceGain + statusGain }
         return column
       })
     const statusColumn = visibleColumns.findIndex(column => column.id === "status")
@@ -483,7 +493,7 @@ export function createDashboard(options: DashboardOptions) {
         : update?.state === "reconnecting"
           ? label("Reconnecting")
           : label("Connecting…")
-    const tabs = availableFilters().map(option => {
+    const tabs = filters.map(option => {
       const name = label(option ?? "all")
       const shortcut = shortcutFor(option)
       const value = `${name}${shortcut ? `(${shortcut})` : ""} ${option === undefined ? matchingRows.length : (counts.get(option) ?? 0)}`
