@@ -64,7 +64,7 @@ async function main() {
   })
   const probeGraphics =
     config.showIcons &&
-    config.columns.some(column => column.id === "agent" && !column.hidden) &&
+    config.columns.some(column => column.id === "source" && !column.hidden && !column.agentHidden) &&
     colorDepthOf(process.env) === "truecolor" &&
     process.env.TERM?.toLowerCase() !== "dumb"
   const app = runApp({

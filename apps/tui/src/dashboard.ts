@@ -48,11 +48,10 @@ const defaultWidths: Record<ColumnId, number> = {
   status: 11,
   task: 32,
   message: 56,
-  agent: 8,
-  source: 25,
+  source: 31,
 }
-const narrowWidths: Record<ColumnId, number> = { status: 10, task: 16, message: 14, agent: 6, source: 16 }
-const shrinkOrder: readonly ColumnId[] = ["message", "task", "source", "agent", "status"]
+const narrowWidths: Record<ColumnId, number> = { status: 10, task: 16, message: 14, source: 16 }
+const shrinkOrder: readonly ColumnId[] = ["message", "task", "source", "status"]
 const workingIcons = ["○", "◎", "◉", "●"] as const
 const workingIconStepMs = 250
 const commandKeys = { m: "ᅳ", q: "ᄇ" } as const
@@ -307,6 +306,34 @@ export function createDashboard(options: DashboardOptions) {
   let query = ""
   let queryBeforeEditing: string | undefined
 
+  function drawSource(
+    frame: Frame,
+    x: number,
+    y: number,
+    width: number,
+    task: BoardTask,
+    agentHidden: boolean | undefined,
+    style: StyleInput,
+  ): void {
+    const host = sourceText(task)
+    const app = agentHidden ? undefined : task.agent?.trim()
+    const separator = " on "
+    const imageWidth = 2
+    if (!app || width <= separator.length + 1) {
+      drawLine(frame, x, y, width, host, style)
+      return
+    }
+    const icon = config.showIcons ? agentIcon(app, frame.graphics && width > imageWidth + separator.length) : undefined
+    if (icon?.image) {
+      drawImage(frame, { x, y, columns: imageWidth, rows: 1 }, icon.image)
+      drawLine(frame, x + imageWidth, y, width - imageWidth, separator + host, style)
+      return
+    }
+    const name = config.showIcons && !icon ? "⁕" : agentLabel(app)
+    const value = width > widthOf(name) + separator.length ? name + separator + host : host
+    drawLine(frame, x, y, width, value, style)
+  }
+
   function sourceStates() {
     const snapshot = update?.snapshot
     return snapshot?.source?.states ?? snapshot?.sources?.flatMap(source => source.states) ?? rexStates
@@ -476,19 +503,13 @@ export function createDashboard(options: DashboardOptions) {
           status: statusText(task.state, config, statusVisible && !item.reconnecting ? frame : undefined),
           task: task.title,
           message: messageText(item, config, widths[messageColumn]),
-          agent: agentLabel(task.agent),
         }
         let x = left + 2
-        visibleColumns.forEach(({ id }, column) => {
+        visibleColumns.forEach(({ id, agentHidden }, column) => {
           const width = widths[column]
           if (width > 0) {
-            const showAgentIcon = id === "agent" && config.showIcons
-            const agent = showAgentIcon ? agentIcon(task.agent, width >= 2 && frame.graphics) : undefined
-            if (agent?.image) drawImage(frame, { x, y: top + y, columns: 2, rows: 1 }, agent.image)
-            else {
-              const value = id === "source" ? sourceText(task) : cells[id]
-              drawLine(frame, x, top + y, width, showAgentIcon && !agent ? "⁕" : value, style)
-            }
+            if (id === "source") drawSource(frame, x, top + y, width, task, agentHidden, style)
+            else drawLine(frame, x, top + y, width, cells[id], style)
           }
           x += width + gap
         })
