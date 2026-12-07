@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs"
 import { homedir } from "node:os"
 import { isAbsolute, join } from "node:path"
-import { widthOf } from "tui"
+import { widthOf, type Color } from "tui"
 
 const fontStyles = ["normal", "bold", "italic", "bold-italic", "underline", "dim"] as const
 const labelCases = ["preserve", "upper", "lower"] as const
@@ -15,8 +15,15 @@ export interface ColumnConfig {
   hidden?: boolean
 }
 
+interface SelectedStyleConfig {
+  font?: FontStyle
+  foreground?: Color
+  background?: Color
+}
+
 const defaultColumns = Object.freeze(columnIds.map(id => Object.freeze({ id })))
 const defaultStatusIcons = Object.freeze({ done: "⬤", idle: "◌", blocked: "◕", error: "⊘" })
+const defaultSelectedFont = "bold"
 
 export interface DashboardConfig {
   marginX: number
@@ -25,7 +32,7 @@ export interface DashboardConfig {
   columnGap: number
   headingStyle: FontStyle
   rowStyle: FontStyle
-  selectedStyle: FontStyle
+  selectedStyle: FontStyle | Readonly<SelectedStyleConfig>
   labelCase: typeof labelCases[number]
   showIcons: boolean
   statusIcons: Readonly<Record<string, string>>
@@ -40,7 +47,7 @@ export const defaultConfig: Readonly<DashboardConfig> = Object.freeze({
   columnGap: 3,
   headingStyle: "bold",
   rowStyle: "normal",
-  selectedStyle: "bold",
+  selectedStyle: defaultSelectedFont,
   labelCase: "preserve",
   showIcons: true,
   statusIcons: defaultStatusIcons,
@@ -57,12 +64,33 @@ function integer(settings: Record<string, unknown>, key: keyof DashboardConfig, 
 }
 
 function choice<T extends string>(
-  settings: Record<string, unknown>, key: keyof DashboardConfig, allowed: readonly T[], fallback: T,
+  value: unknown, key: string, allowed: readonly T[], fallback: T,
 ): T {
-  const value = Object.hasOwn(settings, key) ? settings[key] : fallback
+  if (value === undefined) return fallback
   const selected = allowed.find(option => option === value)
   if (selected === undefined) throw new Error(`${key} must be one of ${allowed.join(", ")}`)
   return selected
+}
+
+function color(value: unknown, key: string): Color | undefined {
+  if (value === undefined || value === "default") return value
+  if (typeof value === "number" && Number.isInteger(value) && value >= 0 && value <= 255) return value
+  if (typeof value === "string" && value.startsWith("#") && /^#[0-9a-f]{6}$/i.test(value)) return value as `#${string}`
+  throw new Error(`${key} must be #rrggbb, a palette index from 0 to 255, or "default"`)
+}
+
+function parseSelectedStyle(value: unknown): DashboardConfig["selectedStyle"] {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    return choice(value, "selectedStyle", fontStyles, defaultSelectedFont)
+  }
+  const { font, foreground, background, ...extra } = value as Record<string, unknown>
+  const unknown = Object.keys(extra)[0]
+  if (unknown) throw new Error(`Unknown setting selectedStyle.${unknown}`)
+  return {
+    font: choice(font, "selectedStyle.font", fontStyles, defaultSelectedFont),
+    foreground: color(foreground, "selectedStyle.foreground"),
+    background: color(background, "selectedStyle.background"),
+  }
 }
 
 function parseColumns(value: unknown): DashboardConfig["columns"] {
@@ -124,10 +152,10 @@ function parseConfig(value: unknown): DashboardConfig {
     marginY: integer(settings, "marginY"),
     rowGap: integer(settings, "rowGap"),
     columnGap: integer(settings, "columnGap"),
-    headingStyle: choice(settings, "headingStyle", fontStyles, defaultConfig.headingStyle),
-    rowStyle: choice(settings, "rowStyle", fontStyles, defaultConfig.rowStyle),
-    selectedStyle: choice(settings, "selectedStyle", fontStyles, defaultConfig.selectedStyle),
-    labelCase: choice(settings, "labelCase", labelCases, defaultConfig.labelCase),
+    headingStyle: choice(settings.headingStyle, "headingStyle", fontStyles, defaultConfig.headingStyle),
+    rowStyle: choice(settings.rowStyle, "rowStyle", fontStyles, defaultConfig.rowStyle),
+    selectedStyle: parseSelectedStyle(settings.selectedStyle),
+    labelCase: choice(settings.labelCase, "labelCase", labelCases, defaultConfig.labelCase),
     showIcons,
     statusIcons: parseStatusIcons(settings.statusIcons),
     columns: parseColumns(settings.columns),

@@ -502,7 +502,8 @@ test("loads user settings and applies margins, spacing, style, case and status i
   const path = join(target, "config.json")
   writeFileSync(path, JSON.stringify({
     marginX: 2, marginY: 1, rowGap: 1, columnGap: 5, labelCase: "upper", showIcons: true,
-    headingStyle: "underline", rowStyle: "italic", selectedStyle: "bold-italic", refreshIntervalMs: 240,
+    headingStyle: "underline", rowStyle: "italic", refreshIntervalMs: 240,
+    selectedStyle: { font: "bold-italic", foreground: "#ff0000", background: 4 },
     columns: [{ id: "task", width: 8 }, { id: "message", hidden: true }, { id: "status" }],
     statusIcons: { working: "⚙️" },
   }))
@@ -528,7 +529,11 @@ test("loads user settings and applies margins, spacing, style, case and status i
   assert.match(app.screen()[4], /⚙️ WORKING/)
   assert.ok(app.cell(4, 3).underline)
   assert.ok(app.cell(4, 4).bold && app.cell(4, 4).italic)
+  assert.equal(app.cell(4, 4).fg, "#ff0000")
+  assert.equal(app.cell(4, 4).bg, 4)
+  assert.equal(app.cell(4, 4).inverse, false)
   assert.ok(app.cell(4, 6).italic && !app.cell(4, 6).bold)
+  assert.equal(app.cell(4, 6).fg, "default")
 })
 
 test("rejects invalid settings and keeps omitted settings at defaults", t => {
@@ -545,6 +550,8 @@ test("rejects invalid settings and keeps omitted settings at defaults", t => {
     ['{"refreshIntervalMs":0}', /refreshIntervalMs must be an integer/],
     ['{"refreshIntervalMs":2147483648}', /refreshIntervalMs must be an integer/],
     ['{"selectedStyle":"red"}', /selectedStyle must be one of/],
+    ['{"selectedStyle":{"foreground":"red"}}', /selectedStyle.foreground must be/],
+    ['{"selectedStyle":{"background":256}}', /selectedStyle.background must be/],
     ['{"showIcons":null}', /showIcons must be true or false/],
     ['{"columns":{}}', /columns must be an array/],
     ['{"columns":[{"id":"owner"}]}', /columns\[0\].id must be one of/],
@@ -560,4 +567,6 @@ test("rejects invalid settings and keeps omitted settings at defaults", t => {
   }
   writeFileSync(path, '{"labelCase":"lower"}')
   assert.deepEqual(loadConfig(env), { ...defaultConfig, labelCase: "lower" })
+  writeFileSync(path, '{"selectedStyle":"italic"}')
+  assert.equal(loadConfig(env).selectedStyle, "italic")
 })

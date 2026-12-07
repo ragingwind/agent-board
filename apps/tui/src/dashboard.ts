@@ -53,6 +53,15 @@ function withFont(base: StyleInput, style: FontStyle): StyleInput {
   }
 }
 
+function selectedRowStyle(highlight: StyleInput, style: DashboardConfig["selectedStyle"]): StyleInput {
+  if (typeof style === "string") return withFont(highlight, style)
+  const { foreground, background } = style
+  const base = foreground !== undefined || background !== undefined
+    ? { ...highlight, inverse: false, fg: foreground ?? highlight.fg, bg: background ?? highlight.bg }
+    : highlight
+  return withFont(base, style.font ?? "bold")
+}
+
 function applyCase(label: string, mode: DashboardConfig["labelCase"]): string {
   if (mode === "upper") return label.toUpperCase()
   return mode === "lower" ? label.toLowerCase() : label
@@ -267,7 +276,7 @@ export function createDashboard(options: DashboardOptions) {
     const width = columns - left * 2
     const height = screenRows - top * 2
     const heading = withFont(frame.theme.heading, config.headingStyle)
-    const selectedStyle = withFont(frame.theme.highlight, config.selectedStyle)
+    const selectedStyle = selectedRowStyle(frame.theme.highlight, config.selectedStyle)
     const changedStyle = withFont(frame.theme.primary, config.rowStyle)
     const rowStyle = withFont({}, config.rowStyle)
     const label = (value: string) => applyCase(value, config.labelCase)
