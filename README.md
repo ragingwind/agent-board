@@ -4,30 +4,30 @@ Agent Board는 Rex와 Herdr에서 실행 중인 코딩 에이전트를 한눈에
 
 ## 설치 및 실행
 
-Node.js 24 이상이 필요합니다. npm 배포 후 서버와 터미널 클라이언트를 각각 설치할 수 있습니다.
+Node.js 24 이상이 필요합니다. npm 배포 후 터미널 클라이언트를 설치하면 서버도 함께 설치됩니다.
 
 ```sh
-npm install -g @agent-board/server
 npm install -g @agent-board/terminal-board
+terminal-board
 ```
 
-Rex CLI를 사용할 수 있는 터미널이나 Herdr pane에서 `agent-board`로 서버를 시작합니다. 다른 pane에서 `terminal-board`로 대시보드를 엽니다. 일반 셸에서 클라이언트를 실행하면 연결된 서버의 소스를 사용합니다.
+Rex CLI를 사용할 수 있는 터미널이나 Herdr pane에서 실행합니다. `terminal-board`는 현재 환경을 지원하는 로컬 서버가 실행 중이면 재사용합니다. 서버가 필요하면 루프백의 임시 포트에서 시작하고, 터미널을 닫을 때 함께 종료합니다. `AGENT_BOARD_URL`을 지정하면 해당 서버에 연결합니다.
 
-저장소에서 실행하려면 루트에서 빌드한 뒤 각 명령을 별도 터미널에서 실행합니다.
+서버를 따로 운영하려면 `npm install -g @agent-board/server`로 설치하고 `agent-board`로 실행합니다. 저장소에서 개발할 때는 루트에서 아래 명령을 실행합니다.
 
 ```sh
 npm ci
 npm run build
+npm exec -- terminal-board
 ```
 
-- 서버는 `npm exec -- agent-board`로 실행합니다.
-- 터미널 클라이언트는 `npm exec -- terminal-board`로 실행합니다.
+서버를 별도로 실행하려면 저장소에서 `npm exec -- agent-board`를 사용합니다.
 
 ## 소스 감지
 
 서버는 `HERDR_ENV=1` 또는 `AGENT_BOARD_HERDR_SOCKET`이 설정돼 있으면 Herdr를 사용합니다. 두 값이 모두 없으면 Rex를 사용합니다. Herdr 소켓은 `AGENT_BOARD_HERDR_SOCKET`, pane에서 상속한 `HERDR_SOCKET_PATH`, 기본 경로 `~/.config/herdr/herdr.sock` 순으로 확인합니다. [Herdr 소켓 경로](https://herdr.dev/tui/docs/socket-api/#socket-paths)
 
-기존 설정 파일에 `boardSources`가 남아 있으면 해당 항목을 건너뛰고 화면과 갱신 설정을 읽습니다. 기본 서버 주소는 `http://127.0.0.1:4177`입니다. 서버 포트는 `AGENT_BOARD_PORT`, 클라이언트 주소는 `AGENT_BOARD_URL`로 지정합니다.
+기존 설정 파일에 `boardSources`가 남아 있으면 해당 항목을 건너뛰고 화면과 갱신 설정을 읽습니다. 독립 서버의 기본 주소는 `http://127.0.0.1:4177`입니다. `terminal-board`도 이 주소에서 기존 서버를 찾습니다. `AGENT_BOARD_PORT`를 지정하면 독립 서버 포트와 클라이언트가 기존 서버를 찾는 포트가 바뀝니다.
 
 ## 대시보드
 

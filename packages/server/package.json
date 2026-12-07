@@ -9,6 +9,9 @@
   "bin": {
     "agent-board": "./bin/agent-board.mjs"
   },
+  "exports": {
+    "./cli": "./bin/agent-board.mjs"
+  },
   "files": [
     "bin",
     "dist"

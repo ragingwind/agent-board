@@ -16,6 +16,7 @@
   ],
   "dependencies": {
     "@agent-board/sdk": "0.1.0",
+    "@agent-board/server": "0.1.0",
     "pngjs": "7.0.0",
     "tui": "0.2.1"
   },

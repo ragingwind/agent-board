@@ -7,7 +7,7 @@ import { join } from "node:path"
 import test from "node:test"
 import { fileURLToPath } from "node:url"
 import { stripVTControlCharacters } from "node:util"
-import { fixture, until } from "./fixture.mjs"
+import { fixture, fixtureSnapshot, until } from "./fixture.mjs"
 
 const entry = fileURLToPath(new URL("../apps/terminal-board/bin/terminal-board.mjs", import.meta.url))
 const virtualTerminal = `
@@ -29,6 +29,9 @@ async function fakeBoard(t) {
       for await (const chunk of request) chunks.push(chunk)
       opens.push({ source: url.searchParams.get("source"), taskId: JSON.parse(Buffer.concat(chunks)).taskId })
       response.writeHead(204).end()
+    } else if (url.pathname === "/v1/sources") {
+      response.writeHead(200, { "Content-Type": "application/json" })
+      response.end(JSON.stringify({ sources: catalog }))
     } else if (url.pathname === "/v1/events") {
       response.writeHead(200, { "Content-Type": "text/event-stream" })
       views.push(url.searchParams)
@@ -67,6 +70,7 @@ function launch(t, url, args, { tty = true, env } = {}) {
       ...config.env,
       XDG_CONFIG_HOME: config.env.REX_BOARD_FIXTURE,
       AGENT_BOARD_URL: url,
+      TERMINAL_BOARD_URL: undefined,
       REX_BIN: "/missing-rex",
       HERDR_ENV: "",
       AGENT_BOARD_HERDR_SOCKET: "",
@@ -91,6 +95,7 @@ function launch(t, url, args, { tty = true, env } = {}) {
     until(() => stripVTControlCharacters(output).slice(start).includes(text), `${text} in ${output.slice(-1_500)}`)
   return {
     send: keys => child.stdin.write(keys),
+    kill: signal => child.kill(signal),
     stop: async () => {
       child.stdin.write("q")
       await see("Quit Agent Board?")
@@ -102,6 +107,54 @@ function launch(t, url, args, { tty = true, env } = {}) {
     see,
   }
 }
+
+test("terminal-board starts and stops its bundled Agent Board server", { timeout: 15_000 }, async t => {
+  const fake = fixture(t)
+  const snapshot = fixtureSnapshot("working")
+  snapshot.sessions[0].windows[0].label = "Auto-start fixture"
+  fake.write("snapshot", snapshot)
+
+  for (const kill of [false, true]) {
+    const app = launch(t, undefined, [], {
+      env: {
+        REX_BIN: fake.env.REX_BIN,
+        REX_BOARD_FIXTURE: fake.env.REX_BOARD_FIXTURE,
+        AGENT_BOARD_PORT: "0",
+      },
+    })
+    await app.see("Auto-start fixture")
+    const subscriber = fake.calls().findLast(call => call.kind === "subscribed")
+    assert.ok(subscriber)
+    if (kill) {
+      app.kill("SIGKILL")
+      assert.deepEqual(await app.exit, [null, "SIGKILL"])
+    } else await app.stop()
+    await until(() => {
+      try {
+        process.kill(subscriber.pid, 0)
+        return false
+      } catch (error) {
+        return error.code === "ESRCH"
+      }
+    }, "the bundled server to stop watching Rex")
+  }
+})
+
+test("terminal-board reuses a compatible local server and leaves it running", { timeout: 15_000 }, async t => {
+  const board = await fakeBoard(t)
+  const app = launch(t, undefined, [], { env: { AGENT_BOARD_PORT: new URL(board.url).port } })
+  await app.see("Herdr fixture")
+  assert.equal(board.views.length, 1)
+  await app.stop()
+  const response = await fetch(new URL("/v1/sources", board.url))
+  assert.deepEqual(await response.json(), { sources: catalog })
+})
+
+test("terminal-board validates the local port before starting a server", async t => {
+  const app = launch(t, undefined, [], { env: { AGENT_BOARD_PORT: "invalid" } })
+  assert.deepEqual(await app.exit, [1, null])
+  assert.match(app.output(), /AGENT_BOARD_PORT must be an integer from 0 to 65535/)
+})
 
 test("Agent Board no longer accepts board management commands or positional sources", {
   timeout: 15_000,

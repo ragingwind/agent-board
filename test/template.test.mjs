@@ -6,7 +6,9 @@ import { join } from "node:path"
 import test from "node:test"
 import { fixture, fixtureSnapshot, startAgentBoard, until } from "./fixture.mjs"
 
-test("the packed server and terminal install separately with their own commands", { timeout: 15_000 }, async t => {
+test("the packed terminal installs its server dependency and the server remains independently installable", {
+  timeout: 15_000,
+}, async t => {
   const fake = fixture(t)
   fake.write("snapshot", fixtureSnapshot("working"))
   const dir = mkdtempSync(join(tmpdir(), "agent-board-packages-"))
@@ -21,26 +23,26 @@ test("the packed server and terminal install separately with their own commands"
   )
   const archives = new Map(packed.map(item => [item.name, join(dir, item.filename)]))
 
-  for (const [workspace, command, other] of [
-    ["@agent-board/server", "agent-board", "terminal-board"],
-    ["@agent-board/terminal-board", "terminal-board", "server"],
+  for (const [workspace, command] of [
+    ["@agent-board/server", "agent-board"],
+    ["@agent-board/terminal-board", "terminal-board"],
   ]) {
     const cwd = join(dir, command)
     mkdirSync(cwd)
+    const overrides = { "@agent-board/sdk": `file:${archives.get("@agent-board/sdk")}` }
+    if (workspace === "@agent-board/terminal-board")
+      overrides["@agent-board/server"] = `file:${archives.get("@agent-board/server")}`
+    writeFileSync(join(cwd, "package.json"), JSON.stringify({ private: true, overrides }))
     execFileSync(
       "npm",
-      [
-        "install",
-        "--offline",
-        "--ignore-scripts",
-        "--no-audit",
-        "--no-fund",
-        archives.get(workspace),
-        archives.get(workspaces[0]),
-      ],
+      ["install", "--offline", "--ignore-scripts", "--no-audit", "--no-fund", archives.get(workspace)],
       { cwd },
     )
-    assert.equal(existsSync(join(cwd, "node_modules", "@agent-board", other)), false)
+    assert.equal(
+      existsSync(join(cwd, "node_modules", "@agent-board", "terminal-board")),
+      workspace === "@agent-board/terminal-board",
+    )
+    assert.ok(existsSync(join(cwd, "node_modules", "@agent-board", "server", "bin", "agent-board.mjs")))
     const help = execFileSync("npm", ["exec", "--offline", "--", command, "--help"], { cwd, encoding: "utf8" })
     assert.ok(help.startsWith(`Usage: ${command} `), help)
   }

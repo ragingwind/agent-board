@@ -1,12 +1,13 @@
-import { BoardClient, defaultBoardPort } from "@agent-board/sdk"
-import { detectBoardSource, readBoardEnv } from "@agent-board/sdk/config"
+import { BoardClient, defaultBoardPort, type BoardView } from "@agent-board/sdk"
+import { detectBoardSource } from "@agent-board/sdk/config"
 import { colorDepthOf, runApp } from "tui"
 import { acceptsGraphicsQuery, graphicsQuery } from "./agent-icons.js"
 import { type DashboardConfig, loadConfig } from "./config.js"
+import { resolveBoardConnection } from "./connection.js"
 import { createDashboard } from "./dashboard.js"
 import { layoutKeyInput, layoutKeyOutput } from "./terminal-keys.js"
 
-const usage = `Usage: terminal-board [--current-server]\nConnects to AGENT_BOARD_URL (default http://127.0.0.1:${defaultBoardPort}).\n`
+const usage = `Usage: terminal-board [--current-server]\nConnects to AGENT_BOARD_URL or a local Agent Board server (default port ${defaultBoardPort}). Starts a local server when needed.\n`
 
 function parseArgs(args: readonly string[]) {
   let primaryOnly = false
@@ -37,22 +38,30 @@ async function main() {
     process.exitCode = 1
     return
   }
-  let config: Readonly<DashboardConfig>
   try {
-    config = loadConfig()
+    const config = loadConfig()
+    const source = detectBoardSource() ?? "all"
+    const connection = await resolveBoardConnection(source, args.primaryOnly)
+    try {
+      const board = new BoardClient({
+        url: connection.url,
+        source,
+        primaryOnly: args.primaryOnly,
+        origin: { blockId: process.env.REX_BLOCK, clientId: process.env.REX_CLIENT },
+      })
+      await runDashboard(config, board)
+    } finally {
+      await connection.stop?.()
+    }
   } catch (error) {
     process.stderr.write(`terminal-board: ${(error as Error).message}\n`)
     process.exitCode = 1
-    return
   }
+}
+
+async function runDashboard(config: Readonly<DashboardConfig>, board: BoardClient<BoardView>) {
   const controller = new AbortController()
   const onSignal = () => app.stop()
-  const board = new BoardClient({
-    url: readBoardEnv("URL"),
-    source: detectBoardSource() ?? "all",
-    primaryOnly: args.primaryOnly,
-    origin: { blockId: process.env.REX_BLOCK, clientId: process.env.REX_CLIENT },
-  })
   const { signal } = controller
   const dashboard = createDashboard({
     config,

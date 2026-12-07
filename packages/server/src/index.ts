@@ -48,10 +48,20 @@ async function main() {
           }),
         )
   const service = await startBoardServer([source], port)
-  process.stdout.write(`${service.url}\n`)
   const stop = () => void service.close()
   process.once("SIGTERM", stop)
   process.once("SIGINT", stop)
+  if (process.send) {
+    process.once("disconnect", stop)
+    if (!process.connected) {
+      await service.close()
+      return
+    }
+    process.send(service.url, undefined, undefined, error => {
+      if (error && process.connected) stop()
+    })
+  }
+  process.stdout.write(`${service.url}\n`)
 }
 
 try {
