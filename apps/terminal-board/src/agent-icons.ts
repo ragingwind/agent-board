@@ -61,36 +61,33 @@ function selectedIcon(image: Image): Image {
   }
   if (!hasWhitePixels) return image
 
-  const pixels = new Uint8Array(iconSize * iconSize * 4)
-  const radius = iconSize / 2
-  const color = [32, 36, 46]
-  for (let y = 0; y < iconSize; y++) {
-    for (let x = 0; x < iconSize; x++) {
-      const coverage = Math.min(1, Math.max(0, radius - Math.hypot(x + 0.5 - radius, y + 0.5 - radius)))
-      const offset = (y * iconSize + x) * 4
-      pixels.set(color, offset)
-      pixels[offset + 3] = Math.round(coverage * 255)
-    }
-  }
-
-  const scale = (Math.floor(iconSize / Math.SQRT2) - 2) / Math.max(image.width, image.height)
-  const width = Math.max(1, Math.round(image.width * scale))
-  const height = Math.max(1, Math.round(image.height * scale))
-  const left = Math.floor((iconSize - width) / 2)
-  const top = Math.floor((iconSize - height) / 2)
+  const { width, height, pixels: original } = image
+  const pixels = new Uint8Array(original)
+  const stride = width * 4
+  const outline = [32, 36, 46]
   for (let y = 0; y < height; y++) {
-    const sourceY = Math.floor(((y + 0.5) * image.height) / height)
     for (let x = 0; x < width; x++) {
-      const sourceX = Math.floor(((x + 0.5) * image.width) / width)
-      const source = (sourceY * image.width + sourceX) * 4
-      const target = ((top + y) * iconSize + left + x) * 4
-      const alpha = image.pixels[source + 3] / 255
+      const offset = y * stride + x * 4
+      const alpha = original[offset + 3]
+      if (alpha === 255) continue
+      const neighborAlpha = Math.max(
+        x > 0 ? original[offset - 1] : 0,
+        x + 1 < width ? original[offset + 7] : 0,
+        y > 0 ? original[offset - stride + 3] : 0,
+        y + 1 < height ? original[offset + stride + 3] : 0,
+      )
+      const outlineAlpha = Math.round((neighborAlpha * (255 - alpha)) / 255)
+      if (!outlineAlpha) continue
+      const combinedAlpha = alpha + outlineAlpha
       for (let channel = 0; channel < 3; channel++) {
-        pixels[target + channel] = Math.round(image.pixels[source + channel] * alpha + color[channel] * (1 - alpha))
+        pixels[offset + channel] = Math.round(
+          (original[offset + channel] * alpha + outline[channel] * outlineAlpha) / combinedAlpha,
+        )
       }
+      pixels[offset + 3] = combinedAlpha
     }
   }
-  return createImage(pixels, iconSize, iconSize)
+  return createImage(pixels, width, height)
 }
 
 export function agentIconLookup(paths: Readonly<Record<string, string>>) {
