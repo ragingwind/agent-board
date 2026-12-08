@@ -140,6 +140,18 @@ test("keeps dimmed Source and Age in fixed columns and freezes completed duratio
     assert.equal(app.cell(widthOf(row.slice(0, row.indexOf(host))), y).dim, true)
     assert.equal(app.cell(170 - age.length, y).dim, true)
   }
+  const message = `${"로그를 읽었습니다. ".repeat(10)}Final message is visible`
+  update({ ...task, message })
+  app.settle()
+  assert.match(app.screen()[2], /…\s+local\s+2m$/)
+  assert.doesNotMatch(app.screen()[2], /Final message is visible/)
+  app.resize(280, 16)
+  const wideRow = app.screen()[2]
+  assert.ok(wideRow.includes(message))
+  assert.equal(widthOf(wideRow.slice(0, wideRow.lastIndexOf("local"))), hostX + 110)
+  assert.equal(widthOf(wideRow), 280)
+  update(task)
+  app.resize(170, 16)
   t.mock.timers.setTime(start + 126_000)
   app.frame.redraw()
   app.settle()
@@ -727,7 +739,7 @@ test("keeps every column in view and truncates long task names without moving an
   const sourceColumn = screen[2].lastIndexOf("local")
   assert.equal(taskColumn, 20)
   assert.equal(messageColumn - taskColumn, 25)
-  assert.equal(sourceColumn - messageColumn, 88)
+  assert.equal(sourceColumn, 240 - widthOf("local"))
   assert.match(screen[2], /^ {2}claude ○ working {2}Root plan\s+Root message\s+local$/)
   assert.match(screen[3], /codex {2}◌ idle\s+Verify build\s+Review waits for approval\s+local$/)
   assert.equal(screen[4], "")

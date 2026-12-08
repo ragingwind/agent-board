@@ -45,13 +45,6 @@ const rexStates = [
 type TaskState = BoardTask["state"]
 type Filter = TaskState | undefined
 
-const defaultWidths: Record<ColumnId, number> = {
-  status: 11,
-  task: 22,
-  message: 75,
-  source: 22,
-  age: 4,
-}
 const narrowWidths = { status: 10, task: 12, message: 20, source: 14 }
 const shrinkOrder = ["message", "task", "source", "status"] as const
 const statusGap = 2
@@ -212,7 +205,7 @@ function tableLayout(
   columns: readonly ColumnConfig[],
   availableWidth: number,
   gapPreference: number,
-  statusWidth: number,
+  defaultWidths: Readonly<Record<ColumnId, number>>,
 ) {
   const boundaries = Math.max(0, columns.length - 1)
   const minCellSpace = 36
@@ -228,9 +221,7 @@ function tableLayout(
     return compact ? Number(availableWidth > 1) : gap
   })
   const cellSpace = availableWidth - gaps.reduce((sum, width) => sum + width, 0)
-  const widths = columns.map(({ id, width }) =>
-    Math.min(cellSpace, width ?? (id === "status" ? statusWidth : defaultWidths[id])),
-  )
+  const widths = columns.map(({ id, width }) => Math.min(cellSpace, width ?? defaultWidths[id]))
   let overflow = widths.reduce((sum, width) => sum + width, 0) - cellSpace
   for (const id of shrinkOrder) {
     if (overflow <= 0) break
@@ -240,7 +231,13 @@ function tableLayout(
     widths[index] -= reduction
     overflow -= reduction
   }
-  if (overflow <= 0) return { widths, gaps, spare: -overflow }
+  if (overflow <= 0) {
+    const autoMessage = columns.findIndex(({ id, width }) => id === "message" && width === undefined)
+    const spare = -overflow
+    if (autoMessage < 0) return { widths, gaps, spare }
+    widths[autoMessage] += spare
+    return { widths, gaps, spare: 0 }
+  }
   const ageColumn = columns.findIndex(column => column.id === "age")
   const flexibleSpace = cellSpace - (widths[ageColumn] ?? 0)
   const total = flexibleSpace + overflow
@@ -331,7 +328,6 @@ export function createDashboard(options: DashboardOptions) {
   const agentIcon = agentIconLookup(config.agentIcons)
   const configuredColumns = config.columns.filter(column => !column.hidden)
   const sourceColumn = configuredColumns.find(column => column.id === "source")
-  const statusColumnConfig = configuredColumns.find(column => column.id === "status")
   const hostAliases = new Map<number, Map<string, string>>()
   let hostLabels = new Set<string>()
   let preferredHostWidth = 1
@@ -549,27 +545,14 @@ export function createDashboard(options: DashboardOptions) {
       useAgentGraphics && agentWidth && selectedStyle.inverse
         ? { ...selectedStyle, inverse: false, fg: selectedStyle.bg ?? 0, bg: selectedStyle.fg ?? 7 }
         : selectedStyle
-    const sourceGain =
-      sourceColumn && sourceColumn.width === undefined ? defaultWidths.source - preferredHostWidth - agentSpace : 0
-    const statusGain =
-      statusColumnConfig && statusColumnConfig.width === undefined
-        ? Math.max(0, defaultWidths.status - statusWidth - statusGap)
-        : 0
-    const visibleColumns = configuredColumns
-      .filter(column => column.id !== "age" || hasAge)
-      .map(column => {
-        if (column.width !== undefined) return column
-        if (column.id === "source") return { ...column, width: preferredHostWidth }
-        if (column.id === "message") return { ...column, width: defaultWidths.message + sourceGain + statusGain }
-        return column
-      })
+    const visibleColumns = configuredColumns.filter(column => column.id !== "age" || hasAge)
     const statusColumn = visibleColumns.findIndex(column => column.id === "status")
     const messageColumn = visibleColumns.findIndex(column => column.id === "message")
     const { widths, gaps, spare } = tableLayout(
       visibleColumns,
       Math.max(0, tableWidth - 2 - agentSpace),
       config.columnGap,
-      statusWidth,
+      { status: statusWidth, task: 22, message: narrowWidths.message, source: preferredHostWidth, age: 4 },
     )
     const statusVisible = statusColumn >= 0 && widths[statusColumn] > 1
     const ageColumn = visibleColumns.findIndex(column => column.id === "age")
