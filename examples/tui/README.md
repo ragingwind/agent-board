@@ -8,7 +8,7 @@ Install and build from the repository root.
 npm ci && npm run build
 ```
 
-If you need a server, run this from the repository root in a Rex terminal or Herdr pane. [Agent Board quick start](../../README.md#빠른-시작)
+If you need a server, run this from the repository root in a Rex terminal or Herdr pane. [Agent Board quick start](../../README.md#quick-start)
 
 ```sh
 npm exec -- agent-board
@@ -18,7 +18,7 @@ In a second terminal, run these commands from the repository root to copy the ex
 
 ```sh
 example_dir=$(mktemp -d)
-cp examples/tui/dashboard.mjs examples/tui/package.json "$example_dir/"
+cp examples/tui/dashboard.mjs examples/tui/package.json examples/tui/package-lock.json "$example_dir/"
 sdk_archive=$(npm pack --silent --workspace @agent-board/sdk --pack-destination "$example_dir")
 cd "$example_dir"
 npm install "./$sdk_archive" && npm start -- --snapshot
