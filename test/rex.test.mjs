@@ -285,7 +285,14 @@ test("isolated Rex shows only the agent session while its child record exists an
 
   cli("block", "close", workerBlock)
   await until(() => !/Root build|Verify bu/.test(capture()), "the closed pane's Tasks to leave the Rex PTY list")
-  await observed(/› \u{10eeee}[^\n]*◌ idle\s+Local tab/u, "same-session Task selected")
+  await observed(/^ {2}\u{10eeee}[^\n]*◌ idle\s+Local tab/mu, "same-session Task without a selection marker")
+  const selectedRow = cli("capture", "-b", dashboardBlock, "--format=vt", "--trim")
+    .split("\n")
+    .find(line => line.includes("Local tab"))
+  assert.ok(selectedRow)
+  const selectedRuns = selectedRow.split("\x1b[0m")
+  assert.ok(selectedRuns.find(run => run.includes("\u{10eeee}"))?.includes("\x1b[48;5;7m"))
+  assert.ok(selectedRuns.find(run => run.includes("Local tab"))?.includes("\x1b[48;5;7m"))
   cli("send-key", "-b", dashboardBlock, "enter")
   const firstTab = consoleSession.initial_windows[0]
   await until(() => {

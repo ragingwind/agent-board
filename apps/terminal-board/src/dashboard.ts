@@ -364,8 +364,17 @@ export function createDashboard(options: DashboardOptions) {
     const app = task.agent?.trim()
     if (!app || width === 0) return
     const icon = config.showIcons ? agentIcon(app, frame.graphics) : undefined
-    if (icon?.image) drawImage(frame, { x, y, columns: width, rows: 1 }, icon.image)
-    else drawLine(frame, x, y, width, config.showIcons && !icon ? "⁕" : agentLabel(app), style)
+    if (!icon?.image) {
+      drawLine(frame, x, y, width, config.showIcons && !icon ? "⁕" : agentLabel(app), style)
+      return
+    }
+    drawImage(frame, { x, y, columns: width, rows: 1 }, icon.image)
+    if (style.bg === undefined || style.bg === "default") return
+    // Kitty placeholders carry the image ID in their foreground color.
+    const foreground = `#${icon.image.id.toString(16).padStart(6, "0")}` as const
+    const iconStyle = frame.styles.style({ fg: foreground, bg: style.bg })
+    const start = y * frame.cells.columns + x
+    frame.cells.styles.fill(iconStyle, start, start + width)
   }
 
   function sourceStates() {
@@ -532,11 +541,14 @@ export function createDashboard(options: DashboardOptions) {
     const detailsWidth = detailsOpen ? (width < 50 ? width : Math.min(48, Math.round(width * 0.4))) : 0
     const panelGap = detailsWidth > 0 && detailsWidth < width ? 2 : 0
     const tableWidth = width - detailsWidth - panelGap
+    const useAgentGraphics = config.showIcons && frame.graphics
     const agentWidth =
-      sourceColumn && !sourceColumn.agentHidden
-        ? Math.min(config.showIcons && frame.graphics ? 2 : 6, Math.max(0, tableWidth - 4))
-        : 0
+      sourceColumn && !sourceColumn.agentHidden ? Math.min(useAgentGraphics ? 2 : 6, Math.max(0, tableWidth - 4)) : 0
     const agentSpace = agentWidth ? agentWidth + 1 : 0
+    const tableSelection: StyleInput =
+      useAgentGraphics && agentWidth && selectedStyle.inverse
+        ? { ...selectedStyle, inverse: false, fg: selectedStyle.bg ?? 0, bg: selectedStyle.fg ?? 7 }
+        : selectedStyle
     const sourceGain =
       sourceColumn && sourceColumn.width === undefined ? defaultWidths.source - preferredHostWidth - agentSpace : 0
     const statusGain =
@@ -576,13 +588,13 @@ export function createDashboard(options: DashboardOptions) {
       displayedRows.forEach((item, index) => {
         const isSelected = item.task.id === selectedId
         const isPinned = pinnedIds.has(item.task.id)
-        const style = isSelected ? selectedStyle : item.unread ? changedStyle : rowStyle
+        const style = isSelected ? tableSelection : item.unread ? changedStyle : rowStyle
         const metadataStyle = { ...style, dim: true }
         const y = tableTop + index * stride
         if (isSelected) {
           paint(frame, { x: left, y: top + y, columns: tableWidth, rows: 1 }, style)
         }
-        if (isPinned || isSelected) drawLine(frame, left, top + y, tableWidth, isPinned ? "*" : "›", style)
+        if (isPinned) drawLine(frame, left, top + y, tableWidth, "*", style)
         const { task } = item
         const cells: Record<Exclude<ColumnId, "source" | "age">, string> = {
           status: statusText(task.state, config, statusVisible && !item.reconnecting ? frame : undefined),
