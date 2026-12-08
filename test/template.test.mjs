@@ -77,7 +77,7 @@ test("the customized TUI example uses the packed HTTP SDK outside the workspace"
   }, "a snapshot from the Agent Board server")
   const dir = mkdtempSync(join(tmpdir(), "agent-board-template-"))
   t.after(() => rmSync(dir, { recursive: true, force: true }))
-  for (const file of ["dashboard.mjs", "package.json"]) {
+  for (const file of ["dashboard.mjs", "package.json", "package-lock.json"]) {
     cpSync(new URL(`../examples/tui/${file}`, import.meta.url), join(dir, file))
   }
   const [packed] = JSON.parse(
