@@ -483,7 +483,7 @@ test("shows the agent icon or fallback at the start of each row", () => {
   assert.ok(!app.graphics().includes("\x1b_Ga=t"))
 })
 
-test("outlines selected white PNGs at their original size", () => {
+test("backs selected white PNGs with a circle at their original size", () => {
   const lookup = agentIconLookup({})
   const original = lookup("codex", true).image
   const selected = lookup("codex", true, true).image
@@ -497,10 +497,11 @@ test("outlines selected white PNGs at their original size", () => {
     if (original.pixels[offset + 3] !== 255) continue
     assert.deepEqual(selected.pixels.subarray(offset, offset + 4), original.pixels.subarray(offset, offset + 4))
   }
-  const outline = (2 * original.width + 12) * 4
-  assert.equal(original.pixels[outline + 3], 0)
-  assert.deepEqual(Array.from(selected.pixels.subarray(outline, outline + 4)), [32, 36, 46, 255])
-  assert.equal(selected.pixels[outline - 1], 0)
+  const center = (Math.floor(original.height / 2) * original.width + Math.floor(original.width / 2)) * 4
+  assert.equal(original.pixels[center + 3], 0)
+  assert.deepEqual(Array.from(selected.pixels.subarray(center, center + 4)), [32, 36, 46, 255])
+  assert.equal(selected.pixels[3], 0)
+  assert.equal(selected.pixels.at(-1), 0)
 })
 
 test("uses the configured selection background under the PNG", () => {

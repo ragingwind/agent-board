@@ -64,24 +64,23 @@ function selectedIcon(image: Image): Image {
   const { width, height, pixels: original } = image
   const pixels = new Uint8Array(original)
   const stride = width * 4
-  const outline = [32, 36, 46]
+  const centerX = width / 2
+  const centerY = height / 2
+  const radius = Math.min(centerX, centerY)
+  const background = [32, 36, 46]
   for (let y = 0; y < height; y++) {
     for (let x = 0; x < width; x++) {
       const offset = y * stride + x * 4
       const alpha = original[offset + 3]
       if (alpha === 255) continue
-      const neighborAlpha = Math.max(
-        x > 0 ? original[offset - 1] : 0,
-        x + 1 < width ? original[offset + 7] : 0,
-        y > 0 ? original[offset - stride + 3] : 0,
-        y + 1 < height ? original[offset + stride + 3] : 0,
-      )
-      const outlineAlpha = Math.round((neighborAlpha * (255 - alpha)) / 255)
-      if (!outlineAlpha) continue
-      const combinedAlpha = alpha + outlineAlpha
+      const distance = Math.hypot(x + 0.5 - centerX, y + 0.5 - centerY)
+      const coverage = Math.max(0, Math.min(1, radius + 0.5 - distance))
+      const backgroundAlpha = Math.round(coverage * (255 - alpha))
+      if (!backgroundAlpha) continue
+      const combinedAlpha = alpha + backgroundAlpha
       for (let channel = 0; channel < 3; channel++) {
         pixels[offset + channel] = Math.round(
-          (original[offset + channel] * alpha + outline[channel] * outlineAlpha) / combinedAlpha,
+          (original[offset + channel] * alpha + background[channel] * backgroundAlpha) / combinedAlpha,
         )
       }
       pixels[offset + 3] = combinedAlpha
