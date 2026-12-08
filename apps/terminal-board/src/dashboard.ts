@@ -48,6 +48,7 @@ type Filter = TaskState | undefined
 const narrowWidths = { status: 10, task: 12, message: 20, source: 14 }
 const shrinkOrder = ["message", "task", "source", "status"] as const
 const statusGap = 2
+const rowInset = 2
 const workingIcons = ["○", "◎", "◉", "●"] as const
 const workingIconStepMs = 250
 const commandKeys = { m: "ᅳ", q: "ᄇ" } as const
@@ -356,10 +357,18 @@ export function createDashboard(options: DashboardOptions) {
     return aliases
   }
 
-  function drawAgent(frame: Frame, x: number, y: number, width: number, task: BoardTask, style: StyleInput): void {
+  function drawAgent(
+    frame: Frame,
+    x: number,
+    y: number,
+    width: number,
+    task: BoardTask,
+    style: StyleInput,
+    selected: boolean,
+  ): void {
     const app = task.agent?.trim()
     if (!app || width === 0) return
-    const icon = config.showIcons ? agentIcon(app, frame.graphics) : undefined
+    const icon = config.showIcons ? agentIcon(app, frame.graphics, selected) : undefined
     if (!icon?.image) {
       drawLine(frame, x, y, width, config.showIcons && !icon ? "⁕" : agentLabel(app), style)
       return
@@ -537,9 +546,12 @@ export function createDashboard(options: DashboardOptions) {
     const detailsWidth = detailsOpen ? (width < 50 ? width : Math.min(48, Math.round(width * 0.4))) : 0
     const panelGap = detailsWidth > 0 && detailsWidth < width ? 2 : 0
     const tableWidth = width - detailsWidth - panelGap
+    const tableContentWidth = Math.max(0, tableWidth - rowInset * 2)
     const useAgentGraphics = config.showIcons && frame.graphics
     const agentWidth =
-      sourceColumn && !sourceColumn.agentHidden ? Math.min(useAgentGraphics ? 2 : 6, Math.max(0, tableWidth - 4)) : 0
+      sourceColumn && !sourceColumn.agentHidden
+        ? Math.min(useAgentGraphics ? 2 : 6, Math.max(0, tableContentWidth - 2))
+        : 0
     const agentSpace = agentWidth ? agentWidth + 1 : 0
     const tableSelection: StyleInput =
       useAgentGraphics && agentWidth && selectedStyle.inverse
@@ -550,7 +562,7 @@ export function createDashboard(options: DashboardOptions) {
     const messageColumn = visibleColumns.findIndex(column => column.id === "message")
     const { widths, gaps, spare } = tableLayout(
       visibleColumns,
-      Math.max(0, tableWidth - 2 - agentSpace),
+      Math.max(0, tableContentWidth - agentSpace),
       config.columnGap,
       { status: statusWidth, task: 22, message: narrowWidths.message, source: preferredHostWidth, age: 4 },
     )
@@ -586,8 +598,8 @@ export function createDashboard(options: DashboardOptions) {
         }
         const age = truncate(elapsedText(task.updatedAt, now) ?? "", ageWidth)
         const agePadding = age ? ageWidth - widthOf(age) : 0
-        drawAgent(frame, left + 2, top + y, agentWidth, task, metadataStyle)
-        let x = left + 2 + agentSpace
+        drawAgent(frame, left + rowInset, top + y, agentWidth, task, metadataStyle, isSelected)
+        let x = left + rowInset + agentSpace
         visibleColumns.forEach(({ id }, column) => {
           const width = widths[column]
           if (width > 0) {

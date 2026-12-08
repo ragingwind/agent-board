@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url"
 import test from "node:test"
 import { detectBoardSource, readBoardEnv, readBoardSettings } from "@agent-board/sdk/config"
 import { createTestApp, widthOf } from "tui"
+import { agentIconLookup } from "../apps/terminal-board/dist/agent-icons.js"
 import { defaultConfig, loadConfig } from "../apps/terminal-board/dist/config.js"
 import { createBoardProjection } from "../packages/server/dist/projection.js"
 import { createDashboard as createView } from "../apps/terminal-board/dist/dashboard.js"
@@ -127,20 +128,20 @@ test("keeps dimmed Source and Age in fixed columns and freezes completed duratio
   const hostX = buildRow.indexOf("local")
   assert.equal(reviewRow.indexOf("build-host"), hostX)
   assert.equal(archiveRow.indexOf("isla-hkm-de…"), hostX)
-  assert.equal(archiveRow.indexOf("100d"), 166)
+  assert.equal(archiveRow.indexOf("100d"), 164)
   assert.match(archiveRow, /isla-hkm-de… 100d$/)
   for (const [row, y, title, host, age] of [
     [buildRow, 2, "Build", "local", "2m"],
     [reviewRow, 3, "Review", "build-host", "9s"],
     [archiveRow, 4, "Archive", "isla-hkm-de…", "100d"],
   ]) {
-    assert.equal(widthOf(row), 170)
+    assert.equal(widthOf(row), 168)
     assert.ok(row.endsWith(age))
     assert.equal(app.cell(widthOf(row.slice(0, row.indexOf(title))), y).dim, false)
     assert.equal(app.cell(widthOf(row.slice(0, row.indexOf(host))), y).dim, true)
-    assert.equal(app.cell(170 - age.length, y).dim, true)
+    assert.equal(app.cell(168 - age.length, y).dim, true)
   }
-  const message = `${"로그를 읽었습니다. ".repeat(10)}Final message is visible`
+  const message = `${"로그를 읽었습니다. ".repeat(9)}Final message is visible`
   update({ ...task, message })
   app.settle()
   assert.match(app.screen()[2], /…\s+local\s+2m$/)
@@ -149,7 +150,9 @@ test("keeps dimmed Source and Age in fixed columns and freezes completed duratio
   const wideRow = app.screen()[2]
   assert.ok(wideRow.includes(message))
   assert.equal(widthOf(wideRow.slice(0, wideRow.lastIndexOf("local"))), hostX + 110)
-  assert.equal(widthOf(wideRow), 280)
+  assert.equal(widthOf(wideRow), 278)
+  assert.equal(app.cell(278, 2).text, " ")
+  assert.equal(app.cell(279, 2).text, " ")
   update(task)
   app.resize(170, 16)
   t.mock.timers.setTime(start + 126_000)
@@ -443,6 +446,7 @@ test("shows the agent icon or fallback at the start of each row", () => {
   const hostX = fallbackRow.lastIndexOf("local")
   assert.equal(agentX, 2)
   assert.equal(app.cell(0, 2).text, " ")
+  assert.equal(app.cell(1, 2).text, " ")
   assert.equal(app.cell(agentX, 2).bg, 7)
   assert.equal(app.cell(agentX + 1, 2).bg, 7)
   assert.equal(app.cell(agentX + 3, 2).bg, 7)
@@ -467,11 +471,32 @@ test("shows the agent icon or fallback at the start of each row", () => {
     assert.equal(row.slice(agentX, agentX + 4), prefix)
     assert.equal(row.lastIndexOf("local"), hostX)
   }
-  assert.equal(app.graphics().split("\x1b_Ga=t,f=32,").length - 1, 7)
+  const selectedForeground = app.cell(agentX, 2).fg
+  const normalForeground = app.cell(agentX, 3).fg
+  assert.notEqual(selectedForeground, normalForeground)
+  assert.equal(app.graphics().split("\x1b_Ga=t,f=32,").length - 1, 8)
   app.press("down")
   assert.equal(app.cell(agentX, 2).bg, "default")
   assert.equal(app.cell(agentX, 3).bg, 7)
+  assert.equal(app.cell(agentX, 2).fg, normalForeground)
+  assert.equal(app.cell(agentX, 3).fg, selectedForeground)
   assert.ok(!app.graphics().includes("\x1b_Ga=t"))
+})
+
+test("backs selected white PNGs with a dark circle", () => {
+  const lookup = agentIconLookup({})
+  const original = lookup("codex", true).image
+  const selected = lookup("codex", true, true).image
+  assert.notEqual(selected, original)
+  assert.equal(lookup("codex", true, true).image, selected)
+  assert.equal(lookup("codex", true).image, original)
+  assert.equal(lookup("claude", true, true).image, lookup("claude", true).image)
+  assert.equal(selected.pixels[3], 0)
+  const offset = (3 * selected.width + Math.floor(selected.width / 2)) * 4
+  assert.deepEqual(Array.from(selected.pixels.subarray(offset, offset + 4)), [32, 36, 46, 255])
+  assert.ok(
+    selected.pixels.some((value, index) => index % 4 === 0 && value > 240 && selected.pixels[index + 3] === 255),
+  )
 })
 
 test("uses the configured selection background under the PNG", () => {
@@ -739,7 +764,7 @@ test("keeps every column in view and truncates long task names without moving an
   const sourceColumn = screen[2].lastIndexOf("local")
   assert.equal(taskColumn, 20)
   assert.equal(messageColumn - taskColumn, 25)
-  assert.equal(sourceColumn, 240 - widthOf("local"))
+  assert.equal(sourceColumn, 240 - 2 - widthOf("local"))
   assert.match(screen[2], /^ {2}claude ○ working {2}Root plan\s+Root message\s+local$/)
   assert.match(screen[3], /codex {2}◌ idle\s+Verify build\s+Review waits for approval\s+local$/)
   assert.equal(screen[4], "")
@@ -910,7 +935,7 @@ test("uses verbatim Rex states and matching counts in filters and rows, includin
   }
   app.resize(46, 14)
   assert.match(app.screen().join("\n"), /\[waiting-review\(1\)\]/)
-  assert.match(app.screen().join("\n"), /^ {2}codex {2}⚙️ wai… {2}Future t…/m)
+  assert.match(app.screen().join("\n"), /^ {2}codex {2}⚙️ wai… {2}Future …/m)
   app.press("a")
   assert.match(app.screen()[0], /^\[all\(7\)\]/)
 })
