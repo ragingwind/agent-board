@@ -20,7 +20,7 @@ From the repository root in a second terminal, open the example.
 npm --prefix examples/tui start
 ```
 
-Add `-- --snapshot` to print the current tasks and exit. The default server address is `http://127.0.0.1:4177`. If the server prints another address, set `AGENT_BOARD_URL` to that address before running the example. [Agent Board quick start](../../README.md#quick-start)
+Add `-- --snapshot` to print the current tasks and exit. The default server address is `http://127.0.0.1:4177`. If the server prints another address, set `AGENT_BOARD_URL` to that address before running the example. [Run Agent Board from source](../../README.md#run-from-source)
 
 ## Copy the example to another project
 
