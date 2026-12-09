@@ -1,5 +1,5 @@
 import { BoardClient } from "@agent-board/sdk"
-import { detectBoardSource, readBoardEnv } from "@agent-board/sdk/config"
+import { readBoardEnv } from "@agent-board/sdk/config"
 import { matchesShortcut, runApp, text, truncate } from "tui"
 
 const columns = [
@@ -33,7 +33,7 @@ function age(updatedAt, now) {
 
 const board = new BoardClient({
   url: readBoardEnv("URL"),
-  source: detectBoardSource() ?? "all",
+  source: "all",
   primaryOnly: process.argv.includes("--current-server"),
   origin: { blockId: process.env.REX_BLOCK, clientId: process.env.REX_CLIENT },
 })
@@ -41,10 +41,46 @@ const format = (row, now) =>
   columns.map(column => String(column.value(row, now) ?? "").replace(/\p{Cc}+/gu, " ")).join("  ")
 const header = columns.map(column => column.name).join("  ")
 
+function connectionError(message) {
+  return message === "fetch failed"
+    ? "Cannot reach Agent Board. Run npm run start:server from the repository root or set AGENT_BOARD_URL."
+    : message
+}
+
+function sourceError(snapshot) {
+  const source = snapshot?.sources?.find(item => item.state === "reconnecting")
+  return source && `${source.label}: ${source.error ?? "Disconnected"}`
+}
+
+function isStarting(snapshot) {
+  const sources = snapshot.sources ?? []
+  return sources.length > 0 && sources.every(source => source.state === "connecting")
+}
+
+async function readSnapshot() {
+  const timeout = AbortSignal.timeout(5_000)
+  const snapshot = await board.snapshot(timeout)
+  if (!isStarting(snapshot)) return snapshot
+  for await (const update of board.watch(timeout)) {
+    if (update.state === "live" && !isStarting(update.snapshot)) return update.snapshot
+  }
+  throw new Error("Timed out waiting for the Agent Board server to report tasks.")
+}
+
 if (process.argv.includes("--snapshot")) {
-  const { tasks } = await board.snapshot()
-  const now = Date.now()
-  process.stdout.write([header, ...tasks.map(row => format(row, now))].join("\n") + "\n")
+  try {
+    const snapshot = await readSnapshot()
+    const message = sourceError(snapshot)
+    if (!snapshot.tasks.length && message) throw new Error(message)
+    const now = Date.now()
+    process.stdout.write([header, ...snapshot.tasks.map(row => format(row, now))].join("\n") + "\n")
+  } catch (cause) {
+    process.stderr.write(`Agent Board example: ${connectionError(cause.message)}\n`)
+    process.exitCode = 1
+  }
+} else if (!process.stdin.isTTY || !process.stdout.isTTY) {
+  process.stderr.write("Run the Agent Board example in an interactive terminal or pass --snapshot.\n")
+  process.exitCode = 1
 } else {
   const controller = new AbortController()
   let rows = []
@@ -96,7 +132,9 @@ if (process.argv.includes("--snapshot")) {
   })
   const watching = (async () => {
     for await (const update of board.watch(controller.signal)) {
-      connection = update.state === "live" ? "Connected" : `Reconnecting · ${update.error}`
+      const problem = update.state === "reconnecting" ? connectionError(update.error) : sourceError(update.snapshot)
+      if (problem) connection = `Reconnecting · ${problem}`
+      else connection = isStarting(update.snapshot) ? "Connecting…" : "Connected"
       if (update.snapshot) rows = update.snapshot.tasks
       if (!rows.some(row => row.id === selected)) selected = rows[0]?.id
       app.redraw()

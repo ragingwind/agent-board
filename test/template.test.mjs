@@ -93,7 +93,13 @@ test("the customized TUI example uses the packed HTTP SDK outside the workspace"
   })
   const output = execFileSync("npm", ["start", "--", "--snapshot", "--current-server"], {
     cwd: dir,
-    env: { ...process.env, AGENT_BOARD_URL: url, REX_BIN: "missing-rex-for-client-test", REX_BLOCK: "" },
+    env: {
+      ...process.env,
+      AGENT_BOARD_URL: url,
+      HERDR_ENV: "1",
+      REX_BIN: "missing-rex-for-client-test",
+      REX_BLOCK: "",
+    },
     encoding: "utf8",
   })
   assert.match(output, /^Status {2}Team task {2}Message {2}Source {2}Age$/m)
