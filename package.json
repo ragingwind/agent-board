@@ -1,5 +1,7 @@
 {
   "name": "agent-board",
+  "version": "0.1.0",
+  "description": "A terminal dashboard for coding agents running in Rex and Herdr.",
   "private": true,
   "type": "module",
   "engines": {
@@ -12,6 +14,7 @@
   ],
   "scripts": {
     "build": "tsc -b packages/sdk packages/server apps/terminal-board",
+    "pack:release": "node scripts/pack-release.mjs",
     "check": "biome check --error-on-warnings --diagnostic-level=warn . && npm run build",
     "lint": "biome lint --error-on-warnings --diagnostic-level=warn .",
     "format": "biome format --write .",

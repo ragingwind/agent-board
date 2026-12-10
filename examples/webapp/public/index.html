@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Agent Board · Tasks</title>
+  <link rel="stylesheet" href="/styles.css">
+  <script type="module" src="/dashboard.mjs"></script>
+</head>
+<body>
+  <div class="screen">
+    <header class="header">
+      <h1>Agent Board · Tasks</h1>
+      <div class="connection">
+        <span id="connection" role="status">Connecting</span>
+        <span id="last-update" class="dim"></span>
+      </div>
+    </header>
+
+    <div class="summary">
+      <span><b id="task-count">0</b> tasks</span>
+      <span id="host-summary" hidden><b id="host-count"></b> hosts online</span>
+      <span><b id="blocked-count">0</b> needs input</span>
+      <span class="dim">sort: recent activity ↓</span>
+    </div>
+
+    <nav class="tabs" aria-label="Filter tasks" id="tabs"></nav>
+
+    <div class="workspace">
+      <main class="list" aria-label="Tasks">
+        <div class="grid columns" aria-hidden="true">
+          <span></span><span>Status</span><span>Task</span><span>Message</span>
+          <span>Location</span><span>Agent type</span><span>Age</span>
+        </div>
+        <div id="rows"><p class="empty">Waiting for tasks…</p></div>
+      </main>
+
+    </div>
+
+    <footer class="foot">
+      <span><kbd>← →</kbd> filter</span>
+      <span><kbd>↑ ↓</kbd> select</span>
+      <span><kbd>Enter</kbd> details</span>
+      <span><kbd>~</kbd> cached</span>
+    </footer>
+  </div>
+
+  <dialog class="details" id="details" aria-label="Task details">
+    <header class="details-header">
+      <span class="details-title">Selected task</span>
+      <form method="dialog">
+        <button class="close-details" type="submit" aria-label="Close task details" autofocus>×</button>
+      </form>
+    </header>
+    <div id="details-content"></div>
+  </dialog>
+</body>
+</html>

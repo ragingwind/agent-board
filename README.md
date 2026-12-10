@@ -6,8 +6,6 @@ Agent Board shows task status and opens the Rex tab or Herdr pane for a selected
 
 ## Install
 
-After the `agent-board` package is published to npm, install it globally. For a checkout, see [Run from source](#run-from-source).
-
 ```sh
 npm install --global agent-board
 ```
@@ -90,8 +88,16 @@ npm ci
 npm start
 ```
 
-Run `npm run start:server` to start just the HTTP server. To use it from a custom client, see the [SDK dashboard example](examples/tui/README.md).
+Run `npm run start:server` to start just the HTTP server. See the examples for a [custom terminal dashboard](examples/tui/README.md) and a [web dashboard](examples/webapp/README.md).
 
-## Release status
+![Agent Board web dashboard showing live Rex tasks with English messages](examples/webapp/screenshot.png)
 
-The root manifest currently has `"private": true`. Before publishing `agent-board`, prepare a publishable package that exposes both `terminal-board` and `agent-board`. [Root manifest](package.json) · [Terminal manifest](apps/terminal-board/package.json) · [Server manifest](packages/server/package.json)
+## Package for npm
+
+Build the npm tarball from the repository root. It includes both CLI commands and their runtime dependencies.
+
+```sh
+npm run pack:release
+```
+
+The command prints the tarball path under `dist/`. Use that tarball for the npm release.
