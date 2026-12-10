@@ -11,7 +11,7 @@ import { startAgentBoard, until } from "./fixture.mjs"
 
 const bundledRex = "/Applications/Rex.app/Contents/Helpers/Rex Server.rex/Contents/MacOS/rex"
 const project = fileURLToPath(new URL("../", import.meta.url))
-const boardBin = join(project, "node_modules", ".bin", "terminal-board")
+const boardBin = join(project, "node_modules", ".bin", "agent-board")
 
 function findRex() {
   if (process.env.REX_BIN) return process.env.REX_BIN

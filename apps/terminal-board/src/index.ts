@@ -7,7 +7,7 @@ import { resolveBoardConnection } from "./connection.js"
 import { createDashboard } from "./dashboard.js"
 import { layoutKeyInput, layoutKeyOutput } from "./terminal-keys.js"
 
-const usage = `Usage: terminal-board [--current-server]\nConnects to AGENT_BOARD_URL or a local Agent Board server (default port ${defaultBoardPort}). Starts a local server when needed.\n`
+const usage = `Usage: agent-board [--current-server]\nConnects to AGENT_BOARD_URL or a local Agent Board server (default port ${defaultBoardPort}). Starts a local server when needed.\n`
 
 function parseArgs(args: readonly string[]) {
   let primaryOnly = false
@@ -25,7 +25,7 @@ async function main() {
   try {
     args = parseArgs(process.argv.slice(2))
   } catch (error) {
-    process.stderr.write(`terminal-board: ${(error as Error).message}\n${usage}`)
+    process.stderr.write(`agent-board: ${(error as Error).message}\n${usage}`)
     process.exitCode = 2
     return
   }
@@ -34,7 +34,7 @@ async function main() {
     return
   }
   if (!process.stdin.isTTY || !process.stdout.isTTY) {
-    process.stderr.write("Run terminal-board inside an interactive terminal.\n")
+    process.stderr.write("Run agent-board inside an interactive terminal.\n")
     process.exitCode = 1
     return
   }
@@ -54,7 +54,7 @@ async function main() {
       await connection.stop?.()
     }
   } catch (error) {
-    process.stderr.write(`terminal-board: ${(error as Error).message}\n`)
+    process.stderr.write(`agent-board: ${(error as Error).message}\n`)
     process.exitCode = 1
   }
 }

@@ -7,10 +7,10 @@
     "node": ">=24"
   },
   "bin": {
-    "agent-board": "./bin/agent-board.mjs"
+    "agent-board-server": "./bin/agent-board-server.mjs"
   },
   "exports": {
-    "./cli": "./bin/agent-board.mjs"
+    "./cli": "./bin/agent-board-server.mjs"
   },
   "files": [
     "bin",

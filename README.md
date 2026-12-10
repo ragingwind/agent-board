@@ -15,7 +15,7 @@ npm install --global @ragingwind/agent-board
 In a Rex terminal with the `rex` CLI available, or in a Herdr pane, run the dashboard.
 
 ```sh
-terminal-board
+agent-board
 ```
 
 The dashboard reuses a compatible local server. If it starts a server, it stops that server when you quit.
@@ -27,10 +27,10 @@ The dashboard reuses a compatible local server. If it starts a server, it stops 
 To keep the HTTP server running independently of the dashboard, run this in a Rex terminal or Herdr pane.
 
 ```sh
-agent-board
+agent-board-server
 ```
 
-The server prints its address (default `http://127.0.0.1:4177`). To connect the dashboard to a specific server, set `AGENT_BOARD_URL` to its printed address before running `terminal-board`.
+The server prints its address (default `http://127.0.0.1:4177`). To connect the dashboard to a specific server, set `AGENT_BOARD_URL` to its printed address before running `agent-board`.
 
 ## Packages
 
@@ -42,19 +42,19 @@ flowchart LR
         Rex["Rex CLI"]
         Herdr["Herdr socket"]
     end
-    Rex --> Server["agent-board server"]
+    Rex --> Server["agent-board-server"]
     Herdr --> Server
     subgraph Client["Client"]
-        SDK["BoardClient"] --> Terminal["terminal-board or a custom UI"]
+        SDK["BoardClient"] --> Terminal["agent-board or a custom UI"]
     end
     Server -->|"HTTP snapshot and SSE updates"| SDK
 ```
 
 The SDK reads the current task list with `snapshot()` and receives SSE updates through `watch()`. Pressing Enter calls `open(taskId)`. The server then focuses the corresponding Rex tab or Herdr pane.
 
-- The server package provides the `agent-board` command and the HTTP API. [Server package](packages/server)
+- The server package provides the `agent-board-server` command and the HTTP API. [Server package](packages/server)
 - The SDK package exports `BoardClient` from `@agent-board/sdk`. [SDK package](packages/sdk)
-- The terminal package provides the `terminal-board` command. [Terminal package](apps/terminal-board)
+- The terminal package provides the `agent-board` command. [Terminal package](apps/terminal-board)
 
 ## Customization
 

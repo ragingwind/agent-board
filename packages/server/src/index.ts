@@ -7,7 +7,7 @@ import { startBoardServer } from "./server.js"
 import { createHerdrSource } from "./sources/herdr.js"
 import { createRexSource } from "./sources/rex.js"
 
-const usage = `Usage: agent-board [--current-server]\nStarts the Agent Board HTTP server (default http://127.0.0.1:${defaultBoardPort}).\n`
+const usage = `Usage: agent-board-server [--current-server]\nStarts the Agent Board HTTP server (default http://127.0.0.1:${defaultBoardPort}).\n`
 
 async function main() {
   const { values } = parseArgs({

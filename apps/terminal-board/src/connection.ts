@@ -54,14 +54,14 @@ async function startServer(primaryOnly: boolean): Promise<BoardConnection> {
     const url: unknown = await Promise.race([
       once(child, "message", { signal: timeout }).then(([message]) => message),
       exited.then(() => {
-        throw new Error("agent-board exited during startup")
+        throw new Error("agent-board-server exited during startup")
       }),
     ])
-    if (typeof url !== "string") throw new Error("agent-board did not report its address")
+    if (typeof url !== "string") throw new Error("agent-board-server did not report its address")
     return { url, stop }
   } catch (error) {
     await stop()
-    const reason = timeout.aborted ? "agent-board did not start within 5 seconds" : (error as Error).message
+    const reason = timeout.aborted ? "agent-board-server did not start within 5 seconds" : (error as Error).message
     throw new Error(stderr.trim() || reason, { cause: error })
   }
 }

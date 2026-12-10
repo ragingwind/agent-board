@@ -1,6 +1,6 @@
 {
   "name": "@ragingwind/agent-board",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "A terminal dashboard for coding agents running in Rex and Herdr.",
   "private": true,
   "type": "module",
@@ -19,8 +19,8 @@
     "lint": "biome lint --error-on-warnings --diagnostic-level=warn .",
     "format": "biome format --write .",
     "format:check": "biome format .",
-    "start": "tsc -b apps/terminal-board && terminal-board",
-    "start:server": "tsc -b packages/server && agent-board",
+    "start": "tsc -b apps/terminal-board && agent-board",
+    "start:server": "tsc -b packages/server && agent-board-server",
     "test": "npm run build && npm run test:sdk-types && node --test test/sdk.test.mjs test/server.test.mjs test/tui.test.mjs test/source-cli.test.mjs test/template.test.mjs",
     "test:sdk": "npm run build && npm run test:sdk-types && node --test test/sdk.test.mjs test/server.test.mjs",
     "test:sdk-types": "tsc --noEmit --strict --module nodenext --target es2023 test/sdk-types.ts",

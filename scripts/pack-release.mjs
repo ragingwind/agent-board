@@ -14,8 +14,8 @@ const {
 } = JSON.parse(readFileSync(join(root, "package.json"), "utf8"))
 const workspaces = ["@agent-board/sdk", "@agent-board/server", "@agent-board/terminal-board"]
 const commands = {
-  "agent-board": "@agent-board/server/cli",
-  "terminal-board": "@agent-board/terminal-board/bin/terminal-board.mjs",
+  "agent-board": "@agent-board/terminal-board/bin/agent-board.mjs",
+  "agent-board-server": "@agent-board/server/cli",
 }
 const output = join(root, "dist")
 const staging = mkdtempSync(join(tmpdir(), "agent-board-release-"))

@@ -24,8 +24,8 @@ test("the packed terminal installs its server dependency and the server remains 
   const archives = new Map(packed.map(item => [item.name, join(dir, item.filename)]))
 
   for (const [workspace, command] of [
-    ["@agent-board/server", "agent-board"],
-    ["@agent-board/terminal-board", "terminal-board"],
+    ["@agent-board/server", "agent-board-server"],
+    ["@agent-board/terminal-board", "agent-board"],
   ]) {
     const cwd = join(dir, command)
     mkdirSync(cwd)
@@ -42,12 +42,12 @@ test("the packed terminal installs its server dependency and the server remains 
       existsSync(join(cwd, "node_modules", "@agent-board", "terminal-board")),
       workspace === "@agent-board/terminal-board",
     )
-    assert.ok(existsSync(join(cwd, "node_modules", "@agent-board", "server", "bin", "agent-board.mjs")))
+    assert.ok(existsSync(join(cwd, "node_modules", "@agent-board", "server", "bin", "agent-board-server.mjs")))
     const help = execFileSync("npm", ["exec", "--offline", "--", command, "--help"], { cwd, encoding: "utf8" })
     assert.ok(help.startsWith(`Usage: ${command} `), help)
   }
 
-  const serverEntry = join(dir, "agent-board", "node_modules", "@agent-board", "server", "bin", "agent-board.mjs")
+  const serverEntry = join(dir, "agent-board-server", "node_modules", ".bin", "agent-board-server")
   const url = await startAgentBoard(t, fake.env, ["--current-server"], serverEntry)
   await until(async () => {
     const response = await fetch(new URL("/v1/tasks", url))

@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url"
 import { stripVTControlCharacters } from "node:util"
 import { fixture, fixtureSnapshot, until } from "./fixture.mjs"
 
-const entry = fileURLToPath(new URL("../apps/terminal-board/bin/terminal-board.mjs", import.meta.url))
+const entry = fileURLToPath(new URL("../apps/terminal-board/bin/agent-board.mjs", import.meta.url))
 const virtualTerminal = `
   Object.assign(process.stdin, { isTTY: true, setRawMode() { return this } });
   Object.assign(process.stdout, { isTTY: true, columns: 160, rows: 28 });
@@ -108,7 +108,7 @@ function launch(t, url, args, { tty = true, env } = {}) {
   }
 }
 
-test("terminal-board starts and stops its bundled Agent Board server", { timeout: 15_000 }, async t => {
+test("agent-board starts and stops its bundled Agent Board server", { timeout: 15_000 }, async t => {
   const fake = fixture(t)
   const snapshot = fixtureSnapshot("working")
   snapshot.sessions[0].windows[0].label = "Auto-start fixture"
@@ -140,7 +140,7 @@ test("terminal-board starts and stops its bundled Agent Board server", { timeout
   }
 })
 
-test("terminal-board reuses a compatible local server and leaves it running", { timeout: 15_000 }, async t => {
+test("agent-board reuses a compatible local server and leaves it running", { timeout: 15_000 }, async t => {
   const board = await fakeBoard(t)
   const app = launch(t, undefined, [], { env: { AGENT_BOARD_PORT: new URL(board.url).port } })
   await app.see("Herdr fixture")
@@ -150,7 +150,7 @@ test("terminal-board reuses a compatible local server and leaves it running", { 
   assert.deepEqual(await response.json(), { sources: catalog })
 })
 
-test("terminal-board validates the local port before starting a server", async t => {
+test("agent-board validates the local port before starting a server", async t => {
   const app = launch(t, undefined, [], { env: { AGENT_BOARD_PORT: "invalid" } })
   assert.deepEqual(await app.exit, [1, null])
   assert.match(app.output(), /AGENT_BOARD_PORT must be an integer from 0 to 65535/)

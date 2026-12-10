@@ -7,7 +7,7 @@
     "node": ">=24"
   },
   "bin": {
-    "terminal-board": "./bin/terminal-board.mjs"
+    "agent-board": "./bin/agent-board.mjs"
   },
   "files": [
     "bin",

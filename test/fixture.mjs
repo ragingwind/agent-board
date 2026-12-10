@@ -99,7 +99,7 @@ export async function startAgentBoard(
   t,
   env,
   args = [],
-  entry = fileURLToPath(new URL("../packages/server/bin/agent-board.mjs", import.meta.url)),
+  entry = fileURLToPath(new URL("../packages/server/bin/agent-board-server.mjs", import.meta.url)),
 ) {
   const child = spawn(process.execPath, [entry, ...args], {
     env: { ...process.env, ...env, AGENT_BOARD_PORT: "0" },
