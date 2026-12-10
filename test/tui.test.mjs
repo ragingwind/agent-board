@@ -146,13 +146,13 @@ test("keeps dimmed Source and Age in fixed columns and freezes completed duratio
   app.settle()
   assert.match(app.screen()[2], /…\s+local\s+2m$/)
   assert.doesNotMatch(app.screen()[2], /Final message is visible/)
-  app.resize(280, 16)
+  app.resize(302, 16)
   const wideRow = app.screen()[2]
   assert.ok(wideRow.includes(message))
-  assert.equal(widthOf(wideRow.slice(0, wideRow.lastIndexOf("local"))), hostX + 110)
-  assert.equal(widthOf(wideRow), 278)
-  assert.equal(app.cell(278, 2).text, " ")
-  assert.equal(app.cell(279, 2).text, " ")
+  assert.equal(widthOf(wideRow.slice(0, wideRow.lastIndexOf("local"))), hostX + 132)
+  assert.equal(widthOf(wideRow), 300)
+  assert.equal(app.cell(300, 2).text, " ")
+  assert.equal(app.cell(301, 2).text, " ")
   update(task)
   app.resize(170, 16)
   t.mock.timers.setTime(start + 126_000)
@@ -768,7 +768,7 @@ test("keeps every column in view and truncates long task names without moving an
   const messageColumn = screen[2].indexOf("Root message")
   const sourceColumn = screen[2].lastIndexOf("local")
   assert.equal(taskColumn, 20)
-  assert.equal(messageColumn - taskColumn, 25)
+  assert.equal(messageColumn - taskColumn - defaultConfig.columnGap, 44)
   assert.equal(sourceColumn, 240 - 2 - widthOf("local"))
   assert.match(screen[2], /^ {2}claude ○ working {2}Root plan\s+Root message\s+local$/)
   assert.match(screen[3], /codex {2}◌ idle\s+Verify build\s+Review waits for approval\s+local$/)
@@ -777,7 +777,10 @@ test("keeps every column in view and truncates long task names without moving an
   longTitle.sessions[0].windows[0].panes[0].programs[0].title = `東京 ${"/tmp/build/scratchpad ".repeat(30)}`
   dashboard.update({ state: "live", snapshot: longTitle, changes: [] })
   screen = app.screen()
-  assert.match(screen[2], /claude ○ working\s+東京 \/tmp\/build\/scrat…\s+Root message\s+local$/)
+  assert.match(
+    screen[2],
+    /claude ○ working\s+東京 \/tmp\/build\/scratchpad \/tmp\/build\/scrat…\s+Root message\s+local$/,
+  )
   assert.equal(widthOf(screen[3].slice(0, screen[3].indexOf("Review waits"))), messageColumn)
   assert.equal(widthOf(screen[3].slice(0, screen[3].lastIndexOf("local"))), sourceColumn)
 

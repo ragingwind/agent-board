@@ -54,8 +54,19 @@ for _, listed in ipairs(attached.sessions or {}) do
             if status then
               for _, record in ipairs(status.records or {}) do
                 local app = record.effective_app or record.app
+                local is_root = not record.id or record.id == ""
+                if is_root and app == "codex" and record.owner and record.owner.pid
+                  and not (record.title and record.title:find("%S"))
+                  and (window.label == "" or window.label == "Window " .. window.id:sub(-8)) then
+                  local title = rex.call("com.superlogical.terminal.title", {
+                    session_id = view.session_id, block_id = block.block_id, args = {}
+                  })
+                  if title and title.owner and title.owner.pid == record.owner.pid then
+                    pane.terminalTitle = title.title
+                  end
+                end
                 local markers = assistant_markers[app]
-                if ${includeConversation} and (not record.id or record.id == "") and markers
+                if ${includeConversation} and is_root and markers
                   and (record.state == "working" or record.state == "done" or not (record.msg and record.msg:find("%S"))) then
                   pane.recentReply = recent_reply(view.session_id, block.block_id, markers)
                 end
@@ -98,7 +109,10 @@ export function normalizeSnapshot(value: unknown, host: string): BoardSnapshot {
       host,
       windows: asArray(session.windows).map(window => ({
         ...window,
-        panes: asArray(window.panes).map(pane => ({ ...pane, programs: asArray(pane.programs) })),
+        panes: asArray(window.panes).map(({ terminalTitle, ...pane }) => {
+          const title = terminalTitle?.trim().replace(/^[\u2801-\u28ff](?:\s+|$)/u, "")
+          return { ...pane, programs: asArray(pane.programs), ...(title && { terminalTitle: title }) }
+        }),
       })),
     })),
   }

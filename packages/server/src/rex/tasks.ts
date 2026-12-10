@@ -24,10 +24,17 @@ export function projectTasks(snapshot: BoardSnapshot): Task[] {
     session.windows.flatMap(window =>
       window.panes.flatMap(pane => {
         const root = pane.programs.find(program => program.id === "")
-        const rootTitle = root?.title || window.label || pane.label || root?.app || pane.id
+        const reportedTitle = root?.title
+        const rootTitle =
+          (reportedTitle?.trim() && reportedTitle) ||
+          pane.terminalTitle ||
+          window.label ||
+          pane.label ||
+          root?.app ||
+          pane.id
         return pane.programs.map(program => ({
           id: JSON.stringify([session.server, pane.id, program.id]),
-          title: program.title || program.id || window.label || pane.label || program.app || pane.id,
+          title: program.id ? program.title || program.id : rootTitle,
           rootTitle: program.id ? rootTitle : undefined,
           state: program.state,
           program,

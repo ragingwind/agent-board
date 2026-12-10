@@ -6,6 +6,7 @@ import { join } from "node:path"
 import { once } from "node:events"
 import test from "node:test"
 import { fileURLToPath } from "node:url"
+import { BoardClient } from "@agent-board/sdk"
 import { RexBoard } from "../packages/server/dist/rex/index.js"
 import { startAgentBoard, until } from "./fixture.mjs"
 
@@ -82,6 +83,35 @@ function findPane(snapshot, id) {
     .flatMap(session => session.windows.flatMap(window => window.panes))
     .find(pane => pane.id === id)
 }
+
+test("Rex uses the Codex terminal title for an unnamed tab without a reported task title", {
+  timeout: 15_000,
+}, async t => {
+  const server = startServer(t)
+  await server.ready()
+  const script = `
+    process.stdout.write(${JSON.stringify("\u001b]2;⠇ 모든 세션 표시 확인 | rex-board\u0007\u001b]7501;state=working:app=codex\u001b\\")})
+    setInterval(() => {}, 1000)
+  `
+  const command = ["--json", "--shell=none", "--", process.execPath, "-e", script]
+  const unnamed = server.json("new", "Project", ...command)
+  const named = server.json("new", "Named project", "--window", "Custom tab", ...command)
+  const url = await startAgentBoard(t, { REX_BIN: server.rex, REX_SERVER: server.endpoint }, ["--current-server"])
+  const board = new BoardClient({ url })
+  const watch = board.watch(t.signal)
+  try {
+    for await (const update of watch) {
+      const tasks = update.snapshot?.tasks
+      if (tasks?.length !== 2) continue
+      assert.equal(tasks.find(task => task.id.includes(firstBlock(unnamed))).title, "모든 세션 표시 확인 | rex-board")
+      assert.equal(tasks.find(task => task.id.includes(firstBlock(named))).title, "Custom tab")
+      return
+    }
+    assert.fail("Rex did not report both Codex tasks")
+  } finally {
+    await watch.return()
+  }
+})
 
 test("isolated Rex shows only the agent session while its child record exists and opens a real tab", {
   timeout: 30_000,

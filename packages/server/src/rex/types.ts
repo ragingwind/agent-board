@@ -35,6 +35,7 @@ export interface Pane {
   id: string
   label: string
   owner?: string
+  terminalTitle?: string
   recentReply?: string
   programs: readonly ProgramStatus[]
 }

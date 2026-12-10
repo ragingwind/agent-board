@@ -564,7 +564,7 @@ export function createDashboard(options: DashboardOptions) {
       visibleColumns,
       Math.max(0, tableContentWidth - agentSpace),
       config.columnGap,
-      { status: statusWidth, task: 22, message: narrowWidths.message, source: preferredHostWidth, age: 4 },
+      { status: statusWidth, task: 44, message: narrowWidths.message, source: preferredHostWidth, age: 4 },
     )
     const statusVisible = statusColumn >= 0 && widths[statusColumn] > 1
     const ageColumn = visibleColumns.findIndex(column => column.id === "age")
