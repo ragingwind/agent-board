@@ -1,5 +1,5 @@
 {
-  "name": "@agent-board/agent-board",
+  "name": "@ragingwind/agent-board",
   "version": "0.1.0",
   "description": "A terminal dashboard for coding agents running in Rex and Herdr.",
   "private": true,

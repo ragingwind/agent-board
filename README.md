@@ -1,4 +1,4 @@
-# @agent-board/agent-board
+# @ragingwind/agent-board
 
 > A terminal dashboard for coding agents running in Rex and Herdr.
 
@@ -7,7 +7,7 @@ Agent Board shows task status and opens the Rex tab or Herdr pane for a selected
 ## Install
 
 ```sh
-npm install --global @agent-board/agent-board
+npm install --global @ragingwind/agent-board
 ```
 
 ## Usage
