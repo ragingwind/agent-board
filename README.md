@@ -21,7 +21,8 @@ agent-board
 The dashboard reuses a compatible local server. If it starts a server, it stops that server when you quit.
 
 - Use ↑/↓ or `j`/`k` to select a task, then press Enter to open its tab or pane.
-- Press `/` to search. Press the underlined letter in a status tab to change filters.
+- Press `/` to search. Press the underlined letter in a status tab to change filters, or `x` to open the real-time inbox.
+- In the inbox, press `s` to cycle session filters, `f` to focus the selected session (`Esc` clears), `v` to filter by priority/unread, `u`/`U` to mark read, and `Backspace` to dismiss.
 - Press `m` for details, `p` to pin a task, or `q` to confirm quitting.
 
 To keep the HTTP server running independently of the dashboard, run this in a Rex terminal or Herdr pane.

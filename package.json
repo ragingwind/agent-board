@@ -1,6 +1,6 @@
 {
   "name": "@ragingwind/agent-board",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "A terminal dashboard for coding agents running in Rex and Herdr.",
   "private": true,
   "type": "module",
