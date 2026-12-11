@@ -1,7 +1,7 @@
 import { join } from "node:path"
 import { parseArgs } from "node:util"
 import { defaultBoardPort } from "@agent-board/sdk"
-import { configRoot, detectBoardSource, readBoardEnv, readBoardSettings } from "@agent-board/sdk/config"
+import { configRoot, detectBoardSource, readBoardEnv, readBoardSettings, stateRoot } from "@agent-board/sdk/config"
 import { RexBoard } from "./rex/index.js"
 import { startBoardServer } from "./server.js"
 import { createHerdrSource } from "./sources/herdr.js"
@@ -47,7 +47,19 @@ async function main() {
             refreshIntervalMs,
           }),
         )
-  const service = await startBoardServer([source], port)
+  const inboxPath =
+    readBoardEnv("INBOX_PATH") ||
+    (typeof settings.inboxPath === "string" && settings.inboxPath.trim()
+      ? settings.inboxPath.trim()
+      : join(stateRoot(), "agent-board", "inbox.jsonl"))
+  const maxInboxEntries = settings.maxInboxEntries
+  if (
+    maxInboxEntries !== undefined &&
+    (typeof maxInboxEntries !== "number" || !Number.isSafeInteger(maxInboxEntries) || maxInboxEntries < 1)
+  ) {
+    throw new RangeError("maxInboxEntries must be a positive integer")
+  }
+  const service = await startBoardServer([source], port, { inboxPath, maxInboxEntries })
   const stop = () => void service.close()
   process.once("SIGTERM", stop)
   process.once("SIGINT", stop)

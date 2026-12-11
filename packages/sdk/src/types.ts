@@ -1,6 +1,66 @@
 export type BoardSourceId = "rex" | "herdr"
 export type BoardView = BoardSourceId | "all"
 
+export type InboxPriority = "high" | "normal" | "low"
+
+export type InboxReason = "blocked" | "error" | "connection" | "done" | "owner" | "message" | "custom"
+
+export interface InboxEntry {
+  id: string
+  taskId?: string
+  source?: BoardSourceId
+  priority: InboxPriority
+  reason: InboxReason
+  title: string
+  agent?: string
+  state?: string
+  previousState?: string
+  message: string
+  host?: string
+  session?: string
+  window?: string
+  pane?: string
+  openable?: boolean
+  createdAt: string
+  read: boolean
+}
+
+export interface InboxMessageInput {
+  taskId?: string
+  source?: BoardSourceId
+  priority?: InboxPriority
+  reason?: InboxReason
+  title: string
+  agent?: string
+  state?: string
+  previousState?: string
+  message: string
+  host?: string
+  session?: string
+  window?: string
+  pane?: string
+  openable?: boolean
+  createdAt?: string
+}
+
+export interface InboxReadInput {
+  ids?: readonly string[]
+  all?: boolean
+  session?: string
+  read?: boolean
+}
+
+export interface InboxDismissInput {
+  ids?: readonly string[]
+  readOnly?: boolean
+  session?: string
+}
+
+export interface InboxResponse {
+  entries: readonly InboxEntry[]
+  currentSession?: string
+}
+
 export interface BoardState {
   id: string
   shortcut?: string
@@ -60,6 +120,7 @@ export interface BoardSourceConnection extends BoardSourceInfo {
 
 export interface BoardSnapshot<Row extends BoardTask = Task> {
   tasks: readonly Row[]
+  inbox?: readonly InboxEntry[]
   source?: BoardSourceInfo
   sources?: readonly BoardSourceConnection[]
   hosts?: readonly HostConnection[]

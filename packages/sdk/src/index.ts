@@ -7,6 +7,11 @@ import type {
   BoardTask,
   BoardUpdate,
   BoardView,
+  InboxDismissInput,
+  InboxEntry,
+  InboxMessageInput,
+  InboxReadInput,
+  InboxResponse,
   SourcedBoardTask,
   Task,
 } from "./types.js"
@@ -24,6 +29,13 @@ export type {
   BoardUpdate,
   BoardView,
   HostConnection,
+  InboxDismissInput,
+  InboxEntry,
+  InboxMessageInput,
+  InboxPriority,
+  InboxReadInput,
+  InboxReason,
+  InboxResponse,
   SourcedBoardTask,
   Task,
 } from "./types.js"
@@ -144,5 +156,44 @@ export class BoardClient<Source extends BoardView = "rex"> {
       }),
     )
     if (response.status !== 204) return response.json() as Promise<BoardOpenAction>
+  }
+
+  async inbox(signal?: AbortSignal): Promise<InboxResponse> {
+    const response = await checkResponse(await fetch(this.endpoint("/v1/inbox"), { signal }))
+    return response.json() as Promise<InboxResponse>
+  }
+
+  async pushInbox(entry: InboxMessageInput, signal?: AbortSignal): Promise<InboxEntry> {
+    const response = await checkResponse(
+      await fetch(this.endpoint("/v1/inbox"), {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(entry),
+        signal,
+      }),
+    )
+    return response.json() as Promise<InboxEntry>
+  }
+
+  async markInboxRead(input: InboxReadInput, signal?: AbortSignal): Promise<void> {
+    await checkResponse(
+      await fetch(this.endpoint("/v1/inbox/read"), {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(input),
+        signal,
+      }),
+    )
+  }
+
+  async dismissInbox(input: InboxDismissInput, signal?: AbortSignal): Promise<void> {
+    await checkResponse(
+      await fetch(this.endpoint("/v1/inbox/dismiss"), {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(input),
+        signal,
+      }),
+    )
   }
 }

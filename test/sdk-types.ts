@@ -1,4 +1,12 @@
-import { BoardClient, type BoardClientOptions, type BoardSourceId, type BoardTask, type Task } from "@agent-board/sdk"
+import {
+  BoardClient,
+  type BoardClientOptions,
+  type BoardSourceId,
+  type BoardTask,
+  type InboxEntry,
+  type InboxResponse,
+  type Task,
+} from "@agent-board/sdk"
 
 function expectType<T>(_value: T) {}
 
@@ -26,3 +34,7 @@ expectType<Task>(herdrTask)
 
 const combined = new BoardClient({ source: "all" })
 expectType<BoardSourceId>((await combined.snapshot()).tasks[0].source)
+expectType<InboxResponse>(await combined.inbox())
+expectType<InboxEntry>(await combined.pushInbox({ title: "Deploy", message: "Done", priority: "normal" }))
+expectType<Promise<void>>(combined.markInboxRead({ all: true }))
+expectType<Promise<void>>(combined.dismissInbox({ readOnly: true }))

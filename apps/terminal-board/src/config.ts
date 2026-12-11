@@ -7,8 +7,18 @@ import { hostAliasWidth, plain } from "./host-aliases.js"
 const fontStyles = ["normal", "bold", "italic", "bold-italic", "underline", "dim"] as const
 const labelCases = ["preserve", "upper", "lower"] as const
 const columnIds = ["status", "task", "message", "source", "age"] as const
+const notificationPriorities = ["high", "normal", "off"] as const
+const terminalNotificationModes = ["osc9", "none"] as const
 export type FontStyle = (typeof fontStyles)[number]
 export type ColumnId = (typeof columnIds)[number]
+export type NotificationPriority = (typeof notificationPriorities)[number]
+export type TerminalNotificationMode = (typeof terminalNotificationModes)[number]
+
+export interface NotificationConfig {
+  minPriority: NotificationPriority
+  terminal: TerminalNotificationMode
+  bell: boolean
+}
 
 export interface ColumnConfig {
   id: ColumnId
@@ -25,6 +35,11 @@ interface SelectedStyleConfig {
 
 const defaultColumns = Object.freeze(columnIds.map(id => Object.freeze({ id })))
 const defaultStatusIcons = Object.freeze({ done: "⬤", idle: "◌", blocked: "◕", error: "⊘" })
+const defaultNotifications: Readonly<NotificationConfig> = Object.freeze({
+  minPriority: "high",
+  terminal: "osc9",
+  bell: true,
+})
 const defaultSelectedFont = "bold"
 
 export interface DashboardConfig {
@@ -41,6 +56,7 @@ export interface DashboardConfig {
   agentIcons: Readonly<Record<string, string>>
   hostAliases: Readonly<Record<string, string>>
   columns: readonly Readonly<ColumnConfig>[]
+  notifications: Readonly<NotificationConfig>
 }
 
 export const defaultConfig: Readonly<DashboardConfig> = Object.freeze({
@@ -57,6 +73,7 @@ export const defaultConfig: Readonly<DashboardConfig> = Object.freeze({
   agentIcons: Object.freeze({}),
   hostAliases: Object.freeze({}),
   columns: defaultColumns,
+  notifications: defaultNotifications,
 })
 
 function integer(
@@ -188,11 +205,36 @@ function parseHostAliases(value: unknown): DashboardConfig["hostAliases"] {
   )
 }
 
+function parseNotifications(value: unknown): Readonly<NotificationConfig> {
+  if (value === undefined) return defaultNotifications
+  if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("notifications must be an object")
+  const { minPriority, terminal, bell, ...extra } = value as Record<string, unknown>
+  const unknown = Object.keys(extra)[0]
+  if (unknown) throw new Error(`Unknown setting notifications.${unknown}`)
+  if (bell !== undefined && typeof bell !== "boolean") throw new Error("notifications.bell must be true or false")
+  return {
+    minPriority: choice(
+      minPriority,
+      "notifications.minPriority",
+      notificationPriorities,
+      defaultNotifications.minPriority,
+    ),
+    terminal: choice(terminal, "notifications.terminal", terminalNotificationModes, defaultNotifications.terminal),
+    bell: bell ?? defaultNotifications.bell,
+  }
+}
+
 function parseConfig(value: unknown, directory: string): DashboardConfig {
   if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("Expected a JSON object")
   const settings = value as Record<string, unknown>
   for (const key of Object.keys(settings)) {
-    if (key !== "refreshIntervalMs" && key !== "boardSources" && !Object.hasOwn(defaultConfig, key)) {
+    if (
+      key !== "refreshIntervalMs" &&
+      key !== "boardSources" &&
+      key !== "inboxPath" &&
+      key !== "maxInboxEntries" &&
+      !Object.hasOwn(defaultConfig, key)
+    ) {
       throw new Error(`Unknown setting ${key}`)
     }
   }
@@ -212,6 +254,7 @@ function parseConfig(value: unknown, directory: string): DashboardConfig {
     agentIcons: parseAgentIcons(settings.agentIcons, directory),
     hostAliases: parseHostAliases(settings.hostAliases),
     columns: parseColumns(settings.columns),
+    notifications: parseNotifications(settings.notifications),
   }
 }
 

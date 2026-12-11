@@ -1,5 +1,6 @@
 import assert from "node:assert/strict"
-import { mkdirSync, writeFileSync } from "node:fs"
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { PassThrough } from "node:stream"
 import test from "node:test"
@@ -392,6 +393,157 @@ test("the combined stream retains stale rows while healthy sources keep updating
     failed.resolve()
     changed.resolve()
     await watch.return()
+    await service.close()
+  }
+})
+
+test("inbox records real-time task changes by importance, persists to disk, and supports read/dismiss/push", {
+  timeout: 10_000,
+}, async t => {
+  const dir = mkdtempSync(join(tmpdir(), "agent-board-inbox-"))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const inboxPath = join(dir, "inbox.jsonl")
+  const base = Date.parse("2026-12-11T06:00:00Z")
+  t.mock.timers.enable({ apis: ["Date"], now: base })
+
+  const events = new PassThrough({ objectMode: true })
+  const source = {
+    info: { id: "rex", label: "Rex", states: [{ id: "idle" }, { id: "working" }, { id: "blocked" }, { id: "done" }] },
+    watch() {
+      return events
+    },
+    currentSession(scope) {
+      return scope.originBlock === "block:caller" ? "dev" : undefined
+    },
+  }
+  let service = await startBoardServer([source], 0, { inboxPath })
+  const client = new BoardClient({ url: service.url, source: "rex", origin: { blockId: "block:caller" } })
+  const watch = client.watch(t.signal)
+  async function emit(seconds, tasks, ownerChangedIds = []) {
+    t.mock.timers.setTime(base + seconds * 1_000)
+    events.write({ state: "live", snapshot: { tasks }, ownerChangedIds })
+    return (await watch.next()).value
+  }
+  try {
+    // Initial snapshot seeds baseline without emitting inbox messages.
+    const seeded = await emit(0, [
+      { id: "t1", title: "Auth fix", state: "working", session: "dev", message: "Starting", reconnecting: false },
+    ])
+    assert.deepEqual(seeded.snapshot.inbox, [])
+
+    // Low-priority working message update.
+    const step1 = await emit(10, [
+      {
+        id: "t1",
+        title: "Auth fix",
+        state: "working",
+        session: "dev",
+        message: "Inspecting tokens",
+        reconnecting: false,
+      },
+    ])
+    assert.equal(step1.snapshot.inbox.length, 1)
+    assert.equal(step1.snapshot.inbox[0].priority, "low")
+    assert.equal(step1.snapshot.inbox[0].reason, "message")
+    assert.equal(step1.snapshot.inbox[0].message, "Inspecting tokens")
+
+    // Identical message with only progress ticking does not duplicate.
+    const dup = await emit(15, [
+      {
+        id: "t1",
+        title: "Auth fix",
+        state: "working",
+        session: "dev",
+        message: "Inspecting tokens",
+        progress: 50,
+        reconnecting: false,
+      },
+    ])
+    assert.equal(dup.snapshot.inbox.length, 1)
+
+    // High-priority blocked transition enters at top (newest-first).
+    const step2 = await emit(20, [
+      {
+        id: "t1",
+        title: "Auth fix",
+        state: "blocked",
+        session: "dev",
+        message: "Allow npm test?",
+        reconnecting: false,
+      },
+    ])
+    assert.equal(step2.snapshot.inbox.length, 2)
+    assert.equal(step2.snapshot.inbox[0].priority, "high")
+    assert.equal(step2.snapshot.inbox[0].reason, "blocked")
+    assert.equal(step2.snapshot.inbox[0].previousState, "working")
+    assert.equal(step2.snapshot.inbox[0].state, "blocked")
+
+    // Normal-priority done transition on another session.
+    const step3 = await emit(30, [
+      {
+        id: "t1",
+        title: "Auth fix",
+        state: "blocked",
+        session: "dev",
+        message: "Allow npm test?",
+        reconnecting: false,
+      },
+      { id: "t2", title: "Docs", state: "done", session: "docs", message: "Updated README", reconnecting: false },
+    ])
+    assert.equal(step3.snapshot.inbox.length, 3)
+    assert.equal(step3.snapshot.inbox[0].priority, "normal")
+    assert.equal(step3.snapshot.inbox[0].reason, "done")
+    assert.equal(step3.snapshot.inbox[0].session, "docs")
+
+    // Push custom message and verify GET /v1/inbox includes currentSession.
+    t.mock.timers.setTime(base + 40_000)
+    const pushed = await client.pushInbox({ title: "CI", message: "Build failed", priority: "high", session: "dev" })
+    assert.equal(pushed.reason, "custom")
+    const afterPush = (await watch.next()).value
+    assert.equal(afterPush.snapshot.inbox[0].id, pushed.id)
+    const fetched = await client.inbox()
+    assert.equal(fetched.currentSession, "dev")
+    assert.equal(fetched.entries.length, 4)
+
+    // Mark session "dev" read and dismiss one entry.
+    await client.markInboxRead({ all: true, session: "dev", read: true })
+    const afterRead = (await watch.next()).value
+    assert.equal(afterRead.snapshot.inbox.find(item => item.session === "docs").read, false)
+    assert.ok(afterRead.snapshot.inbox.filter(item => item.session === "dev").every(item => item.read))
+
+    await client.dismissInbox({ ids: [pushed.id] })
+    const afterDismiss = (await watch.next()).value
+    assert.equal(afterDismiss.snapshot.inbox.length, 3)
+
+    // Verify JSONL persisted on disk.
+    const diskLines = readFileSync(inboxPath, "utf8").trim().split("\n")
+    assert.equal(diskLines.length, 3)
+  } finally {
+    events.end()
+    await watch.return()
+    await service.close()
+  }
+
+  // Append a corrupted line and restart server to verify durable reload.
+  writeFileSync(inboxPath, `${readFileSync(inboxPath, "utf8")}not-valid-json\n`, "utf8")
+  const freshEvents = new PassThrough({ objectMode: true })
+  const freshSource = {
+    info: { id: "rex", label: "Rex", states: [] },
+    watch() {
+      return freshEvents
+    },
+  }
+  service = await startBoardServer([freshSource], 0, { inboxPath })
+  try {
+    const restarted = new BoardClient({ url: service.url, source: "rex" })
+    const { entries } = await restarted.inbox()
+    assert.equal(entries.length, 3)
+    assert.equal(entries[0].title, "Docs")
+    assert.equal(entries[0].read, false)
+    assert.equal(entries[1].title, "Auth fix")
+    assert.equal(entries[1].read, true)
+  } finally {
+    freshEvents.end()
     await service.close()
   }
 })

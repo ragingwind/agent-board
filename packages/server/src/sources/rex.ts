@@ -24,6 +24,7 @@ export function createRexSource(board: Pick<RexBoard, "watch" | "open">): BoardS
       }
     },
     view: scope => projection.view(scope),
+    currentSession: scope => projection.sessionOf(scope.originBlock),
     async open(taskId, origin, scope, signal) {
       const target = projection.target(taskId, scope)
       if (!target) throw new Error("Task is no longer available")

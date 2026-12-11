@@ -1,4 +1,11 @@
-import type { BoardTask, BoardUpdate } from "@agent-board/sdk"
+import type {
+  BoardTask,
+  BoardUpdate,
+  InboxDismissInput,
+  InboxEntry,
+  InboxPriority,
+  InboxReadInput,
+} from "@agent-board/sdk"
 import {
   Input,
   center,
@@ -17,12 +24,23 @@ import {
   type StyleInput,
 } from "tui"
 import { agentIconLookup } from "./agent-icons.js"
-import { defaultConfig, type ColumnConfig, type ColumnId, type DashboardConfig, type FontStyle } from "./config.js"
+import {
+  defaultConfig,
+  type ColumnConfig,
+  type ColumnId,
+  type DashboardConfig,
+  type FontStyle,
+  type NotificationConfig,
+  type NotificationPriority,
+} from "./config.js"
 import { generateHostAliases, hostAliasWidth, plain } from "./host-aliases.js"
 
 interface DashboardOptions {
   config?: Readonly<DashboardConfig>
   open: (taskId: string) => Promise<void>
+  markInboxRead?: (input: InboxReadInput) => Promise<void>
+  dismissInbox?: (input: InboxDismissInput) => Promise<void>
+  notify?: (entry: InboxEntry) => void
   redraw: () => void
   quit: () => void
 }
@@ -33,6 +51,9 @@ interface Row {
   ownerChanged: boolean
   reconnecting: boolean
 }
+
+type ViewMode = "tasks" | "inbox"
+type InboxVisibility = "all" | "important" | "unread"
 
 const rexStates = [
   { id: "idle", shortcut: "i" },
@@ -51,13 +72,51 @@ const statusGap = 2
 const rowInset = 2
 const workingIcons = ["○", "◎", "◉", "●"] as const
 const workingIconStepMs = 250
-const commandKeys = { m: "ᅳ", q: "ᄇ" } as const
+const toastDurationMs = 6_000
+const notificationCooldownMs = 10_000
+const commandKeys = { m: "ᅳ", q: "ᄇ", x: "ᄐ" } as const
+const inboxVisibilities: readonly InboxVisibility[] = ["all", "important", "unread"]
 const vimDirections = new Map([
   ["h", "left"],
   ["j", "down"],
   ["k", "up"],
   ["l", "right"],
 ])
+
+function shouldNotify(priority: InboxPriority, minimum: NotificationPriority): boolean {
+  if (minimum === "off") return false
+  if (minimum === "high") return priority === "high"
+  return priority === "high" || priority === "normal"
+}
+
+export function formatTerminalNotification(entry: InboxEntry, config: Readonly<NotificationConfig>): string {
+  let output = ""
+  if (config.terminal === "osc9") {
+    const sanitize = (value: string) =>
+      value
+        .replace(/\p{Cc}/gu, " ")
+        .replace(/\s+/g, " ")
+        .trim()
+    const state = entry.state ? `[${sanitize(entry.state)}] ` : ""
+    const title = sanitize(entry.title)
+    const body = sanitize(entry.message)
+    const summary = `${state}${title}: ${body}`.slice(0, 180)
+    output += `\x1b]9;${summary}\x1b\\`
+  }
+  if (config.bell) output += "\x07"
+  return output
+}
+
+function formatClock(timestamp: string, withSeconds = false): string {
+  const millis = Date.parse(timestamp)
+  if (!Number.isFinite(millis)) return "--:--"
+  const date = new Date(millis)
+  const hours = String(date.getHours()).padStart(2, "0")
+  const minutes = String(date.getMinutes()).padStart(2, "0")
+  if (!withSeconds) return `${hours}:${minutes}`
+  const seconds = String(date.getSeconds()).padStart(2, "0")
+  return `${hours}:${minutes}:${seconds}`
+}
 
 function matchesCommandKey(key: Key, letter: keyof typeof commandKeys): boolean {
   if (!key.alone || key.event !== "press") return false
@@ -324,6 +383,82 @@ function drawQuitDialog(frame: Frame, choice: "cancel" | "quit"): void {
   drawLine(frame, content.x + padding, content.y, content.columns - padding, choices, frame.theme.heading)
 }
 
+function inboxStatusText(entry: InboxEntry, config: Readonly<DashboardConfig>): string {
+  const state = entry.state ?? entry.reason
+  const label = applyCase(state, config.labelCase)
+  const changed = Boolean(entry.previousState && entry.state && entry.previousState !== entry.state)
+  if (!config.showIcons) return `${changed ? "→" : " "}${label}`
+  const currentIcon = statusIcon(state, config) ?? "·"
+  const previousIcon = changed && entry.previousState ? (statusIcon(entry.previousState, config) ?? "·") : undefined
+  const prefix = previousIcon ? `${previousIcon}→` : "  "
+  return `${prefix}${currentIcon} ${label}`
+}
+
+function drawInboxDetails(
+  frame: Frame,
+  bounds: { x: number; y: number; columns: number; rows: number },
+  entry: InboxEntry | undefined,
+  entries: readonly InboxEntry[],
+  config: Readonly<DashboardConfig>,
+  now: number,
+): void {
+  const label = (name: string) => applyCase(name, config.labelCase)
+  const { x, y, columns, rows } = inset(
+    drawBox(frame.cells, bounds, {
+      title: label("More"),
+      style: frame.styles.style(frame.theme.muted),
+      titleStyle: frame.styles.style(withFont(frame.theme.heading, config.headingStyle)),
+    }),
+    [0, 1],
+  )
+  if (columns <= 0 || rows <= 0) return
+  if (!entry) {
+    drawLine(frame, x, y, columns, "No message selected", frame.theme.muted)
+    return
+  }
+  const age = elapsedText(entry.createdAt, now)
+  const status =
+    entry.previousState && entry.state && entry.previousState !== entry.state
+      ? applyCase(`${entry.previousState} → ${entry.state}`, config.labelCase)
+      : statusText(entry.state ?? entry.reason, config)
+  const fields = [
+    { name: "Task", value: entry.title },
+    { name: "Priority", value: `${label(entry.priority)} · ${label(entry.reason)}` },
+    { name: "Status", value: status },
+    ...(entry.session ? [{ name: "Session", value: entry.session, multiline: true }] : []),
+    { name: "Source", value: sourceText(entry), multiline: true },
+    ...(entry.agent ? [{ name: "Agent", value: entry.agent, multiline: true }] : []),
+    { name: "Time", value: `${formatClock(entry.createdAt, true)}${age ? ` (${age} ago)` : ""}` },
+    { name: "Message", value: entry.message, multiline: true },
+  ]
+  let offset = 0
+  for (const { name, value, multiline } of fields) {
+    if (offset >= rows) break
+    const line = `${label(name)}: ${value || "—"}`
+    const lines = multiline ? wrap(plain(line), columns) : [line]
+    for (const content of lines.slice(0, rows - offset)) {
+      drawLine(frame, x, y + offset, columns, content)
+      offset++
+    }
+  }
+  const flow = entry.taskId ? entries.filter(item => item.taskId === entry.taskId) : []
+  if (flow.length > 1 && offset + 2 <= rows) {
+    offset++
+    drawLine(frame, x, y + offset, columns, `${label("Flow")}:`, frame.theme.muted)
+    offset++
+    for (const item of flow.slice(0, Math.min(5, rows - offset))) {
+      const marker = item.id === entry.id ? "▸" : " "
+      const transition =
+        item.previousState && item.state && item.previousState !== item.state
+          ? `${item.previousState}→${item.state}`
+          : (item.state ?? item.reason)
+      const line = `${marker} ${formatClock(item.createdAt, true)} ${applyCase(transition, config.labelCase)} ${item.message}`
+      drawLine(frame, x, y + offset, columns, line, item.id === entry.id ? frame.theme.primary : frame.theme.muted)
+      offset++
+    }
+  }
+}
+
 export function createDashboard(options: DashboardOptions) {
   const config = options.config ?? defaultConfig
   const agentIcon = agentIconLookup(config.agentIcons)
@@ -334,6 +469,17 @@ export function createDashboard(options: DashboardOptions) {
   let preferredHostWidth = 1
   let rows: Row[] = []
   let matchingRows: Row[] = []
+  let inboxEntries: InboxEntry[] = []
+  let matchingInbox: InboxEntry[] = []
+  const knownInboxIds = new Set<string>()
+  const lastNotifiedAt = new Map<string, number>()
+  let inboxInitialized = false
+  let viewMode: ViewMode = "tasks"
+  let inboxTaskFilter: string | undefined
+  let inboxVisibility: InboxVisibility = "all"
+  let selectedInboxId: string | undefined
+  let inboxScroll = 0
+  let toast: { entry: InboxEntry; expiresAt: number } | undefined
   const pinnedIds = new Set<string>()
   let counts = new Map<TaskState, number>()
   let selectedId: string | undefined
@@ -412,9 +558,79 @@ export function createDashboard(options: DashboardOptions) {
     selectRow(visible.find(row => row.task.id === selectedId) ?? visible[0])
   }
 
+  function inboxFilterKey(entry: InboxEntry): string {
+    return entry.taskId ?? `title:${entry.title}`
+  }
+
+  function availableInboxTasks(): (string | undefined)[] {
+    const keys: string[] = []
+    const seen = new Set<string>()
+    for (const entry of inboxEntries) {
+      const key = inboxFilterKey(entry)
+      if (!seen.has(key)) {
+        seen.add(key)
+        keys.push(key)
+      }
+    }
+    return [undefined, ...keys]
+  }
+
+  function inboxTaskLabel(key: string | undefined): string | undefined {
+    if (!key) return undefined
+    const entry = inboxEntries.find(item => inboxFilterKey(item) === key)
+    return entry ? plain(entry.title).trim() : undefined
+  }
+
+  function visibleInboxEntries(): InboxEntry[] {
+    return matchingInbox.filter(entry => {
+      if (inboxTaskFilter !== undefined && inboxFilterKey(entry) !== inboxTaskFilter) return false
+      if (inboxVisibility === "unread") return !entry.read
+      if (inboxVisibility === "important") return entry.priority === "high" || entry.priority === "normal"
+      return true
+    })
+  }
+
+  function keepInboxSelection(visible: readonly InboxEntry[]) {
+    selectedInboxId = visible.find(entry => entry.id === selectedInboxId)?.id ?? visible[0]?.id
+  }
+
+  function runInboxAction(action: Promise<void> | undefined): void {
+    if (!action) return
+    void action
+      .catch((cause: Error) => {
+        error = cause.message
+      })
+      .finally(() => options.redraw())
+  }
+
+  function setInboxReadLocal(input: InboxReadInput): void {
+    const targetRead = input.read ?? true
+    const ids = input.ids ? new Set(input.ids) : undefined
+    inboxEntries = inboxEntries.map(entry => {
+      if (input.session !== undefined && entry.session !== input.session) return entry
+      const matched = ids ? ids.has(entry.id) : Boolean(input.all)
+      return matched ? { ...entry, read: targetRead } : entry
+    })
+    applyQuery(query)
+  }
+
+  function dismissInboxLocal(input: InboxDismissInput): void {
+    const ids = input.ids ? new Set(input.ids) : undefined
+    inboxEntries = inboxEntries.filter(entry => {
+      if (input.session !== undefined && entry.session !== input.session) return true
+      if (ids?.has(entry.id)) return false
+      if (input.readOnly && entry.read) return false
+      return true
+    })
+    applyQuery(query)
+  }
+
   function applyQuery(value: string): void {
     query = value
     if (!availableFilters().includes(filter)) filter = undefined
+    if (inboxTaskFilter !== undefined && !availableInboxTasks().includes(inboxTaskFilter)) {
+      inboxTaskFilter = undefined
+    }
     const terms = searchText(value).trim().split(/\s+/).filter(Boolean)
     const aliases = aliasesFor(hostAliasWidth)
     matchingRows =
@@ -427,9 +643,29 @@ export function createDashboard(options: DashboardOptions) {
               task.title,
               task.state,
               task.agent,
+              task.session,
               host,
               aliases.get(plain(host).trim()),
               messageText(row, config),
+            ].map(field => searchText(field ?? ""))
+            return terms.every(term => fields.some(field => containsSubsequence(field, term)))
+          })
+    matchingInbox =
+      terms.length === 0
+        ? inboxEntries
+        : inboxEntries.filter(entry => {
+            const host = sourceText(entry)
+            const fields = [
+              entry.title,
+              entry.message,
+              entry.session,
+              entry.agent,
+              entry.state,
+              entry.previousState,
+              entry.reason,
+              entry.priority,
+              host,
+              aliases.get(plain(host).trim()),
             ].map(field => searchText(field ?? ""))
             return terms.every(term => fields.some(field => containsSubsequence(field, term)))
           })
@@ -440,6 +676,7 @@ export function createDashboard(options: DashboardOptions) {
       counts.set(state, (counts.get(state) ?? 0) + 1)
     }
     keepSelection(visibleRows())
+    keepInboxSelection(visibleInboxEntries())
   }
 
   function selectFilter(next: Filter): void {
@@ -471,31 +708,61 @@ export function createDashboard(options: DashboardOptions) {
     const hosts = update?.snapshot?.hosts
     const count = hosts?.length ? ` · ${hosts.filter(host => host.state === "live").length}/${hosts.length} hosts` : ""
     const taskCount = `${rows.length} task${rows.length === 1 ? "" : "s"}`
+    const visibleInbox = visibleInboxEntries()
+    const filteredTitle = inboxTaskLabel(inboxTaskFilter)
+    const inboxSummary = `${filteredTitle ? truncate(filteredTitle, 24) : "all sessions"}${
+      inboxVisibility === "all" ? "" : ` · ${inboxVisibility}`
+    } · ${visibleInbox.length} msg${visibleInbox.length === 1 ? "" : "s"}`
     const connection =
       update?.state === "live"
-        ? taskCount + count
+        ? viewMode === "inbox"
+          ? inboxSummary
+          : taskCount + count
         : update?.state === "reconnecting"
           ? label("Reconnecting")
           : label("Connecting…")
-    const tabs = filters.map(option => {
-      const name = plain(label(option ?? "all"))
-      const shortcut = shortcutFor(option)
-      const active = option === filter
-      const shortcutIndex = shortcut ? name.toLowerCase().indexOf(shortcut) : -1
-      const value = `${name}(${option === undefined ? matchingRows.length : (counts.get(option) ?? 0)})`
-      return {
-        active,
-        value: active ? `[${value}]` : value,
-        shortcutIndex: active && shortcutIndex >= 0 ? shortcutIndex + 1 : shortcutIndex,
-      }
-    })
-    const tabSpan = (items: typeof tabs, gap: number) => widthOf(items.map(tab => tab.value).join(" ".repeat(gap)))
-    const tabGap = tabSpan(tabs, 2) + widthOf(connection) + 3 <= width ? 2 : 1
-    const summaryWidth = Math.min(widthOf(connection), Math.max(0, width - widthOf(tabs[0].value) - 3))
+    const unreadInboxCount = inboxEntries.filter(entry => !entry.read).length
+    const hasUrgentUnread = inboxEntries.some(entry => !entry.read && entry.priority === "high")
+    const inboxName = plain(label("inbox"))
+    const inboxRaw = `${inboxName}(${unreadInboxCount}${hasUrgentUnread ? "!" : ""})`
+    const inboxActive = viewMode === "inbox"
+    const inboxShortcutOffset = inboxName.toLowerCase().indexOf("x")
+    type HeaderItem = {
+      kind: "task" | "separator" | "inbox"
+      active: boolean
+      value: string
+      shortcutIndex: number
+    }
+    const headerItems: HeaderItem[] = [
+      {
+        kind: "inbox",
+        active: inboxActive,
+        value: inboxActive ? `[${inboxRaw}]` : inboxRaw,
+        shortcutIndex: inboxActive && inboxShortcutOffset >= 0 ? inboxShortcutOffset + 1 : inboxShortcutOffset,
+      },
+      { kind: "separator", active: false, value: "|", shortcutIndex: -1 },
+      ...filters.map(option => {
+        const name = plain(label(option ?? "all"))
+        const shortcut = shortcutFor(option)
+        const active = viewMode === "tasks" && option === filter
+        const shortcutIndex = shortcut ? name.toLowerCase().indexOf(shortcut) : -1
+        const value = `${name}(${option === undefined ? matchingRows.length : (counts.get(option) ?? 0)})`
+        return {
+          kind: "task" as const,
+          active,
+          value: active ? `[${value}]` : value,
+          shortcutIndex: active && shortcutIndex >= 0 ? shortcutIndex + 1 : shortcutIndex,
+        }
+      }),
+    ]
+    const tabSpan = (items: readonly HeaderItem[], gap: number) =>
+      widthOf(items.map(tab => tab.value).join(" ".repeat(gap)))
+    const tabGap = tabSpan(headerItems, 2) + widthOf(connection) + 3 <= width ? 2 : 1
+    const summaryWidth = Math.min(widthOf(connection), Math.max(0, width - widthOf(headerItems[0].value) - 3))
     let tabSpace = width - (summaryWidth ? summaryWidth + 3 : 0)
     let tabRow = 0
     let x = 0
-    for (const tab of tabs) {
+    for (const tab of headerItems) {
       const span = widthOf(tab.value)
       if (x > 0 && x + span > tabSpace) {
         tabRow++
@@ -504,7 +771,16 @@ export function createDashboard(options: DashboardOptions) {
       }
       if (tabRow >= Math.max(1, height - 1)) break
       const value = truncate(tab.value, tabSpace - x)
-      const style = tab.active ? withFont(frame.theme.highlight, config.headingStyle) : heading
+      const style =
+        tab.kind === "separator"
+          ? frame.theme.muted
+          : tab.active
+            ? withFont(frame.theme.highlight, config.headingStyle)
+            : tab.kind === "inbox" && hasUrgentUnread
+              ? withFont(frame.theme.destructive, config.headingStyle)
+              : tab.kind === "inbox" && unreadInboxCount > 0
+                ? withFont(frame.theme.primary, config.headingStyle)
+                : heading
       text(frame, left + x, top + tabRow, value, style)
       const shortcut = value[tab.shortcutIndex]
       if (shortcut && shortcut === tab.value[tab.shortcutIndex]) {
@@ -525,23 +801,10 @@ export function createDashboard(options: DashboardOptions) {
     const tableTop = tabRow + 2
     if (height >= tableTop + 2) draw(tabRow + 1, "─".repeat(width), frame.theme.muted)
 
-    const visible = visibleRows()
-    const selected = visible.findIndex(row => row.task.id === selectedId)
     const bodyHeight = Math.max(0, height - tableTop - 2)
     const rowGap = Math.min(config.rowGap, Math.max(0, bodyHeight - 1))
     const stride = rowGap + 1
     const listHeight = Math.floor((bodyHeight + rowGap) / stride)
-    const pinnedCount = pinnedIds.size
-    const pinnedSlots = Math.min(pinnedCount, Math.max(0, listHeight - Number(visible.length > pinnedCount)))
-    const scrollHeight = listHeight - pinnedSlots
-    const scrollSelection = selected - pinnedSlots
-    scroll = Math.min(scroll, Math.max(0, visible.length - listHeight))
-    if (scrollSelection >= 0 && scrollSelection < scroll) scroll = scrollSelection
-    if (scrollHeight > 0 && scrollSelection >= scroll + scrollHeight) scroll = scrollSelection - scrollHeight + 1
-    const displayedRows = [
-      ...visible.slice(0, pinnedSlots),
-      ...visible.slice(pinnedSlots + scroll, listHeight + scroll),
-    ]
 
     const detailsWidth = detailsOpen ? (width < 50 ? width : Math.min(48, Math.round(width * 0.4))) : 0
     const panelGap = detailsWidth > 0 && detailsWidth < width ? 2 : 0
@@ -557,75 +820,205 @@ export function createDashboard(options: DashboardOptions) {
       useAgentGraphics && agentWidth && selectedStyle.inverse
         ? { ...selectedStyle, inverse: false, fg: selectedStyle.bg ?? 0, bg: selectedStyle.fg ?? 7 }
         : selectedStyle
-    const visibleColumns = configuredColumns.filter(column => column.id !== "age" || hasAge)
-    const statusColumn = visibleColumns.findIndex(column => column.id === "status")
-    const messageColumn = visibleColumns.findIndex(column => column.id === "message")
-    const { widths, gaps, spare } = tableLayout(
-      visibleColumns,
-      Math.max(0, tableContentWidth - agentSpace),
-      config.columnGap,
-      { status: statusWidth, task: 44, message: narrowWidths.message, source: preferredHostWidth, age: 4 },
-    )
-    const statusVisible = statusColumn >= 0 && widths[statusColumn] > 1
-    const ageColumn = visibleColumns.findIndex(column => column.id === "age")
-    const ageWidth = widths[ageColumn] ?? 0
-    const ageOffset = ageColumn === visibleColumns.length - 1 ? spare : 0
 
-    if (tableWidth > 0) {
-      if (visible.length === 0 && update?.state === "live" && listHeight > 0) {
-        const emptyText = query
-          ? "No matching tasks"
-          : filter === undefined
-            ? "No tasks reported"
-            : "No tasks in this filter"
-        drawLine(frame, left, top + tableTop, tableWidth, emptyText, frame.theme.muted)
-      }
-      displayedRows.forEach((item, index) => {
-        const isSelected = item.task.id === selectedId
-        const isPinned = pinnedIds.has(item.task.id)
-        const style = isSelected ? tableSelection : item.unread ? changedStyle : rowStyle
-        const metadataStyle = { ...style, dim: true }
-        const y = tableTop + index * stride
-        if (isSelected) {
-          paint(frame, { x: left, y: top + y, columns: tableWidth, rows: 1 }, style)
-        }
-        if (isPinned) drawLine(frame, left, top + y, tableWidth, "*", style)
-        const { task } = item
-        const cells: Record<Exclude<ColumnId, "source" | "age">, string> = {
-          status: statusText(task.state, config, statusVisible && !item.reconnecting ? frame : undefined),
-          task: task.title,
-          message: messageText(item, config, widths[messageColumn]),
-        }
-        const age = truncate(elapsedText(task.updatedAt, now) ?? "", ageWidth)
-        const agePadding = age ? ageWidth - widthOf(age) : 0
-        drawAgent(frame, left + rowInset, top + y, agentWidth, task, metadataStyle, isSelected)
-        let x = left + rowInset + agentSpace
-        visibleColumns.forEach(({ id }, column) => {
-          const width = widths[column]
-          if (width > 0) {
-            if (id === "source") {
-              const nextToAge = column + 1 === ageColumn && ageWidth > 0
-              const offset = nextToAge ? ageOffset : 0
-              const host = plain(sourceText(task)).trim()
-              drawLine(frame, x + offset, top + y, width, aliasesFor(width).get(host) ?? "", metadataStyle)
-            } else if (id === "age") {
-              drawLine(frame, x + ageOffset + agePadding, top + y, ageWidth, age, metadataStyle)
-            } else drawLine(frame, x, top + y, width, cells[id], style)
-          }
-          x += width + (gaps[column] ?? 0)
-        })
-      })
-    }
-
-    if (detailsOpen) {
-      const panelHeight = Math.max(0, height - tableTop - 2)
-      drawDetails(
-        frame,
-        { x: left + width - detailsWidth, y: top + tableTop, columns: detailsWidth, rows: panelHeight },
-        visible[selected],
-        config,
-        now,
+    if (viewMode === "tasks") {
+      const visible = visibleRows()
+      const selected = visible.findIndex(row => row.task.id === selectedId)
+      const pinnedCount = pinnedIds.size
+      const pinnedSlots = Math.min(pinnedCount, Math.max(0, listHeight - Number(visible.length > pinnedCount)))
+      const scrollHeight = listHeight - pinnedSlots
+      const scrollSelection = selected - pinnedSlots
+      scroll = Math.min(scroll, Math.max(0, visible.length - listHeight))
+      if (scrollSelection >= 0 && scrollSelection < scroll) scroll = scrollSelection
+      if (scrollHeight > 0 && scrollSelection >= scroll + scrollHeight) scroll = scrollSelection - scrollHeight + 1
+      const displayedRows = [
+        ...visible.slice(0, pinnedSlots),
+        ...visible.slice(pinnedSlots + scroll, listHeight + scroll),
+      ]
+      const visibleColumns = configuredColumns.filter(column => column.id !== "age" || hasAge)
+      const statusColumn = visibleColumns.findIndex(column => column.id === "status")
+      const messageColumn = visibleColumns.findIndex(column => column.id === "message")
+      const { widths, gaps, spare } = tableLayout(
+        visibleColumns,
+        Math.max(0, tableContentWidth - agentSpace),
+        config.columnGap,
+        { status: statusWidth, task: 44, message: narrowWidths.message, source: preferredHostWidth, age: 4 },
       )
+      const statusVisible = statusColumn >= 0 && widths[statusColumn] > 1
+      const ageColumn = visibleColumns.findIndex(column => column.id === "age")
+      const ageWidth = widths[ageColumn] ?? 0
+      const ageOffset = ageColumn === visibleColumns.length - 1 ? spare : 0
+
+      if (tableWidth > 0) {
+        if (visible.length === 0 && update?.state === "live" && listHeight > 0) {
+          const emptyText = query
+            ? "No matching tasks"
+            : filter === undefined
+              ? "No tasks reported"
+              : "No tasks in this filter"
+          drawLine(frame, left, top + tableTop, tableWidth, emptyText, frame.theme.muted)
+        }
+        displayedRows.forEach((item, index) => {
+          const isSelected = item.task.id === selectedId
+          const isPinned = pinnedIds.has(item.task.id)
+          const style = isSelected ? tableSelection : item.unread ? changedStyle : rowStyle
+          const metadataStyle = { ...style, dim: true }
+          const y = tableTop + index * stride
+          if (isSelected) {
+            paint(frame, { x: left, y: top + y, columns: tableWidth, rows: 1 }, style)
+          }
+          if (isPinned) drawLine(frame, left, top + y, tableWidth, "*", style)
+          const { task } = item
+          const cells: Record<Exclude<ColumnId, "source" | "age">, string> = {
+            status: statusText(task.state, config, statusVisible && !item.reconnecting ? frame : undefined),
+            task: task.title,
+            message: messageText(item, config, widths[messageColumn]),
+          }
+          const age = truncate(elapsedText(task.updatedAt, now) ?? "", ageWidth)
+          const agePadding = age ? ageWidth - widthOf(age) : 0
+          drawAgent(frame, left + rowInset, top + y, agentWidth, task, metadataStyle, isSelected)
+          let colX = left + rowInset + agentSpace
+          visibleColumns.forEach(({ id }, column) => {
+            const colWidth = widths[column]
+            if (colWidth > 0) {
+              if (id === "source") {
+                const nextToAge = column + 1 === ageColumn && ageWidth > 0
+                const offset = nextToAge ? ageOffset : 0
+                const host = plain(sourceText(task)).trim()
+                drawLine(frame, colX + offset, top + y, colWidth, aliasesFor(colWidth).get(host) ?? "", metadataStyle)
+              } else if (id === "age") {
+                drawLine(frame, colX + ageOffset + agePadding, top + y, ageWidth, age, metadataStyle)
+              } else drawLine(frame, colX, top + y, colWidth, cells[id], style)
+            }
+            colX += colWidth + (gaps[column] ?? 0)
+          })
+        })
+      }
+
+      if (detailsOpen) {
+        const panelHeight = Math.max(0, height - tableTop - 2)
+        drawDetails(
+          frame,
+          { x: left + width - detailsWidth, y: top + tableTop, columns: detailsWidth, rows: panelHeight },
+          visible[selected],
+          config,
+          now,
+        )
+      }
+    } else {
+      const selected = visibleInbox.findIndex(entry => entry.id === selectedInboxId)
+      inboxScroll = Math.min(inboxScroll, Math.max(0, visibleInbox.length - listHeight))
+      if (selected >= 0 && selected < inboxScroll) inboxScroll = selected
+      if (listHeight > 0 && selected >= inboxScroll + listHeight) inboxScroll = selected - listHeight + 1
+      const displayedInbox = visibleInbox.slice(inboxScroll, inboxScroll + listHeight)
+      const showClock = tableContentWidth >= 32
+      const clockWidth = showClock ? 8 : 0
+      const clockSpace = showClock ? clockWidth + 1 : 0
+      const inboxColumns: readonly ColumnConfig[] = [
+        { id: "status" },
+        { id: "task" },
+        { id: "message" },
+        { id: "source" },
+      ]
+      const inboxStatusWidth = Math.min(
+        16,
+        Math.max(
+          statusWidth + (config.showIcons ? 2 : 1),
+          ...inboxEntries.map(entry => widthOf(plain(inboxStatusText(entry, config)))),
+        ),
+      )
+      const metaFor = (entry: InboxEntry, maxWidth: number): string => {
+        const host = plain(sourceText(entry)).trim()
+        const hostLabel = aliasesFor(Math.min(maxWidth, hostAliasWidth)).get(host) ?? host
+        const session = entry.session?.trim()
+        if (!session || session.toLowerCase() === hostLabel.toLowerCase()) return hostLabel
+        return `${session} · ${hostLabel}`
+      }
+      const preferredMetaWidth = Math.min(
+        24,
+        Math.max(preferredHostWidth, ...inboxEntries.map(entry => widthOf(plain(metaFor(entry, 24))))),
+      )
+      const { widths, gaps } = tableLayout(
+        inboxColumns,
+        Math.max(0, tableContentWidth - clockSpace - agentSpace),
+        Math.min(config.columnGap, 2),
+        { status: inboxStatusWidth, task: 36, message: narrowWidths.message, source: preferredMetaWidth, age: 0 },
+      )
+      if (tableWidth > 0) {
+        if (visibleInbox.length === 0 && listHeight > 0) {
+          const emptyText = query
+            ? "No matching messages"
+            : filteredTitle
+              ? `No messages for ${filteredTitle}`
+              : inboxVisibility !== "all"
+                ? `No ${inboxVisibility} messages`
+                : "No inbox messages yet"
+          drawLine(frame, left, top + tableTop, tableWidth, emptyText, frame.theme.muted)
+        }
+        displayedInbox.forEach((entry, index) => {
+          const isSelected = entry.id === selectedInboxId
+          const unreadStyle =
+            entry.priority === "high"
+              ? withFont(frame.theme.destructive, config.rowStyle)
+              : entry.priority === "normal"
+                ? changedStyle
+                : rowStyle
+          const style = isSelected ? tableSelection : entry.read ? { ...rowStyle, dim: true } : unreadStyle
+          const metadataStyle = { ...style, dim: true }
+          const statusCellStyle =
+            isSelected || entry.read || entry.previousState || entry.priority !== "low" ? style : metadataStyle
+          const y = tableTop + index * stride
+          if (isSelected) {
+            paint(frame, { x: left, y: top + y, columns: tableWidth, rows: 1 }, style)
+          }
+          if (!entry.read) {
+            const marker = entry.priority === "high" ? "!" : "●"
+            drawLine(frame, left, top + y, 1, marker, style)
+          }
+          let colX = left + rowInset
+          if (showClock) {
+            drawLine(frame, colX, top + y, clockWidth, formatClock(entry.createdAt, true), metadataStyle)
+            colX += clockSpace
+          }
+          drawAgent(
+            frame,
+            colX,
+            top + y,
+            agentWidth,
+            { ...entry, reconnecting: false, state: entry.state ?? "" },
+            metadataStyle,
+            isSelected,
+          )
+          colX += agentSpace
+          const values = [inboxStatusText(entry, config), entry.title, entry.message, metaFor(entry, widths[3] ?? 12)]
+          inboxColumns.forEach(({ id }, column) => {
+            const colWidth = widths[column]
+            if (colWidth > 0) {
+              const cellStyle = id === "source" ? metadataStyle : id === "status" ? statusCellStyle : style
+              if (id === "source") {
+                const value = truncate(plain(values[column]), colWidth)
+                const pad = Math.max(0, colWidth - widthOf(value))
+                drawLine(frame, colX + pad, top + y, colWidth - pad, value, cellStyle)
+              } else {
+                drawLine(frame, colX, top + y, colWidth, values[column], cellStyle)
+              }
+            }
+            colX += colWidth + (gaps[column] ?? 0)
+          })
+        })
+      }
+
+      if (detailsOpen) {
+        const panelHeight = Math.max(0, height - tableTop - 2)
+        drawInboxDetails(
+          frame,
+          { x: left + width - detailsWidth, y: top + tableTop, columns: detailsWidth, rows: panelHeight },
+          visibleInbox[selected],
+          inboxEntries,
+          config,
+          now,
+        )
+      }
     }
 
     const offline = hosts?.find(host => host.state === "reconnecting")
@@ -636,7 +1029,16 @@ export function createDashboard(options: DashboardOptions) {
       sourceError ||
       update?.snapshot?.hostDiscoveryError ||
       (offline && `${offline.label} reconnecting · ${offline.error}`)
-    draw(height - 2, error || (opening ? "Opening tab…" : hostError || ""), frame.theme.destructive)
+    const activeToast = viewMode === "tasks" && toast && toast.expiresAt > now ? toast : undefined
+    const toastMessage = activeToast
+      ? `${activeToast.entry.priority === "high" ? "!" : "●"} [${activeToast.entry.state ?? activeToast.entry.reason}] ${activeToast.entry.title} · ${activeToast.entry.message} (x Inbox)`
+      : ""
+    const noticeText = error || (opening ? "Opening tab…" : hostError || toastMessage)
+    const noticeStyle =
+      error || opening || hostError || activeToast?.entry.priority === "high"
+        ? frame.theme.destructive
+        : frame.theme.primary
+    draw(height - 2, noticeText, noticeStyle)
     if (queryBeforeEditing !== undefined && width > 1) {
       const y = top + height - 1
       draw(height - 1, "/", heading)
@@ -644,7 +1046,7 @@ export function createDashboard(options: DashboardOptions) {
         frame,
         {
           id: "task-search",
-          label: "Search tasks",
+          label: viewMode === "inbox" ? "Search inbox" : "Search tasks",
           value: query,
           onValueChange: value => applyQuery(plain(value)),
           onSubmit: () => {
@@ -656,11 +1058,20 @@ export function createDashboard(options: DashboardOptions) {
     } else if (quitChoice) {
       draw(height - 1, "←→/hl/Tab Select  Enter Confirm  Esc Cancel", frame.theme.muted)
       drawQuitDialog(frame, quitChoice)
+    } else if (viewMode === "inbox") {
+      const moreShortcut = detailsOpen ? "m/Esc Close More" : "m More"
+      const sessionHint = filteredTitle ? `s Session(${truncate(filteredTitle, 14)})` : "s Session"
+      const focusHint = inboxTaskFilter ? "f All" : "f Only"
+      draw(
+        height - 1,
+        `Search /${query}  Tab/hl Filter  ${sessionHint}  ${focusHint}  v ${inboxVisibility}  u Read  Bksp Dismiss  Enter Open  ${moreShortcut}  q Quit`,
+        frame.theme.muted,
+      )
     } else {
       const moreShortcut = detailsOpen ? "m/Esc Close More" : "m More"
       draw(
         height - 1,
-        `Search /${query}  Tab/hl Filter  ↑↓/jk  p Pin  Enter Open  ${moreShortcut}  q Quit`,
+        `Search /${query}  Tab/hl Filter  x Inbox  ↑↓/jk  p Pin  Enter Open  ${moreShortcut}  q Quit`,
         frame.theme.muted,
       )
     }
@@ -699,10 +1110,163 @@ export function createDashboard(options: DashboardOptions) {
       quitChoice = "quit"
       return true
     }
+    if (matchesCommandKey(key, "x")) {
+      viewMode = viewMode === "inbox" ? "tasks" : "inbox"
+      if (viewMode === "inbox") {
+        toast = undefined
+        keepInboxSelection(visibleInboxEntries())
+      } else {
+        keepSelection(visibleRows())
+      }
+      error = ""
+      return true
+    }
     if (matchesCommandKey(key, "m") || (key.event === "press" && detailsOpen && matchesShortcut(key, "escape"))) {
       detailsOpen = !detailsOpen
       return true
     }
+
+    const back = matchesShortcut(key, "shift+tab") || direction === "left"
+    if (back || matchesShortcut(key, "tab") || direction === "right") {
+      const filters = availableFilters()
+      const total = filters.length + 1
+      const currentIndex = viewMode === "inbox" ? 0 : filters.indexOf(filter) + 1
+      const nextIndex = (currentIndex + (back ? -1 : 1) + total) % total
+      if (nextIndex === 0) {
+        viewMode = "inbox"
+        toast = undefined
+        keepInboxSelection(visibleInboxEntries())
+        error = ""
+      } else {
+        viewMode = "tasks"
+        selectFilter(filters[nextIndex - 1])
+      }
+      return true
+    }
+
+    if (viewMode === "inbox") {
+      if (key.event === "press" && matchesShortcut(key, "escape")) {
+        if (inboxTaskFilter !== undefined) {
+          inboxTaskFilter = undefined
+          keepInboxSelection(visibleInboxEntries())
+          error = ""
+          return true
+        }
+        viewMode = "tasks"
+        keepSelection(visibleRows())
+        error = ""
+        return true
+      }
+      const visible = visibleInboxEntries()
+      const index = visible.findIndex(entry => entry.id === selectedInboxId)
+      const selectedEntry = visible[index]
+      if (key.event === "press" && key.alone && matchesShortcut(key, "s")) {
+        const taskKeys = availableInboxTasks()
+        const currentIndex = taskKeys.indexOf(inboxTaskFilter)
+        inboxTaskFilter = taskKeys[(currentIndex + 1) % taskKeys.length]
+        keepInboxSelection(visibleInboxEntries())
+        error = ""
+        return true
+      }
+      if (key.event === "press" && key.alone && matchesShortcut(key, "f")) {
+        if (selectedEntry) {
+          const targetKey = inboxFilterKey(selectedEntry)
+          inboxTaskFilter = inboxTaskFilter === targetKey ? undefined : targetKey
+          keepInboxSelection(visibleInboxEntries())
+          error = ""
+        }
+        return true
+      }
+      if (key.event === "press" && key.alone && matchesShortcut(key, "v")) {
+        const nextIndex = (inboxVisibilities.indexOf(inboxVisibility) + 1) % inboxVisibilities.length
+        inboxVisibility = inboxVisibilities[nextIndex]
+        keepInboxSelection(visibleInboxEntries())
+        error = ""
+        return true
+      }
+      if (key.event === "press" && key.alone && matchesShortcut(key, "u")) {
+        if (selectedEntry) {
+          const input: InboxReadInput = { ids: [selectedEntry.id], read: !selectedEntry.read }
+          setInboxReadLocal(input)
+          runInboxAction(options.markInboxRead?.(input))
+        }
+        return true
+      }
+      if (key.event === "press" && key.alone && key.name === "char" && key.text === "U" && !key.ctrl && !key.alt) {
+        const ids = visible.filter(entry => !entry.read).map(entry => entry.id)
+        const input: InboxReadInput =
+          inboxTaskFilter !== undefined || query || inboxVisibility !== "all"
+            ? { ids, read: true }
+            : { all: true, read: true }
+        if (input.all || ids.length > 0) {
+          setInboxReadLocal(input)
+          runInboxAction(options.markInboxRead?.(input))
+        }
+        return true
+      }
+      if (key.event === "press" && (matchesShortcut(key, "backspace") || matchesShortcut(key, "delete"))) {
+        if (selectedEntry) {
+          const input: InboxDismissInput = { ids: [selectedEntry.id] }
+          dismissInboxLocal(input)
+          runInboxAction(options.dismissInbox?.(input))
+        }
+        return true
+      }
+      if (key.event === "press" && key.alone && key.name === "char" && key.text === "C" && !key.ctrl && !key.alt) {
+        const ids = visible.filter(entry => entry.read).map(entry => entry.id)
+        const input: InboxDismissInput =
+          inboxTaskFilter !== undefined || query || inboxVisibility !== "all" ? { ids } : { readOnly: true }
+        if (input.readOnly || ids.length > 0) {
+          dismissInboxLocal(input)
+          runInboxAction(options.dismissInbox?.(input))
+        }
+        return true
+      }
+      if (key.event === "press" && key.alone && key.name === "char" && !key.ctrl && !key.alt && !key.shift) {
+        for (const state of availableFilters()) {
+          if (key.base === shortcutFor(state)) {
+            viewMode = "tasks"
+            selectFilter(state)
+            return true
+          }
+        }
+      }
+      if (direction === "up" || direction === "down") {
+        const step = direction === "up" ? -1 : 1
+        const next = Math.min(visible.length - 1, Math.max(0, index + step))
+        selectedInboxId = visible[next]?.id
+        error = ""
+        return true
+      }
+      if (matchesShortcut(key, "enter") && key.event === "press") {
+        if (!selectedEntry) return true
+        if (!selectedEntry.read) {
+          const readInput: InboxReadInput = { ids: [selectedEntry.id], read: true }
+          setInboxReadLocal(readInput)
+          runInboxAction(options.markInboxRead?.(readInput))
+        }
+        if (!selectedEntry.taskId || selectedEntry.openable === false) {
+          error = "This message has no open target"
+          return true
+        }
+        if (!opening) {
+          error = ""
+          opening = true
+          void options
+            .open(selectedEntry.taskId)
+            .catch((cause: Error) => {
+              error = `${cause.message} · ${pathOf({ ...selectedEntry, id: selectedEntry.taskId ?? "", state: selectedEntry.state ?? "", reconnecting: false })}`
+            })
+            .finally(() => {
+              opening = false
+              options.redraw()
+            })
+        }
+        return true
+      }
+      return false
+    }
+
     if (key.event === "press" && key.alone && key.name === "char" && !key.ctrl && !key.alt && !key.shift) {
       for (const state of availableFilters()) {
         if (key.base === shortcutFor(state)) {
@@ -710,13 +1274,6 @@ export function createDashboard(options: DashboardOptions) {
           return true
         }
       }
-    }
-    const back = matchesShortcut(key, "shift+tab") || direction === "left"
-    if (back || matchesShortcut(key, "tab") || direction === "right") {
-      const available = availableFilters()
-      const index = available.indexOf(filter)
-      selectFilter(available[(index + (back ? -1 : 1) + available.length) % available.length])
-      return true
     }
     const visible = visibleRows()
     const index = visible.findIndex(row => row.task.id === selectedId)
@@ -761,6 +1318,9 @@ export function createDashboard(options: DashboardOptions) {
   return {
     view,
     keys,
+    setCurrentSession(_session: string | undefined) {
+      options.redraw()
+    },
     update(next: BoardUpdate<BoardTask>) {
       const previous = new Map(rows.map(row => [row.task.id, row]))
       const hadSnapshot = Boolean(update?.snapshot)
@@ -780,10 +1340,32 @@ export function createDashboard(options: DashboardOptions) {
             }
           })
           .sort((a, b) => priority(a.task.state) - priority(b.task.state))
+        if (snapshot.inbox !== undefined) {
+          inboxEntries = [...snapshot.inbox]
+          if (!inboxInitialized) {
+            inboxInitialized = true
+            for (const entry of inboxEntries) knownInboxIds.add(entry.id)
+          } else {
+            const arrived = inboxEntries.filter(entry => !knownInboxIds.has(entry.id)).reverse()
+            const now = Date.now()
+            for (const entry of arrived) {
+              knownInboxIds.add(entry.id)
+              if (entry.read || !shouldNotify(entry.priority, config.notifications.minPriority)) continue
+              toast = { entry, expiresAt: now + toastDurationMs }
+              const cooldownKey = entry.taskId ?? entry.title
+              const last = lastNotifiedAt.get(cooldownKey) ?? Number.NEGATIVE_INFINITY
+              if (now - last >= notificationCooldownMs) {
+                lastNotifiedAt.set(cooldownKey, now)
+                options.notify?.(entry)
+              }
+            }
+          }
+        }
         const source = snapshot.source?.id ?? (snapshot.sources?.length === 1 ? snapshot.sources[0].id : undefined)
         hostLabels = new Set([
           ...(snapshot.hosts?.map(({ label }) => plain(sourceText({ host: label, source })).trim()) ?? []),
           ...rows.map(row => plain(sourceText(row.task)).trim()),
+          ...inboxEntries.map(entry => plain(sourceText(entry)).trim()),
         ])
         hostAliases.clear()
         preferredHostWidth = 1

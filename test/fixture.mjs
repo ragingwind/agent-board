@@ -59,6 +59,7 @@ export function fixture(t) {
   return {
     env: {
       ...process.env,
+      XDG_STATE_HOME: dir,
       REX_BOARD_FIXTURE: dir,
       REX_BIN: rexFixture,
       REX_SERVER: "",

@@ -141,5 +141,13 @@ export function createBoardProjection() {
     return known ? blockId : undefined
   }
 
-  return { receive, view, target, originBlock }
+  function sessionOf(blockId?: string): string | undefined {
+    if (!blockId) return undefined
+    const session = raw?.sessions.find(item =>
+      item.windows.some(window => window.panes.some(pane => pane.id === blockId)),
+    )
+    return session ? session.label || session.id : undefined
+  }
+
+  return { receive, view, target, originBlock, sessionOf }
 }

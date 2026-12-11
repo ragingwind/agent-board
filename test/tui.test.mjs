@@ -10,7 +10,7 @@ import { createTestApp, widthOf } from "tui"
 import { agentIconLookup } from "../apps/terminal-board/dist/agent-icons.js"
 import { defaultConfig, loadConfig } from "../apps/terminal-board/dist/config.js"
 import { createBoardProjection } from "../packages/server/dist/projection.js"
-import { createDashboard as createView } from "../apps/terminal-board/dist/dashboard.js"
+import { createDashboard as createView, formatTerminalNotification } from "../apps/terminal-board/dist/dashboard.js"
 import { generateHostAliases } from "../apps/terminal-board/dist/host-aliases.js"
 import { createLayoutKeyDecoder, layoutKeyInput } from "../apps/terminal-board/dist/terminal-keys.js"
 
@@ -300,9 +300,7 @@ test("an unfocused update stays colored until the row is selected, without movin
   assert.notEqual(app.cell(9, 2).fg, normalColor)
   for (let step = 0; step < 3; step++) app.press("right")
   assert.match(app.screen()[2], /^ {2}codex {2}◕ blocked\s+second/)
-  app.press("right")
-  app.press("right")
-  app.press("right")
+  for (let step = 0; step < 4; step++) app.press("right")
   app.press("down")
   assert.equal(app.cell(9, 2).fg, normalColor)
 })
@@ -325,12 +323,14 @@ test("shows empty, disconnected and open-failure states", async () => {
   app.settle()
   assert.match(
     app.screen()[0],
-    /^\[all\(0\)\] {2}idle\(0\) {2}working\(0\) {2}blocked\(0\) {2}done\(0\) {2}error\(0\)\s+0 tasks$/,
+    /^inbox\(0\) {2}\| {2}\[all\(0\)\] {2}idle\(0\) {2}working\(0\) {2}blocked\(0\) {2}done\(0\) {2}error\(0\)\s+0 tasks$/,
   )
-  assert.equal(app.cell(1, 0).underline, true)
-  assert.equal(app.cell(2, 0).underline, false)
-  assert.equal(app.cell(5, 0).underline, false)
+  const allStart = app.screen()[0].indexOf("[all(0)]")
+  assert.equal(app.cell(allStart + 1, 0).underline, true)
+  assert.equal(app.cell(allStart + 2, 0).underline, false)
+  assert.equal(app.cell(allStart + 5, 0).underline, false)
   assert.equal(app.cell(app.screen()[0].indexOf("working"), 0).underline, true)
+  assert.equal(app.cell(app.screen()[0].indexOf("inbox") + 4, 0).underline, true)
   assert.match(app.screen().at(-1), /^Search \/ /)
   assert.match(app.screen().join("\n"), /No tasks reported/)
   app.press("right")
@@ -637,12 +637,12 @@ test("Vim keys move through rows and filters and type normally during search", (
   app.press("l")
   assert.match(app.screen()[0], /\[idle\(1\)\]/)
   app.press("h")
-  assert.match(app.screen()[0], /^\[all\(2\)\]/)
+  assert.match(app.screen()[0], /^inbox\(0\) {2}\| {2}\[all\(2\)\]/)
   app.press("/")
   app.input("hjkl")
   assert.equal(app.screen().at(-1), "/hjkl")
   app.press("escape")
-  assert.match(app.screen()[0], /^\[all\(2\)\]/)
+  assert.match(app.screen()[0], /^inbox\(0\) {2}\| {2}\[all\(2\)\]/)
 })
 
 test("accepts Korean jamo for More and quit without binding function keys", () => {
@@ -805,7 +805,7 @@ test("keeps every column in view and truncates long task names without moving an
   assert.deepEqual(opened, [JSON.stringify([undefined, "block:beta", ""])])
   await new Promise(resolve => setImmediate(resolve))
 
-  assert.match(app.screen()[0], /^\[all\(2\)\].*working\(1\).*blocked\(1\).*2 tasks$/)
+  assert.match(app.screen()[0], /^inbox\(0\) {2}\| {2}\[all\(2\)\].*working\(1\).*blocked\(1\).*2 tasks$/)
   app.press("b")
   assert.match(app.screen()[0], /\[blocked\(1\)\]/)
   assert.doesNotMatch(app.screen().join("\n"), /Root message/)
@@ -921,7 +921,7 @@ test("uses verbatim Rex states and matching counts in filters and rows, includin
   dashboard.update({ state: "live", snapshot: data, changes: [] })
   assert.match(
     app.screen()[0],
-    /^\[all\(7\)\].*idle\(1\).*working\(2\).*blocked\(1\).*done\(1\).*error\(1\).*waiting-review\(1\).*7 tasks$/,
+    /^inbox\(0\) {2}\| {2}\[all\(7\)\].*idle\(1\).*working\(2\).*blocked\(1\).*done\(1\).*error\(1\).*waiting-review\(1\).*7 tasks$/,
   )
   for (const [label, shortcut, titles] of [
     ["idle", "i", ["first"]],
@@ -945,7 +945,7 @@ test("uses verbatim Rex states and matching counts in filters and rows, includin
   assert.match(app.screen().join("\n"), /\[waiting-review\(1\)\]/)
   assert.match(app.screen().join("\n"), /^ {2}codex {2}⚙️ wai… {2}Future …/m)
   app.press("a")
-  assert.match(app.screen()[0], /^\[all\(7\)\]/)
+  assert.match(app.screen()[0], /^inbox\(0\) \| \[all\(7\)\]/)
 })
 
 test("fuzzy search edits the bottom prompt and combines with status shortcuts", () => {
@@ -1182,15 +1182,19 @@ test("loads user settings and applies margins, spacing, style, case and status i
   dashboard.update({ state: "live", snapshot: snapshot("working", "idle"), changes: [] })
   const screen = app.screen()
   assert.equal(screen[0], "")
-  assert.match(screen[1], /^ {2}\[ALL\(2\)\].*IDLE\(1\).*WORKING\(1\).*BLOCKED\(0\).*DONE\(0\).*ERROR\(0\)\s+2 tasks$/)
+  assert.match(
+    screen[1],
+    /^ {2}INBOX\(0\) {2}\| {2}\[ALL\(2\)\].*IDLE\(1\).*WORKING\(1\).*BLOCKED\(0\).*DONE\(0\).*ERROR\(0\)\s+2 tasks$/,
+  )
   assert.match(screen[3], /^ {4}codex {2}first {8}⚙️ WORKING\s+local$/)
   assert.equal(screen[4], "")
   assert.match(screen[5], /codex {2}second\s+◌ IDLE\s+local/)
   assert.equal(app.frame.animating, false)
   app.advance(500)
   assert.match(app.screen()[3], /⚙️ WORKING/)
-  assert.ok(app.cell(3, 1).underline && app.cell(3, 1).bold)
-  assert.ok(app.cell(4, 1).underline && !app.cell(4, 1).bold)
+  const allStart = screen[1].indexOf("[ALL(2)]") + 1
+  assert.ok(app.cell(allStart, 1).underline && app.cell(allStart, 1).bold)
+  assert.ok(app.cell(allStart + 1, 1).underline && !app.cell(allStart + 1, 1).bold)
   assert.ok(app.cell(11, 3).bold && app.cell(11, 3).italic)
   assert.equal(app.cell(11, 3).fg, "#ff0000")
   assert.equal(app.cell(11, 3).bg, 4)
@@ -1277,4 +1281,249 @@ test("rejects invalid settings and keeps omitted settings at defaults", t => {
   )
   writeFileSync(path, '{"selectedStyle":"italic"}')
   assert.equal(loadConfig(env).selectedStyle, "italic")
+  writeFileSync(path, '{"notifications":{"minPriority":"normal","terminal":"none","bell":false}}')
+  assert.deepEqual(loadConfig(env).notifications, { minPriority: "normal", terminal: "none", bell: false })
+  writeFileSync(path, '{"notifications":{"minPriority":"loud"}}')
+  assert.throws(() => loadConfig(env), /notifications.minPriority must be one of/)
+  writeFileSync(path, '{"notifications":{"bell":"yes"}}')
+  assert.throws(() => loadConfig(env), /notifications.bell must be true or false/)
+})
+
+test("inbox integrates naturally with tab navigation, switches with x, and filters inline by session", async t => {
+  const base = Date.parse("2026-12-11T06:00:00Z")
+  t.mock.timers.enable({ apis: ["Date"], now: base })
+  const opened = []
+  const marked = []
+  const dismissed = []
+  const notified = []
+  const dashboard = createView({
+    async open(taskId) {
+      opened.push(taskId)
+    },
+    async markInboxRead(input) {
+      marked.push(input)
+    },
+    async dismissInbox(input) {
+      dismissed.push(input)
+    },
+    notify(entry) {
+      notified.push(entry)
+    },
+    redraw: () => {
+      app.frame.redraw()
+      app.settle()
+    },
+    quit() {},
+  })
+  const app = createTestApp({ view: dashboard.view, keys: dashboard.keys, columns: 140, rows: 16 })
+  const tasks = [
+    {
+      id: "t1",
+      title: "Auth fix",
+      state: "blocked",
+      agent: "claude",
+      session: "local",
+      host: "This Mac",
+      reconnecting: false,
+    },
+    {
+      id: "t2",
+      title: "Docs",
+      state: "done",
+      agent: "codex",
+      session: "local",
+      host: "This Mac",
+      reconnecting: false,
+    },
+  ]
+  const initialInbox = [
+    {
+      id: "m1",
+      taskId: "t1",
+      source: "rex",
+      priority: "low",
+      reason: "message",
+      title: "Auth fix",
+      agent: "claude",
+      state: "working",
+      message: "Reading middleware",
+      host: "This Mac",
+      session: "local",
+      createdAt: new Date(base - 60_000).toISOString(),
+      read: true,
+    },
+  ]
+  dashboard.setCurrentSession("dev")
+  dashboard.update({ state: "live", snapshot: { tasks, inbox: initialInbox }, ownerChangedIds: [] })
+  // Seeded historical inbox entries should not trigger startup notifications.
+  assert.equal(notified.length, 0)
+  assert.match(app.screen()[0], /^inbox\(0\) {2}\| {2}\[all\(2\)\].*error\(0\)/)
+
+  // Tab / Left / Right cycle naturally with inbox first before |.
+  app.press("left")
+  assert.match(app.screen()[0], /^\[inbox\(0\)\] {2}\| {2}all\(2\)/)
+  app.press("right")
+  assert.match(app.screen()[0], /^inbox\(0\) {2}\| {2}\[all\(2\)\]/)
+  for (let step = 0; step < 6; step++) app.press("tab")
+  assert.match(app.screen()[0], /^\[inbox\(0\)\] {2}\| {2}all\(2\)/)
+  app.press("tab")
+  assert.match(app.screen()[0], /^inbox\(0\) {2}\| {2}\[all\(2\)\]/)
+
+  // New live entries arrive: high priority triggers toast + terminal notify callback.
+  const liveInbox = [
+    {
+      id: "m3",
+      taskId: "t1",
+      source: "rex",
+      priority: "high",
+      reason: "blocked",
+      title: "Auth fix",
+      agent: "claude",
+      state: "blocked",
+      previousState: "working",
+      message: "Allow running npm test?",
+      host: "This Mac",
+      session: "local",
+      createdAt: new Date(base + 20_000).toISOString(),
+      read: false,
+    },
+    {
+      id: "m2",
+      taskId: "t2",
+      source: "rex",
+      priority: "normal",
+      reason: "done",
+      title: "Docs",
+      agent: "codex",
+      state: "done",
+      previousState: "working",
+      message: "README updated",
+      host: "This Mac",
+      session: "local",
+      createdAt: new Date(base + 10_000).toISOString(),
+      read: false,
+    },
+    ...initialInbox,
+  ]
+  t.mock.timers.setTime(base + 20_000)
+  dashboard.update({ state: "live", snapshot: { tasks, inbox: liveInbox }, ownerChangedIds: [] })
+  assert.equal(notified.length, 1)
+  assert.equal(notified[0].id, "m3")
+  assert.match(app.screen()[0], /^inbox\(2!\) {2}\|/)
+  assert.match(app.screen().at(-2), /! \[blocked\] Auth fix · Allow running npm test\? \(x Inbox\)/)
+
+  // Cooldown prevents duplicate notifications for same task within 10s.
+  t.mock.timers.setTime(base + 25_000)
+  dashboard.update({
+    state: "live",
+    snapshot: {
+      tasks,
+      inbox: [
+        { ...liveInbox[0], id: "m4", message: "Still waiting", createdAt: new Date(base + 25_000).toISOString() },
+        ...liveInbox,
+      ],
+    },
+    ownerChangedIds: [],
+  })
+  assert.equal(notified.length, 1)
+
+  // Press x to switch entire list to Inbox (newest-first, seconds shown, aligned transition icons).
+  app.press("x")
+  assert.match(app.screen()[0], /^\[inbox\(3!\)\] {2}\|.*all sessions · 4 msgs$/)
+  assert.match(app.screen()[2], /^! \d{2}:\d{2}:\d{2} .*◉→◕ blocked.*Auth fix.*Still waiting/)
+  assert.match(app.screen()[4], /^● \d{2}:\d{2}:\d{2} .*◉→⬤ done.*Docs.*README updated/)
+  assert.match(app.screen()[5], /^ {2}\d{2}:\d{2}:\d{2} .* {2}◉ working.*Auth fix.*Reading middleware/)
+  assert.equal(app.screen()[2].indexOf("blocked"), app.screen()[5].indexOf("working"))
+  assert.equal(app.screen()[2].indexOf("Auth fix"), app.screen()[4].indexOf("Docs"))
+
+  // s cycles individual agent sessions inline even when they share the same Rex session ("local").
+  app.press("s")
+  assert.doesNotMatch(app.screen().join("\n"), /Session filter/)
+  assert.doesNotMatch(app.screen().join("\n"), /local · local/)
+  assert.match(app.screen()[0], /Auth fix · 3 msgs$/)
+  assert.doesNotMatch(app.screen().join("\n"), /README updated/)
+  app.press("s")
+  assert.match(app.screen()[0], /Docs · 1 msg$/)
+  assert.match(app.screen()[2], /Docs.*README updated/)
+  assert.doesNotMatch(app.screen().join("\n"), /Still waiting/)
+  app.press("s")
+  assert.match(app.screen()[0], /all sessions · 4 msgs$/)
+
+  // f toggles focus on the selected entry's agent session without mixing sibling tasks, and Esc clears the filter.
+  app.press("f")
+  assert.match(app.screen()[0], /Docs · 1 msg$/)
+  assert.doesNotMatch(app.screen().join("\n"), /Still waiting/)
+  app.press("escape")
+  assert.match(app.screen()[0], /^\[inbox\(3!\)\] {2}\|.*all sessions · 4 msgs$/)
+  app.press("s")
+  assert.match(app.screen()[0], /Auth fix · 3 msgs$/)
+  app.press("escape")
+  assert.match(app.screen()[0], /^\[inbox\(3!\)\] {2}\|.*all sessions · 4 msgs$/)
+  app.press("f")
+  assert.match(app.screen()[0], /Auth fix · 3 msgs$/)
+  app.press("f")
+  assert.match(app.screen()[0], /all sessions · 4 msgs$/)
+
+  // More panel (m) displays message details and same-task Flow timeline with seconds.
+  app.press("up")
+  app.press("up")
+  app.press("m")
+  const more = app.screen().join("\n")
+  assert.match(more, /Priority: high · blocked/)
+  assert.match(more, /Status: working → blocked/)
+  assert.match(more, /Session: local/)
+  assert.match(more, /Flow:/)
+  assert.match(more, /\d{2}:\d{2}:\d{2} .*Reading middleware/)
+  app.press("m")
+
+  // Read toggle (u), visibility filter (v), Enter opens + marks read, Backspace dismisses.
+  app.press("u")
+  assert.deepEqual(marked[0], { ids: ["m4"], read: true })
+  app.press("v")
+  assert.match(app.screen()[0], /important · 3 msgs$/)
+  app.press("v")
+  assert.match(app.screen()[0], /unread · 2 msgs$/)
+  app.press("enter")
+  assert.deepEqual(opened, ["t1"])
+  assert.deepEqual(marked[1], { ids: ["m3"], read: true })
+  app.press("v")
+  app.press("backspace")
+  assert.equal(dismissed.length, 1)
+
+  // Right moves from Inbox to all, Left wraps to the last task tab (error).
+  app.press("right")
+  assert.match(app.screen()[0], /^inbox\(0\) {2}\| {2}\[all\(2\)\].*2 tasks$/)
+  app.press("left")
+  assert.match(app.screen()[0], /^\[inbox\(0\)\] {2}\|/)
+  app.press("left")
+  assert.match(app.screen()[0], /^inbox\(0\) {2}\|.*\[error\(0\)\].*2 tasks$/)
+
+  // Korean jamo ㅌ toggles into Inbox, status shortcut jumps directly back to that tab.
+  app.input("ㅌ")
+  assert.match(app.screen()[0], /^\[inbox\(0\)\] {2}\|/)
+  app.press("w")
+  assert.match(app.screen()[0], /^inbox\(0\) {2}\|.*\[working\(0\)\].*2 tasks$/)
+  app.input("ㅌ")
+  assert.match(app.screen()[0], /^\[inbox\(0\)\] {2}\|/)
+  app.press("escape")
+  assert.match(app.screen()[0], /^inbox\(0\) {2}\|.*\[working\(0\)\].*2 tasks$/)
+})
+
+test("formats OSC 9 and BEL terminal notifications while stripping control sequences", () => {
+  const entry = {
+    id: "1",
+    priority: "high",
+    reason: "blocked",
+    title: "Auth\x1b[31mFix",
+    state: "blocked",
+    message: "Need\napproval\x07now",
+    createdAt: "2026-12-11T06:00:00Z",
+    read: false,
+  }
+  assert.equal(
+    formatTerminalNotification(entry, { minPriority: "high", terminal: "osc9", bell: true }),
+    "\x1b]9;[blocked] Auth [31mFix: Need approval now\x1b\\\x07",
+  )
+  assert.equal(formatTerminalNotification(entry, { minPriority: "high", terminal: "none", bell: true }), "\x07")
+  assert.equal(formatTerminalNotification(entry, { minPriority: "high", terminal: "none", bell: false }), "")
 })

@@ -4,7 +4,7 @@ import { colorDepthOf, runApp } from "tui"
 import { acceptsGraphicsQuery, graphicsQuery } from "./agent-icons.js"
 import { type DashboardConfig, loadConfig } from "./config.js"
 import { resolveBoardConnection } from "./connection.js"
-import { createDashboard } from "./dashboard.js"
+import { createDashboard, formatTerminalNotification } from "./dashboard.js"
 import { layoutKeyInput, layoutKeyOutput } from "./terminal-keys.js"
 
 const usage = `Usage: agent-board [--current-server]\nConnects to AGENT_BOARD_URL or a local Agent Board server (default port ${defaultBoardPort}). Starts a local server when needed.\n`
@@ -66,6 +66,12 @@ async function runDashboard(config: Readonly<DashboardConfig>, board: BoardClien
   const dashboard = createDashboard({
     config,
     open: taskId => board.open(taskId, signal),
+    markInboxRead: input => board.markInboxRead(input, signal),
+    dismissInbox: input => board.dismissInbox(input, signal),
+    notify(entry) {
+      const sequence = formatTerminalNotification(entry, config.notifications)
+      if (sequence) process.stdout.write(sequence)
+    },
     redraw: () => {
       if (!signal.aborted) app.redraw()
     },
@@ -93,9 +99,19 @@ async function runDashboard(config: Readonly<DashboardConfig>, board: BoardClien
   process.once("SIGTERM", onSignal)
   process.once("SIGHUP", onSignal)
   const watching = (async () => {
+    let resolvedSession = false
     for await (const update of board.watch(signal)) {
       if (signal.aborted) break
       dashboard.update(update)
+      if (!resolvedSession && update.state === "live") {
+        resolvedSession = true
+        void board
+          .inbox(signal)
+          .then(({ currentSession }) => {
+            if (!signal.aborted && currentSession) dashboard.setCurrentSession(currentSession)
+          })
+          .catch(() => undefined)
+      }
     }
   })()
   try {

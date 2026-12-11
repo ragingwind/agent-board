@@ -9,6 +9,7 @@ export interface BoardSource {
   info: BoardSourceInfo
   watch(signal: AbortSignal): AsyncIterable<BoardUpdate<BoardTask>>
   view?(scope: SourceScope): BoardUpdate<BoardTask> | undefined
+  currentSession?(scope: SourceScope): string | undefined
   open?(
     taskId: string,
     origin: BoardOrigin | undefined,
