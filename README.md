@@ -4,6 +4,8 @@
 
 Agent Board shows task status and opens the Rex tab or Herdr pane for a selected task. Requires Node.js 24 or later.
 
+<img width="2048" height="1127" alt="screenshot 2026-12-12 at 8 55 10 PM" src="https://github.com/user-attachments/assets/b4ef9b62-fa90-44aa-9716-829abe2a51c0" />
+
 ## Install
 
 ```sh
