@@ -542,6 +542,9 @@ test("inbox records real-time task changes by importance, persists to disk, and 
     assert.equal(entries[0].read, false)
     assert.equal(entries[1].title, "Auth fix")
     assert.equal(entries[1].read, true)
+    await restarted.dismissInbox({ all: true })
+    assert.deepEqual((await restarted.inbox()).entries, [])
+    assert.equal(readFileSync(inboxPath, "utf8"), "")
   } finally {
     freshEvents.end()
     await service.close()

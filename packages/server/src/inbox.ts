@@ -379,11 +379,12 @@ export function createInboxStore(options: InboxStoreOptions = {}) {
 
   function dismiss(input: InboxDismissInput, scope: InboxScopeFilter = {}): boolean {
     const ids = input.ids ? new Set(input.ids) : undefined
-    if (!ids?.size && !input.readOnly) return false
+    if (!ids?.size && !input.readOnly && !input.all) return false
     const before = list.length
     list = list.filter(entry => {
       if (!matchesScope(entry, scope)) return true
       if (input.session !== undefined && entry.session !== input.session) return true
+      if (input.all) return false
       if (ids?.has(entry.id)) return false
       if (input.readOnly && entry.read) return false
       return true

@@ -99,13 +99,15 @@ function parseInboxRead(body: Record<string, unknown>): InboxReadInput {
 
 function parseInboxDismiss(body: Record<string, unknown>): InboxDismissInput {
   const ids = parseIds(body.ids)
+  if (body.all !== undefined && typeof body.all !== "boolean") throw new Error("all must be true or false")
   if (body.readOnly !== undefined && typeof body.readOnly !== "boolean") {
     throw new Error("readOnly must be true or false")
   }
   if (body.session !== undefined && typeof body.session !== "string") throw new Error("session must be a string")
-  if (!ids?.length && !body.readOnly) throw new Error("Either ids or readOnly is required")
+  if (!ids?.length && !body.readOnly && !body.all) throw new Error("Either ids, readOnly, or all is required")
   return {
     ids,
+    all: body.all as boolean | undefined,
     readOnly: body.readOnly as boolean | undefined,
     session: body.session as string | undefined,
   }

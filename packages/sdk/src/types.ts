@@ -52,6 +52,7 @@ export interface InboxReadInput {
 
 export interface InboxDismissInput {
   ids?: readonly string[]
+  all?: boolean
   readOnly?: boolean
   session?: string
 }

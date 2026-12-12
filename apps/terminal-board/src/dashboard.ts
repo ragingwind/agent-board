@@ -384,14 +384,7 @@ function drawQuitDialog(frame: Frame, choice: "cancel" | "quit"): void {
 }
 
 function inboxStatusText(entry: InboxEntry, config: Readonly<DashboardConfig>): string {
-  const state = entry.state ?? entry.reason
-  const label = applyCase(state, config.labelCase)
-  const changed = Boolean(entry.previousState && entry.state && entry.previousState !== entry.state)
-  if (!config.showIcons) return `${changed ? "→" : " "}${label}`
-  const currentIcon = statusIcon(state, config) ?? "·"
-  const previousIcon = changed && entry.previousState ? (statusIcon(entry.previousState, config) ?? "·") : undefined
-  const prefix = previousIcon ? `${previousIcon}→` : "  "
-  return `${prefix}${currentIcon} ${label}`
+  return statusText(entry.state ?? entry.reason, config)
 }
 
 function drawInboxDetails(
@@ -442,7 +435,7 @@ function drawInboxDetails(
     }
   }
   const flow = entry.taskId ? entries.filter(item => item.taskId === entry.taskId) : []
-  if (flow.length > 1 && offset + 2 <= rows) {
+  if (flow.length > 1 && offset + 3 <= rows) {
     offset++
     drawLine(frame, x, y + offset, columns, `${label("Flow")}:`, frame.theme.muted)
     offset++
@@ -618,6 +611,7 @@ export function createDashboard(options: DashboardOptions) {
     const ids = input.ids ? new Set(input.ids) : undefined
     inboxEntries = inboxEntries.filter(entry => {
       if (input.session !== undefined && entry.session !== input.session) return true
+      if (input.all) return false
       if (ids?.has(entry.id)) return false
       if (input.readOnly && entry.read) return false
       return true
@@ -911,39 +905,16 @@ export function createDashboard(options: DashboardOptions) {
       if (selected >= 0 && selected < inboxScroll) inboxScroll = selected
       if (listHeight > 0 && selected >= inboxScroll + listHeight) inboxScroll = selected - listHeight + 1
       const displayedInbox = visibleInbox.slice(inboxScroll, inboxScroll + listHeight)
-      const showClock = tableContentWidth >= 32
-      const clockWidth = showClock ? 8 : 0
-      const clockSpace = showClock ? clockWidth + 1 : 0
-      const inboxColumns: readonly ColumnConfig[] = [
-        { id: "status" },
-        { id: "task" },
-        { id: "message" },
-        { id: "source" },
-      ]
-      const inboxStatusWidth = Math.min(
-        16,
-        Math.max(
-          statusWidth + (config.showIcons ? 2 : 1),
-          ...inboxEntries.map(entry => widthOf(plain(inboxStatusText(entry, config)))),
-        ),
+      const visibleColumns = configuredColumns
+      const ageColumn = visibleColumns.findIndex(column => column.id === "age")
+      const { widths, gaps, spare } = tableLayout(
+        visibleColumns,
+        Math.max(0, tableContentWidth - agentSpace),
+        config.columnGap,
+        { status: statusWidth, task: 44, message: narrowWidths.message, source: preferredHostWidth, age: 8 },
       )
-      const metaFor = (entry: InboxEntry, maxWidth: number): string => {
-        const host = plain(sourceText(entry)).trim()
-        const hostLabel = aliasesFor(Math.min(maxWidth, hostAliasWidth)).get(host) ?? host
-        const session = entry.session?.trim()
-        if (!session || session.toLowerCase() === hostLabel.toLowerCase()) return hostLabel
-        return `${session} · ${hostLabel}`
-      }
-      const preferredMetaWidth = Math.min(
-        24,
-        Math.max(preferredHostWidth, ...inboxEntries.map(entry => widthOf(plain(metaFor(entry, 24))))),
-      )
-      const { widths, gaps } = tableLayout(
-        inboxColumns,
-        Math.max(0, tableContentWidth - clockSpace - agentSpace),
-        Math.min(config.columnGap, 2),
-        { status: inboxStatusWidth, task: 36, message: narrowWidths.message, source: preferredMetaWidth, age: 0 },
-      )
+      const ageWidth = widths[ageColumn] ?? 0
+      const ageOffset = ageColumn === visibleColumns.length - 1 ? spare : 0
       if (tableWidth > 0) {
         if (visibleInbox.length === 0 && listHeight > 0) {
           const emptyText = query
@@ -965,8 +936,6 @@ export function createDashboard(options: DashboardOptions) {
                 : rowStyle
           const style = isSelected ? tableSelection : entry.read ? { ...rowStyle, dim: true } : unreadStyle
           const metadataStyle = { ...style, dim: true }
-          const statusCellStyle =
-            isSelected || entry.read || entry.previousState || entry.priority !== "low" ? style : metadataStyle
           const y = tableTop + index * stride
           if (isSelected) {
             paint(frame, { x: left, y: top + y, columns: tableWidth, rows: 1 }, style)
@@ -975,32 +944,35 @@ export function createDashboard(options: DashboardOptions) {
             const marker = entry.priority === "high" ? "!" : "●"
             drawLine(frame, left, top + y, 1, marker, style)
           }
-          let colX = left + rowInset
-          if (showClock) {
-            drawLine(frame, colX, top + y, clockWidth, formatClock(entry.createdAt, true), metadataStyle)
-            colX += clockSpace
+          const cells: Record<Exclude<ColumnId, "source" | "age">, string> = {
+            status: inboxStatusText(entry, config),
+            task: entry.title,
+            message: entry.message,
           }
+          const clock = truncate(formatClock(entry.createdAt, true), ageWidth)
+          const clockPadding = clock ? ageWidth - widthOf(clock) : 0
           drawAgent(
             frame,
-            colX,
+            left + rowInset,
             top + y,
             agentWidth,
             { ...entry, reconnecting: false, state: entry.state ?? "" },
             metadataStyle,
             isSelected,
           )
-          colX += agentSpace
-          const values = [inboxStatusText(entry, config), entry.title, entry.message, metaFor(entry, widths[3] ?? 12)]
-          inboxColumns.forEach(({ id }, column) => {
+          let colX = left + rowInset + agentSpace
+          visibleColumns.forEach(({ id }, column) => {
             const colWidth = widths[column]
             if (colWidth > 0) {
-              const cellStyle = id === "source" ? metadataStyle : id === "status" ? statusCellStyle : style
               if (id === "source") {
-                const value = truncate(plain(values[column]), colWidth)
-                const pad = Math.max(0, colWidth - widthOf(value))
-                drawLine(frame, colX + pad, top + y, colWidth - pad, value, cellStyle)
+                const nextToAge = column + 1 === ageColumn && ageWidth > 0
+                const offset = nextToAge ? ageOffset : 0
+                const host = plain(sourceText(entry)).trim()
+                drawLine(frame, colX + offset, top + y, colWidth, aliasesFor(colWidth).get(host) ?? "", metadataStyle)
+              } else if (id === "age") {
+                drawLine(frame, colX + ageOffset + clockPadding, top + y, ageWidth, clock, metadataStyle)
               } else {
-                drawLine(frame, colX, top + y, colWidth, values[column], cellStyle)
+                drawLine(frame, colX, top + y, colWidth, cells[id], style)
               }
             }
             colX += colWidth + (gaps[column] ?? 0)
@@ -1064,7 +1036,7 @@ export function createDashboard(options: DashboardOptions) {
       const focusHint = inboxTaskFilter ? "f All" : "f Only"
       draw(
         height - 1,
-        `Search /${query}  Tab/hl Filter  ${sessionHint}  ${focusHint}  v ${inboxVisibility}  u Read  Bksp Dismiss  Enter Open  ${moreShortcut}  q Quit`,
+        `Search /${query}  Tab/hl Filter  ${sessionHint}  ${focusHint}  v ${inboxVisibility}  u Read  Bksp/⇧Bksp Clear  Enter Open  ${moreShortcut}  q Quit`,
         frame.theme.muted,
       )
     } else {
@@ -1201,6 +1173,16 @@ export function createDashboard(options: DashboardOptions) {
         if (input.all || ids.length > 0) {
           setInboxReadLocal(input)
           runInboxAction(options.markInboxRead?.(input))
+        }
+        return true
+      }
+      if (key.event === "press" && (matchesShortcut(key, "shift+backspace") || matchesShortcut(key, "shift+delete"))) {
+        const filtered = inboxTaskFilter !== undefined || Boolean(query) || inboxVisibility !== "all"
+        const ids = visible.map(entry => entry.id)
+        const input: InboxDismissInput = filtered ? { ids } : { all: true }
+        if (input.all || ids.length > 0) {
+          dismissInboxLocal(input)
+          runInboxAction(options.dismissInbox?.(input))
         }
         return true
       }

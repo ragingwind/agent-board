@@ -1315,7 +1315,7 @@ test("inbox integrates naturally with tab navigation, switches with x, and filte
     },
     quit() {},
   })
-  const app = createTestApp({ view: dashboard.view, keys: dashboard.keys, columns: 140, rows: 16 })
+  const app = createTestApp({ view: dashboard.view, keys: dashboard.keys, columns: 140, rows: 20 })
   const tasks = [
     {
       id: "t1",
@@ -1427,13 +1427,21 @@ test("inbox integrates naturally with tab navigation, switches with x, and filte
   })
   assert.equal(notified.length, 1)
 
-  // Press x to switch entire list to Inbox (newest-first, seconds shown, aligned transition icons).
+  // Record task view column coordinates so Inbox matches them identically.
+  const tasksRow = app.screen()[2]
+  const taskAgentCol = tasksRow.indexOf("claude")
+  const taskStatusCol = tasksRow.indexOf("blocked")
+  const taskTitleCol = tasksRow.indexOf("Auth fix")
+
+  // Press x to switch entire list to Inbox (newest-first, exact same column positions as Tasks, HH:MM:SS on right).
   app.press("x")
   assert.match(app.screen()[0], /^\[inbox\(3!\)\] {2}\|.*all sessions · 4 msgs$/)
-  assert.match(app.screen()[2], /^! \d{2}:\d{2}:\d{2} .*◉→◕ blocked.*Auth fix.*Still waiting/)
-  assert.match(app.screen()[4], /^● \d{2}:\d{2}:\d{2} .*◉→⬤ done.*Docs.*README updated/)
-  assert.match(app.screen()[5], /^ {2}\d{2}:\d{2}:\d{2} .* {2}◉ working.*Auth fix.*Reading middleware/)
-  assert.equal(app.screen()[2].indexOf("blocked"), app.screen()[5].indexOf("working"))
+  assert.match(app.screen()[2], /^! claude ◕ blocked {2}Auth fix\s+Still waiting\s+local \d{2}:\d{2}:\d{2}$/)
+  assert.match(app.screen()[4], /^● codex {2}⬤ done {5}Docs\s+README updated\s+local \d{2}:\d{2}:\d{2}$/)
+  assert.match(app.screen()[5], /^ {2}claude ◉ working {2}Auth fix\s+Reading middleware\s+local \d{2}:\d{2}:\d{2}$/)
+  assert.equal(app.screen()[2].indexOf("claude"), taskAgentCol)
+  assert.equal(app.screen()[2].indexOf("blocked"), taskStatusCol)
+  assert.equal(app.screen()[2].indexOf("Auth fix"), taskTitleCol)
   assert.equal(app.screen()[2].indexOf("Auth fix"), app.screen()[4].indexOf("Docs"))
 
   // s cycles individual agent sessions inline even when they share the same Rex session ("local").
@@ -1489,6 +1497,10 @@ test("inbox integrates naturally with tab navigation, switches with x, and filte
   app.press("v")
   app.press("backspace")
   assert.equal(dismissed.length, 1)
+  app.press("shift+backspace")
+  assert.deepEqual(dismissed[1], { all: true })
+  assert.match(app.screen()[0], /^\[inbox\(0\)\] {2}\|.*all sessions · 0 msgs$/)
+  assert.match(app.screen()[2], /No inbox messages yet/)
 
   // Right moves from Inbox to all, Left wraps to the last task tab (error).
   app.press("right")
