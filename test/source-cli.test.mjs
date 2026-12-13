@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import { spawn } from "node:child_process"
 import { once } from "node:events"
-import { mkdirSync, writeFileSync } from "node:fs"
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { createServer } from "node:http"
 import { join } from "node:path"
 import test from "node:test"
@@ -154,6 +154,13 @@ test("agent-board validates the local port before starting a server", async t =>
   const app = launch(t, undefined, [], { env: { AGENT_BOARD_PORT: "invalid" } })
   assert.deepEqual(await app.exit, [1, null])
   assert.match(app.output(), /AGENT_BOARD_PORT must be an integer from 0 to 65535/)
+})
+
+test("agent-board prints its release version", async t => {
+  const { version } = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"))
+  const app = launch(t, undefined, ["--version"], { tty: false })
+  assert.deepEqual(await app.exit, [0, null])
+  assert.equal(app.output(), `${version}\n`)
 })
 
 test("Agent Board no longer accepts board management commands or positional sources", {

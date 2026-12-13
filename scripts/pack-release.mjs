@@ -14,7 +14,7 @@ const {
 const name = "@ragingwind/agent-board"
 const workspaces = ["@agent-board/sdk", "@agent-board/server", "@agent-board/terminal-board"]
 const commands = {
-  "agent-board": "@agent-board/terminal-board/bin/agent-board.mjs",
+  "agent-board": "@agent-board/terminal-board/dist/index.js",
   "agent-board-server": "@agent-board/server/cli",
 }
 const output = join(root, "dist")
@@ -78,7 +78,11 @@ try {
   writeManifest(Object.fromEntries(packed.map(pkg => [pkg.name, pkg.version])))
 
   for (const [command, entry] of Object.entries(commands)) {
-    writeFileSync(join(release, "bin", `${command}.mjs`), `#!/usr/bin/env node\nimport "${entry}"\n`, { mode: 0o755 })
+    const body =
+      command === "agent-board"
+        ? `process.env.AGENT_BOARD_VERSION = ${JSON.stringify(version)}\nawait import(${JSON.stringify(entry)})\n`
+        : `import ${JSON.stringify(entry)}\n`
+    writeFileSync(join(release, "bin", `${command}.mjs`), `#!/usr/bin/env node\n${body}`, { mode: 0o755 })
   }
   const readme = readFileSync(join(root, "README.md"), "utf8")
   writeFileSync(join(release, "README.md"), `${readme.split("\n## Packages\n", 1)[0].trimEnd()}\n`)

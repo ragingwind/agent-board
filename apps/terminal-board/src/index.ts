@@ -7,17 +7,19 @@ import { resolveBoardConnection } from "./connection.js"
 import { createDashboard, formatTerminalNotification } from "./dashboard.js"
 import { layoutKeyInput, layoutKeyOutput } from "./terminal-keys.js"
 
-const usage = `Usage: agent-board [--current-server]\nConnects to AGENT_BOARD_URL or a local Agent Board server (default port ${defaultBoardPort}). Starts a local server when needed.\n`
+const usage = `Usage: agent-board [--current-server] [--version]\nConnects to AGENT_BOARD_URL or a local Agent Board server (default port ${defaultBoardPort}). Starts a local server when needed.\n`
 
 function parseArgs(args: readonly string[]) {
   let primaryOnly = false
   let help = false
+  let version = false
   for (const arg of args) {
     if (arg === "--help" || arg === "-h") help = true
+    else if (arg === "--version") version = true
     else if (arg === "--current-server") primaryOnly = true
     else throw new Error(`Unknown option: ${arg}`)
   }
-  return { primaryOnly, help } as const
+  return { primaryOnly, help, version } as const
 }
 
 async function main() {
@@ -31,6 +33,10 @@ async function main() {
   }
   if (args.help) {
     process.stdout.write(usage)
+    return
+  }
+  if (args.version) {
+    process.stdout.write(`${process.env.AGENT_BOARD_VERSION ?? "unknown"}\n`)
     return
   }
   if (!process.stdin.isTTY || !process.stdout.isTTY) {
