@@ -6,12 +6,12 @@ import { fileURLToPath } from "node:url"
 
 const root = fileURLToPath(new URL("../", import.meta.url))
 const {
-  name,
   version,
   description,
   engines,
   workspaces: workspacePaths,
 } = JSON.parse(readFileSync(join(root, "package.json"), "utf8"))
+const name = "@ragingwind/agent-board"
 const workspaces = ["@agent-board/sdk", "@agent-board/server", "@agent-board/terminal-board"]
 const commands = {
   "agent-board": "@agent-board/terminal-board/bin/agent-board.mjs",
