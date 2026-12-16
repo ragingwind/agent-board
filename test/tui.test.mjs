@@ -1537,7 +1537,7 @@ test("inbox integrates naturally with tab navigation, switches with x, and filte
   assert.match(app.screen()[0], /^inbox\(0\) {2}\|.*\[working\(0\)\].*2 tasks$/)
 })
 
-test("Alt+Enter opens the selected session's inbox and keeps a filter with no messages", () => {
+test("Shift+Enter opens the selected session's inbox and keeps a filter with no messages", () => {
   const base = Date.parse("2026-12-12T06:00:00Z")
   const dashboard = createView({
     async open() {},
@@ -1604,16 +1604,16 @@ test("Alt+Enter opens the selected session's inbox and keeps a filter with no me
   dashboard.update({ state: "live", snapshot, ownerChangedIds: [] })
   assert.match(app.screen()[0], /^inbox\(0\) {2}\| {2}\[all\(3\)\]/)
 
-  // Alt+Enter on the selected task opens the inbox filtered to that task.
-  app.press("alt+enter")
+  // Shift+Enter on the selected task opens the inbox filtered to that task.
+  app.press("shift+enter")
   assert.match(app.screen()[0], /^\[inbox\(0\)\] {2}\|.*Auth fix · 2 msgs$/)
   const filtered = app.screen().join("\n")
   assert.match(filtered, /Reading middleware/)
   assert.match(filtered, /Waiting for approval/)
   assert.doesNotMatch(filtered, /README updated/)
 
-  // A second Alt+Enter in the inbox does nothing.
-  app.press("alt+enter")
+  // A second Shift+Enter in the inbox does nothing.
+  app.press("shift+enter")
   assert.match(app.screen()[0], /Auth fix · 2 msgs$/)
 
   // Esc clears the session filter, then leaves the inbox.
@@ -1625,26 +1625,26 @@ test("Alt+Enter opens the selected session's inbox and keeps a filter with no me
   // A session with no messages still opens a filtered, empty inbox and keeps the filter on the next update.
   app.press("down")
   app.press("down")
-  app.press("alt+enter")
+  app.press("shift+enter")
   assert.match(app.screen()[0], /Research · 0 msgs$/)
   assert.match(app.screen().join("\n"), /No messages for Research/)
   dashboard.update({ state: "live", snapshot, ownerChangedIds: [] })
   assert.match(app.screen()[0], /Research · 0 msgs$/)
 
-  // The terminal encodings for Alt+Enter work as well: Kitty CSI 13;3u and the legacy bare newline.
+  // The Kitty encoding for Shift+Enter works as well, but a bare newline does not.
   app.press("escape")
   app.press("escape")
   app.press("up")
   app.press("up")
-  app.input("\x1b[13;3u")
+  app.input("\x1b[13;2u")
   assert.match(app.screen()[0], /Auth fix · 2 msgs$/)
   app.press("escape")
   app.press("escape")
   app.input("\n")
-  assert.match(app.screen()[0], /Auth fix · 2 msgs$/)
+  assert.match(app.screen()[0], /^inbox\(0\) {2}\| {2}\[all\(3\)\]/)
 })
 
-test("Alt+Enter matches prefixed task IDs in the combined source view", () => {
+test("Shift+Enter matches prefixed task IDs in the combined source view", () => {
   const dashboard = createView({
     async open() {},
     redraw: () => app.frame.redraw(),
@@ -1685,7 +1685,7 @@ test("Alt+Enter matches prefixed task IDs in the combined source view", () => {
     },
     ownerChangedIds: [],
   })
-  app.press("alt+enter")
+  app.press("shift+enter")
   assert.match(app.screen()[0], /^\[inbox\(0\)\] {2}\|.*Auth fix · 1 msg$/)
   assert.match(app.screen().join("\n"), /Reading middleware/)
 })

@@ -118,10 +118,10 @@ function formatClock(timestamp: string, withSeconds = false): string {
   return `${hours}:${minutes}:${seconds}`
 }
 
-// Kitty reports Alt+Enter as "newline"; terminals without the keyboard protocol lose the modifier.
+// Kitty reports Shift+Enter as "newline"; terminals without the keyboard protocol send it as Enter.
 function isSessionInboxKey(key: Key): boolean {
-  if (key.event !== "press" || !key.alone || key.ctrl || key.shift) return false
-  return key.name === "newline" || (key.name === "enter" && key.alt)
+  if (key.event !== "press" || !key.alone || !key.shift || key.ctrl || key.alt) return false
+  return key.name === "newline" || key.name === "enter"
 }
 
 function matchesCommandKey(key: Key, letter: keyof typeof commandKeys): boolean {
@@ -1082,7 +1082,7 @@ export function createDashboard(options: DashboardOptions) {
         moreShortcut,
         "q Quit",
       ]
-      const sessionHint = "Alt+Enter Session"
+      const sessionHint = "Shift+Enter Session"
       if (width >= widthOf(hints.join("  ")) + widthOf(sessionHint) + 2) hints.splice(3, 0, sessionHint)
       draw(height - 1, hints.join("  "), frame.theme.muted)
     }
