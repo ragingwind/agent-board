@@ -24,6 +24,7 @@ The dashboard reuses a compatible local server. If it starts a server, it stops 
 
 - Use ↑/↓ or `j`/`k` to select a task, then press Enter to open its tab or pane.
 - Press `/` to search. Press the underlined letter in a status tab to change filters, or `x` to open the real-time inbox.
+- Press Alt+Enter on a task (Option+Enter on macOS) to open the inbox filtered to that session. `Esc` clears the filter. In Windows Terminal, remove its default Alt+Enter fullscreen binding so the key reaches the app.
 - In the inbox, press `s` to cycle session filters, `f` to focus the selected session (`Esc` clears), `v` to filter by priority/unread, `u`/`U` to mark read, `Backspace` to dismiss, and `Shift+Backspace` to clear all.
 - Press `m` for details, `p` to pin a task, or `q` to confirm quitting.
 

@@ -817,6 +817,22 @@ test("keeps every column in view and truncates long task names without moving an
   assert.match(app.screen().join("\n"), /No tasks in this filter/)
 })
 
+test("keeps the message column wider than the task column on narrow screens", () => {
+  const dashboard = createView({
+    async open() {},
+    redraw: () => app.frame.redraw(),
+    quit() {},
+  })
+  const app = createTestApp({ view: dashboard.view, keys: dashboard.keys, columns: 100, rows: 10 })
+  const task = { id: "t1", title: "T".repeat(200), state: "working", host: "This Mac", message: "M".repeat(200) }
+  dashboard.update({ state: "live", snapshot: { tasks: [{ ...task, reconnecting: false }] }, ownerChangedIds: [] })
+  const row = app.screen()[2]
+  const taskText = row.match(/T+…/)?.[0] ?? ""
+  const messageText = row.match(/M+…/)?.[0] ?? ""
+  assert.ok(widthOf(messageText) > widthOf(taskText))
+  assert.ok(widthOf(taskText) < 44)
+})
+
 test("keeps the cached remote task marked until its server returns an empty snapshot", () => {
   const dashboard = createDashboard({
     async open() {},
@@ -1519,6 +1535,159 @@ test("inbox integrates naturally with tab navigation, switches with x, and filte
   assert.match(app.screen()[0], /^\[inbox\(0\)\] {2}\|/)
   app.press("escape")
   assert.match(app.screen()[0], /^inbox\(0\) {2}\|.*\[working\(0\)\].*2 tasks$/)
+})
+
+test("Alt+Enter opens the selected session's inbox and keeps a filter with no messages", () => {
+  const base = Date.parse("2026-12-12T06:00:00Z")
+  const dashboard = createView({
+    async open() {},
+    redraw: () => app.frame.redraw(),
+    quit() {},
+  })
+  const app = createTestApp({ view: dashboard.view, keys: dashboard.keys, columns: 140, rows: 20 })
+  const tasks = [
+    {
+      id: "t1",
+      title: "Auth fix",
+      state: "working",
+      agent: "claude",
+      session: "local",
+      host: "This Mac",
+      reconnecting: false,
+    },
+    { id: "t2", title: "Docs", state: "idle", agent: "codex", session: "local", host: "This Mac", reconnecting: false },
+    {
+      id: "t3",
+      title: "Research",
+      state: "paused",
+      agent: "claude",
+      session: "local",
+      host: "This Mac",
+      reconnecting: false,
+    },
+  ]
+  const first = { id: "m1", taskId: "t1", source: "rex", priority: "low", reason: "message", title: "Auth fix" }
+  const inbox = [
+    {
+      ...first,
+      state: "working",
+      message: "Reading middleware",
+      host: "This Mac",
+      session: "local",
+      createdAt: new Date(base).toISOString(),
+      read: true,
+    },
+    {
+      ...first,
+      id: "m2",
+      priority: "high",
+      reason: "blocked",
+      state: "blocked",
+      message: "Waiting for approval",
+      createdAt: new Date(base + 1_000).toISOString(),
+      read: true,
+    },
+    {
+      ...first,
+      id: "m3",
+      taskId: "t2",
+      priority: "normal",
+      reason: "done",
+      title: "Docs",
+      state: "done",
+      message: "README updated",
+      createdAt: new Date(base + 2_000).toISOString(),
+      read: true,
+    },
+  ]
+  const snapshot = { tasks, inbox }
+  dashboard.update({ state: "live", snapshot, ownerChangedIds: [] })
+  assert.match(app.screen()[0], /^inbox\(0\) {2}\| {2}\[all\(3\)\]/)
+
+  // Alt+Enter on the selected task opens the inbox filtered to that task.
+  app.press("alt+enter")
+  assert.match(app.screen()[0], /^\[inbox\(0\)\] {2}\|.*Auth fix · 2 msgs$/)
+  const filtered = app.screen().join("\n")
+  assert.match(filtered, /Reading middleware/)
+  assert.match(filtered, /Waiting for approval/)
+  assert.doesNotMatch(filtered, /README updated/)
+
+  // A second Alt+Enter in the inbox does nothing.
+  app.press("alt+enter")
+  assert.match(app.screen()[0], /Auth fix · 2 msgs$/)
+
+  // Esc clears the session filter, then leaves the inbox.
+  app.press("escape")
+  assert.match(app.screen()[0], /all sessions · 3 msgs$/)
+  app.press("escape")
+  assert.match(app.screen()[0], /^inbox\(0\) {2}\| {2}\[all\(3\)\]/)
+
+  // A session with no messages still opens a filtered, empty inbox and keeps the filter on the next update.
+  app.press("down")
+  app.press("down")
+  app.press("alt+enter")
+  assert.match(app.screen()[0], /Research · 0 msgs$/)
+  assert.match(app.screen().join("\n"), /No messages for Research/)
+  dashboard.update({ state: "live", snapshot, ownerChangedIds: [] })
+  assert.match(app.screen()[0], /Research · 0 msgs$/)
+
+  // The terminal encodings for Alt+Enter work as well: Kitty CSI 13;3u and the legacy bare newline.
+  app.press("escape")
+  app.press("escape")
+  app.press("up")
+  app.press("up")
+  app.input("\x1b[13;3u")
+  assert.match(app.screen()[0], /Auth fix · 2 msgs$/)
+  app.press("escape")
+  app.press("escape")
+  app.input("\n")
+  assert.match(app.screen()[0], /Auth fix · 2 msgs$/)
+})
+
+test("Alt+Enter matches prefixed task IDs in the combined source view", () => {
+  const dashboard = createView({
+    async open() {},
+    redraw: () => app.frame.redraw(),
+    quit() {},
+  })
+  const app = createTestApp({ view: dashboard.view, keys: dashboard.keys, columns: 140, rows: 14 })
+  dashboard.update({
+    state: "live",
+    snapshot: {
+      tasks: [
+        {
+          id: "rex:t1",
+          source: "rex",
+          title: "Auth fix",
+          state: "working",
+          session: "alpha",
+          host: "This Mac",
+          reconnecting: false,
+        },
+      ],
+      sources: [{ id: "rex", label: "Rex", states: [{ id: "working", shortcut: "w" }], state: "live" }],
+      inbox: [
+        {
+          id: "m1",
+          taskId: "rex:t1",
+          source: "rex",
+          priority: "low",
+          reason: "message",
+          title: "Auth fix",
+          state: "working",
+          message: "Reading middleware",
+          host: "This Mac",
+          session: "alpha",
+          createdAt: "2026-12-12T06:00:00Z",
+          read: true,
+        },
+      ],
+    },
+    ownerChangedIds: [],
+  })
+  app.press("alt+enter")
+  assert.match(app.screen()[0], /^\[inbox\(0\)\] {2}\|.*Auth fix · 1 msg$/)
+  assert.match(app.screen().join("\n"), /Reading middleware/)
 })
 
 test("formats OSC 9 and BEL terminal notifications while stripping control sequences", () => {

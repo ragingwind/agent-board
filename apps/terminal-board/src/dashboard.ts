@@ -118,6 +118,12 @@ function formatClock(timestamp: string, withSeconds = false): string {
   return `${hours}:${minutes}:${seconds}`
 }
 
+// Kitty reports Alt+Enter as "newline"; terminals without the keyboard protocol lose the modifier.
+function isSessionInboxKey(key: Key): boolean {
+  if (key.event !== "press" || !key.alone || key.ctrl || key.shift) return false
+  return key.name === "newline" || (key.name === "enter" && key.alt)
+}
+
 function matchesCommandKey(key: Key, letter: keyof typeof commandKeys): boolean {
   if (!key.alone || key.event !== "press") return false
   if (key.name !== "char" || key.ctrl || key.alt || key.shift) return false
@@ -295,7 +301,15 @@ function tableLayout(
     const autoMessage = columns.findIndex(({ id, width }) => id === "message" && width === undefined)
     const spare = -overflow
     if (autoMessage < 0) return { widths, gaps, spare }
-    widths[autoMessage] += spare
+    const autoTask = columns.findIndex(({ id, width }) => id === "task" && width === undefined)
+    if (autoTask < 0) {
+      widths[autoMessage] += spare
+      return { widths, gaps, spare: 0 }
+    }
+    // The task and message columns share their space 45/55, so the message stays wider when space is tight.
+    const shared = widths[autoTask] + widths[autoMessage] + spare
+    widths[autoTask] = Math.min(widths[autoTask], Math.floor(shared * 0.45))
+    widths[autoMessage] = shared - widths[autoTask]
     return { widths, gaps, spare: 0 }
   }
   const ageColumn = columns.findIndex(column => column.id === "age")
@@ -571,7 +585,9 @@ export function createDashboard(options: DashboardOptions) {
   function inboxTaskLabel(key: string | undefined): string | undefined {
     if (!key) return undefined
     const entry = inboxEntries.find(item => inboxFilterKey(item) === key)
-    return entry ? plain(entry.title).trim() : undefined
+    if (entry) return plain(entry.title).trim()
+    const task = rows.find(row => row.task.id === key)?.task.title
+    return task ? plain(task).trim() : undefined
   }
 
   function visibleInboxEntries(): InboxEntry[] {
@@ -585,6 +601,17 @@ export function createDashboard(options: DashboardOptions) {
 
   function keepInboxSelection(visible: readonly InboxEntry[]) {
     selectedInboxId = visible.find(entry => entry.id === selectedInboxId)?.id ?? visible[0]?.id
+  }
+
+  function openSessionInbox(): boolean {
+    const row = visibleRows().find(item => item.task.id === selectedId)
+    if (!row) return false
+    viewMode = "inbox"
+    toast = undefined
+    inboxTaskFilter = row.task.id
+    keepInboxSelection(visibleInboxEntries())
+    error = ""
+    return true
   }
 
   function runInboxAction(action: Promise<void> | undefined): void {
@@ -622,7 +649,11 @@ export function createDashboard(options: DashboardOptions) {
   function applyQuery(value: string): void {
     query = value
     if (!availableFilters().includes(filter)) filter = undefined
-    if (inboxTaskFilter !== undefined && !availableInboxTasks().includes(inboxTaskFilter)) {
+    if (
+      inboxTaskFilter !== undefined &&
+      !availableInboxTasks().includes(inboxTaskFilter) &&
+      !rows.some(row => row.task.id === inboxTaskFilter)
+    ) {
       inboxTaskFilter = undefined
     }
     const terms = searchText(value).trim().split(/\s+/).filter(Boolean)
@@ -1041,11 +1072,19 @@ export function createDashboard(options: DashboardOptions) {
       )
     } else {
       const moreShortcut = detailsOpen ? "m/Esc Close More" : "m More"
-      draw(
-        height - 1,
-        `Search /${query}  Tab/hl Filter  x Inbox  ↑↓/jk  p Pin  Enter Open  ${moreShortcut}  q Quit`,
-        frame.theme.muted,
-      )
+      const hints = [
+        `Search /${query}`,
+        "Tab/hl Filter",
+        "x Inbox",
+        "↑↓/jk",
+        "p Pin",
+        "Enter Open",
+        moreShortcut,
+        "q Quit",
+      ]
+      const sessionHint = "Alt+Enter Session"
+      if (width >= widthOf(hints.join("  ")) + widthOf(sessionHint) + 2) hints.splice(3, 0, sessionHint)
+      draw(height - 1, hints.join("  "), frame.theme.muted)
     }
   }
 
@@ -1115,6 +1154,8 @@ export function createDashboard(options: DashboardOptions) {
       }
       return true
     }
+
+    if (viewMode === "tasks" && isSessionInboxKey(key)) return openSessionInbox()
 
     if (viewMode === "inbox") {
       if (key.event === "press" && matchesShortcut(key, "escape")) {
