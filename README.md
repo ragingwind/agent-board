@@ -22,6 +22,8 @@ agent-board
 
 The dashboard reuses a compatible local server. If it starts a server, it stops that server when you quit.
 
+To open tabs or switch sessions in Rex, turn on **Remote Control** in Rex.app (**Settings → General**).
+
 - Use ↑/↓ or `j`/`k` to select a task, then press Enter to open its tab or pane.
 - Press `/` to search. Press the underlined letter in a status tab to change filters, or `x` to open the real-time inbox.
 - Press Shift+Enter on a task to open the inbox filtered to that session. `Esc` clears the filter. Terminals without the Kitty keyboard protocol send Shift+Enter as Enter.
